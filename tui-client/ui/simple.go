@@ -3,10 +3,12 @@ package ui
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/vinizap/lumi/tui-client/domain"
 	"github.com/vinizap/lumi/tui-client/editor"
@@ -28,6 +30,8 @@ type SimpleModel struct {
 	lineCursor   int
 	colCursor    int
 	err          error
+	renderer     *glamour.TermRenderer
+	searchMode   bool // true = recursive search
 }
 
 type ViewMode int
@@ -46,16 +50,51 @@ type Item struct {
 }
 
 func NewSimpleModel(rootDir string) SimpleModel {
+	renderer, _ := glamour.NewTermRenderer(
+		glamour.WithAutoStyle(),
+		glamour.WithWordWrap(100),
+	)
 	return SimpleModel{
-		rootDir:  rootDir,
+		rootDir:    rootDir,
 		currentDir: rootDir,
-		items:    []Item{},
-		viewMode: ViewHome,
+		items:      []Item{},
+		viewMode:   ViewHome,
+		renderer:   renderer,
 	}
 }
 
 func (m SimpleModel) Init() tea.Cmd {
 	return m.loadItems
+}
+
+// Recursive search across all subdirectories
+func (m SimpleModel) searchRecursive(query string) []Item {
+	var results []Item
+	query = strings.ToLower(query)
+	
+	filepath.Walk(m.rootDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(path, ".md") {
+			return nil
+		}
+		
+		// Check filename match
+		if strings.Contains(strings.ToLower(info.Name()), query) {
+			relPath, _ := filepath.Rel(m.rootDir, path)
+			note, _ := filesystem.ReadNote(path)
+			results = append(results, Item{
+				Name:     relPath,
+				IsFolder: false,
+				Path:     path,
+				Note:     note,
+			})
+		}
+		return nil
+	})
+	
+	return results
 }
 
 func (m SimpleModel) loadItems() tea.Msg {
@@ -181,6 +220,15 @@ func (m SimpleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
+		case "/":
+			// Toggle recursive search
+			m.searchMode = !m.searchMode
+			if m.searchMode && m.search != "" {
+				m.items = m.searchRecursive(m.search)
+				m.cursor = 0
+			} else {
+				return m, m.loadItems
+			}
 		case "j", "down":
 			if m.cursor < len(m.items)-1 {
 				m.cursor++
