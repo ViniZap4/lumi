@@ -6,7 +6,9 @@ status table at the top of §10. §12 (CRDT lineage / `crdt_epoch`, offline
 replica acks, the `/state-vector` endpoint) was added with server migration
 0008. Read sockets and ticket modes (§2.3–2.4, close codes `4403 read_only`
 and `1012 mirror_rebuild` in §5) and the JSON-in-text canvas rules (§13.1)
-were added on 2026-11-25 with server mirrors M2. Passages below that say "today"/"proposed"
+were added on 2026-11-25 with server mirrors M2. §14 (operations: typed ops, content
+addresses, the `/ops` executor and server-derived `op:*`/`ai:*` origins) was
+added on 2026-11-26 with `docs/SPEC-OPS.md` (Phase 3 WP 2.1). Passages below that say "today"/"proposed"
 describe the pre-wave-1b server and are kept for history.
 Source of truth read for this spec: `server/internal/crdt/{crdt.go,registry.go}`,
 `server/internal/wsync/{handler.go,hub.go,protocol.go}`,
@@ -279,11 +281,13 @@ lastServerSV)), origin}`. After a 2xx it sets `lastServerSV` to the returned
 
 | Where | Origin value | Meaning / rule |
 |---|---|---|
-| client txn | editor binding config (e.g. y-codemirror `YSyncConfig`) or `'lumi:editor'` | Local keystrokes. The **only** origin tracked by the `Y.UndoManager`. |
+| client txn | editor binding config (e.g. y-codemirror `YSyncConfig`) or `'lumi:editor'` | Local keystrokes. With `'lumi:op'` (§14.3), the only origins tracked by the `Y.UndoManager`. |
 | client txn | `'lumi:init-from-file'` | Explicit legacy-note recovery (§2.2.5). Not undoable by default. |
 | client txn | provider instance | Remote updates applied by the provider. Never re-sent (y-websocket filters `origin === provider`). Never undoable. |
 | client txn | `'lumi:3way'` | Ops built in a temporary base doc (§7). Never applied to a live editor doc directly. |
 | server `originKind` (update log) | `web` (live WS, `wsync.OriginLive`), `tui-diff`/`tui`, `apple-diff`, `fs-watcher`, `snapshot-init`, `vault-copy`, `web-patch`, federation link kinds | Audit, plus echo suppression. The federation relay never sends an update back to the link whose kind matches. `fs-watcher` updates do not schedule a disk mirror, to avoid a loop. Clients SHOULD send a specific `origin` on `/diff`: `tui`, `apple`. |
+| client txn | `'lumi:op'` | A typed op planned locally (§14.3). Tracked by the `Y.UndoManager` like `lumi:editor`, so `u` undoes one op as one step. |
+| server `originKind` | `op:web`, `op:tui`, `op:apple`, `op:cli`, `ai:<runtime>` and `…:revert` | Ops applied by the `/ops` executor (§14.5). **Derived from the credential, never from the request body.** |
 
 Rules: a client MUST NOT echo an update it received. Awareness state is
 ephemeral and MUST NOT be persisted.
@@ -721,3 +725,82 @@ JSON-in-text note):
   back: two replicas healing concurrently would merge into `,,`. The next
   ordinary local commit re-serialises valid JSON (commas only between
   elements) through the multi-hunk diff, which heals the text.
+
+---
+
+## 14. Operations (typed ops over the CRDT)
+
+Normative summary of `docs/SPEC-OPS.md` (`lumi-ops/1`). That spec and the
+`lumi-spec` vectors are authoritative for details.
+
+### 14.1 Planner contract
+
+- Every structured mutation (board, task, canvas, outline, sprint) is a
+  registry op planned by a pure function
+  `plan(text, args, ctx) → {edits, inverse, result, meta?}`.
+- `edits` are UTF-16 offsets into the **current** text, ascending,
+  disjoint, touching edits fused, each replacement trimmed to its own
+  common prefix/suffix without splitting a surrogate pair. This is §3 made
+  precise: an op never deletes and re-inserts bytes it does not own.
+- `inverse` restores the text exactly without CRDT undo state (rooms are
+  evicted and yrs GC drops deleted content); changesets store it.
+- Planners are deterministic: the date and the id seed come from `ctx`.
+
+### 14.2 Addressing
+
+- Cards: `{lane, h, i}` with `h` = FNV-1a 32-bit hex of the card lines
+  without the final EOL (UTF-8 bytes), `i` an index hint; or `{id}` for a
+  `^block-id`. Tasks and list items: `{h, n}` (whole-line hash plus
+  occurrence) or `{id}`. Canvas nodes and edges: their `id`.
+- An address that does not resolve uniquely fails with `409
+  stale_address` or `409 ambiguous` plus a fresh read. Nothing is guessed
+  and nothing is partially applied.
+- Live clients acting on what the user sees (keys, mouse) address by live
+  offsets; content addresses exist for asynchronous callers.
+
+### 14.3 Live clients
+
+A live client plans locally against `ytext.toString()` and applies the
+edits right-to-left in **one** `ydoc.transact(…, 'lumi:op')` (0 RTT, works
+offline, one undo step). It MUST NOT route a structured edit through
+`/diff` or a whole-text replace.
+
+### 14.4 Headless callers
+
+CLI, MCP, AI runtimes, Siri and the reader's task toggle (no live doc)
+MUST use `POST /api/vaults/:vault/ops` for structured edits, not `/diff`:
+the 3-way merge of a card move against a concurrently edited card leaves
+fragments, and `/diff` has no stale detection, no op audit and no
+idempotency. Sealed books get `409 sealed_client_only` and are planned on
+the client; local-only books are planned in-process and written with
+flock + atomic rename.
+
+### 14.5 Server executor
+
+- Under the room op lock the server reads the text, plans every op of one
+  note and applies all their edits in **one yrs transaction**
+  (`Doc.ApplyEdits`, UTF-16 boundary). It then persists, broadcasts and
+  mirrors like a WS update, so live peers see an ordinary remote update.
+- Cross-note ops are ordered insert-before-delete under one idempotency
+  key; a partial failure is `207`.
+- The origin is derived from the credential (`op:web|tui|apple|cli`,
+  `ai:<runtime>`, `…:revert`) and recorded with the changeset id in
+  `note_yjs_updates`. It is never accepted from a body. `ai:*` updates are
+  never in any client's tracked origins.
+
+### 14.6 Frontmatter
+
+Frontmatter stays outside the CRDT. Ops that change it return a `meta`
+patch applied through PATCH meta (allow-listed keys, per-key
+last-writer-wins, carried in federation `noteMeta2`). Whole-file planners
+(local books, TUI) lower the same patch into edits of the YAML block.
+
+### 14.7 Concurrency and conformance
+
+- Two ops planned on one base and merged by Yjs MUST give the text in
+  the vectors' `merged` (clientID 1 for A, 2 for B; two inserts at one gap
+  integrate A first). Canvases may merge into the one tolerated missing
+  comma of §13.1, never anything else.
+- Every implementation (Go server + TUI, TS web, Swift Apple) MUST pass
+  `lumi-spec/ops/vectors/*.json` in CI: expected edits **and** inverse,
+  ≥ 10 concurrency pairs and ≥ 5 non-BMP cases.
