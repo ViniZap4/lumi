@@ -1,0 +1,452 @@
+# Keymap contract (SPEC-KEYMAP)
+
+Status: **normative**, 2026-11-26 (Phase 3, WP 1.2 spec part). Applies to web, Apple (macOS first) and TUI. It replaces the scattered key lists of SPEC-PARTE2 §2–§6 as the single allocation table: SPEC-PARTE2 keeps the behaviour of each surface and points here for keys.
+
+Inputs: `docs/phase3/PHASE3-PROPOSAL.md` Q7 (accepted: Space leader with `Space Space` = palette, `f` = hint mode everywhere, `Ctrl-f` page down, board `x` = toggle plus `gt` everywhere, `ga{motion}` = AI operator, TUI accounts `ga` → `gb`, canvas `dd`/`x`, `hjkl` spatial focus with a selection, first-run profile, one-release transition) and C17 (`gs`, `gw`, `gc`, board `m*`); research `02-ux-vim-psychology.md` §2.2, §3.A–E.
+
+Machine-readable copies in `lumi-spec`:
+- `spec/vectors/keymap/bindings.json`: this table as data. The `?` help, the legend, the which-key popup and the palette "teclas" column are generated from it on every client (WP 1.2 DoD).
+- `spec/vectors/keymap/keymap.cases.json`: conformance cases `context + key sequence → expected command`.
+- `spec/vectors/vim/vim.cases.json`: what the vim engines do to a buffer (§8).
+
+**Rule.** A PR that changes a key changes `bindings.json`, `keymap.cases.json` and this file together; CI on all three clients fails until each passes. A key means the same thing in every context where it exists, or it is listed in §5 as a deliberate exception.
+
+---
+
+## 1. Notation
+
+- Keys are written in Vim notation: a single character is itself (`j`, `G`, `:`), named keys are `<Space> <CR> <Esc> <Tab> <S-Tab> <BS> <Del> <Up> <Down> <Left> <Right> <PageUp> <PageDown> <Home> <End>`, modifiers are `C-` (Ctrl), `S-` (Shift), `A-` (Alt/Option) and `D-` (⌘): `<C-w>`, `<C-D-1>`, `<D-k>`.
+- A sequence is a list of keys: `g b`, `Space Space`, `<C-w> v`.
+- `<wait:N>` in a case means N ms pass with no key (timing behaviour).
+- `<leader>` is `Space` (§3). Tables write the expanded `Space`.
+- In tables, the TUI's `ctrl+w` style and the web's `KeyboardEvent.key` both map to this notation; each client's runner converts.
+
+## 2. Contexts
+
+| id | short | surface |
+|---|---|---|
+| `reader` | R | a markdown note in Reading, and the empty book home |
+| `preview` | P | the split preview with keyboard focus |
+| `explorer` | X | the floating explorer at the files level |
+| `books` | Bk | the floating explorer at the books level (accounts → books) |
+| `editor.normal` / `editor.visual` | N / V | the vim editor (Source, Live); only **lumi-owned** keys are listed here, the rest is the vim engine (§8) |
+| `board.read` / `board.edit` | BR / BE | a Kanban note in Reading / Edit |
+| `canvas.read` / `canvas.edit` | CR / CE | a canvas in Reading / Edit |
+| `hover` | H | the hover card |
+| `palette` | Pal | the command palette |
+| `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
+
+A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` when the popup is turned off).
+
+## 3. Leader, which-key, chords
+
+- **Leader = `Space` in every context** (Q7). `Space Space` opens the palette everywhere, so the palette is always one hesitation away; ⌘K (web, Mac) and `:` stay single-chord paths. In `editor.normal`/`editor.visual` the leader is handled before the vim engine; a vimrc `let mapleader` still wins.
+- **Transition (one release):** a lone `Space` that gets no second key within 1000 ms still opens the palette, with the notice *"Space Space abre comandos"* (for `Space` only, this overrides the popup's no-timeout rule below); the old `\` leader keeps working as a second leader unless a vimrc sets one. Both go away in the following release.
+- **Which-key popup:** after a prefix (`Space`, `g`, `z`, `<C-w>`, `[`, `]`, `ga`, canvas `a`, `d` where it is a prefix), if no key arrives within **400 ms**, a grouped popup shows the continuations: at most 4 groups of at most 8 items, every item clickable, generated from `bindings.json`. Experts typing within 400 ms never see it.
+- **Chord timeout:** while the popup is open the chord never times out; `Esc` closes the popup and drops the prefix. With the popup turned off (setting "Mostrar teclas pendentes": desligado) a prefix expires after **800 ms**.
+- **Unknown second key:** the prefix is dropped and the key is handled on its own (`g j` = `j`). After the leader, an unknown key does nothing.
+- **Counts:** digits before a command (`5j`, `2L`, `3l`); `0` alone is not a count; counts cap at 9999. Counts now apply on boards and canvases too (items grammar).
+
+### 3.1 Leader tree (defaults, user-overridable)
+
+| keys | command | notes |
+|---|---|---|
+| `Space Space` | palette | |
+| `Space e` | explorer | (exists as `<leader>e`) |
+| `Space z` | zen mode toggle | DESIGN-LANGUAGE §9 |
+| `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
+| `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2 |
+| `Space t t` / `t l` | toggle task / list open tasks of the book | |
+| `Space w …` | aliases of `<C-w> …` | |
+| `Space a a` / `a s` / `a d` / `a c` / `a k` / `a r` | AI: ask / summarize / document / canvas from selection / cards from selection / review | wave 3; hidden when AI is off |
+| `Space s` | sync and share (opens `gs`) | |
+| `Space l` | link helper | exists |
+| `Space p` | split preview | exists |
+| `Space ?` | searchable keymap | |
+
+AI entries never show when AI is unconfigured (no upsell, no disabled items); `ga`, `gA` and `Space a` then show the legend line *"IA não configurada · :settings ia"* once per session and do nothing else.
+
+## 4. Allocation table
+
+Status column: **Q7** = the keyboard package changes this (at least one client changes; `changes_for` in the data says which); **parity** = one client catches up with behaviour the others already have; empty = current behaviour on every listed client. "clients: all" means web, apple and tui.
+
+### Global layer
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `Space` `Space` | R P X BR BE CR CE Bk | `palette.open` | comandos | all | Q7 |
+| `Space` `Space` | N V | `palette.open` | comandos | all | Q7 |
+| `<D-k>` | R P X BR BE CR CE N | `palette.open` | comandos | web, apple |  |
+| `:` | R P X BR BE CR CE | `cmdline.open` | linha de comando | all |  |
+| `?` | R P X BR BE CR CE | `help.open` | ajuda | all |  |
+| `,` | R P X BR CR | `settings.open` | ajustes | all |  |
+| `-` | R P BR BE CR CE | `explorer.open` | explorar | all |  |
+| `-` | N | `explorer.open` | explorar | all |  |
+| `Space` `e` | R P N BR BE CR CE | `explorer.open` | explorar | all | Q7 |
+| `g` `b` | R P N BR BE CR CE | `books.open` | livros | all |  |
+| `g` `b` | X | `books.open` | livros | all |  |
+| `[` | R X | `books.prev` | livro anterior | all |  |
+| `]` | R X | `books.next` | próximo livro | all |  |
+| `g` `1` | X | `books.goto` n=1 | ir ao livro | all |  |
+| `g` `9` | X | `books.goto` n=9 | ir ao livro | all |  |
+| `<C-D-1>` | R X | `books.goto` n=1 | ir ao livro | web, apple |  |
+| `g` `s` | R P N BR BE CR CE X | `sync.details` | sincronização e atividade | all | Q7 |
+| `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
+| `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
+
+### Hint mode
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `f` | X P | `hints.start` | dicas | all | Q7 |
+| `f` | R BR CR | `hints.start` | dicas | all | Q7 |
+| `F` | R P X BR CR | `hints.start` | dicas | all |  |
+| `f` | CE | `hints.start` | dicas | all | Q7 |
+| `f` | BE | `hints.start` | dicas | all | Q7 |
+
+### Reading (reader, split preview)
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `j` | R P | `scroll.line` n=1 | rolar linha | all |  |
+| `k` | R P | `scroll.line` n=-1 | rolar linha | all |  |
+| `3` `j` | R P | `scroll.line` n=3 | rolar linha | all |  |
+| `<Down>` | R P | `scroll.line` n=1 | rolar linha | all |  |
+| `g` `g` | R P | `cursor.top` | início | all |  |
+| `G` | R P | `cursor.bottom` | fim | all |  |
+| `<C-d>` | R P | `scroll.half` n=1 | meia página | all |  |
+| `<C-u>` | R P | `scroll.half` n=-1 | meia página | all |  |
+| `d` | R P | `scroll.half` n=1 | meia página | all |  |
+| `u` | R P | `scroll.half` n=-1 | meia página | all |  |
+| `<C-f>` | R P | `scroll.page` n=1 | página | all | Q7 |
+| `<C-b>` | R P | `scroll.page` n=-1 | página | all | Q7 |
+| `<PageDown>` | R P | `scroll.page` n=1 | página | all |  |
+| `<PageUp>` | R P | `scroll.page` n=-1 | página | all |  |
+| `K` | R P | `hover.open` | prévia do link | all |  |
+| `g` `f` | R P | `link.follow` split=none | seguir link | all |  |
+| `<CR>` | R P | `link.follow` split=none | seguir link | all |  |
+| `y` | R P | `note.yank` | copiar nota | web, apple |  |
+| `q` | R | `note.close` | fechar painel | all |  |
+| `H` | R | `note.history.back` | nota anterior | web, apple |  |
+| `L` | R | `note.history.forward` | nota seguinte | web, apple |  |
+| `i` | R | `note.edit` | editar | all |  |
+| `e` | R | `note.edit` | editar | all |  |
+| `r` | R | `file.rename` | renomear | web, apple |  |
+| `a` | R | `file.create` | nova nota | web, apple |  |
+| `/` | P | `find.open` | buscar na nota | all |  |
+| `n` | P | `find.next` | próxima ocorrência | all |  |
+| `N` | P | `find.prev` | ocorrência anterior | all |  |
+| `q` | P | `mode.escape` | cancelar | all |  |
+| `<Esc>` | P | `mode.escape` | cancelar | all |  |
+| `]` `]` | P | `heading.next` n=1 | próximo título | all |  |
+| `[` `[` | P | `heading.prev` n=1 | título anterior | all |  |
+| `}` | P | `heading.next` n=1 | próximo título | web, apple |  |
+| `Space` | P | `leader.tree` | líder | all | Q7 |
+
+### Floating explorer
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `j` | X | `cursor.down` n=1 | descer | all |  |
+| `k` | X | `cursor.up` n=1 | subir | all |  |
+| `5` `j` | X | `cursor.down` n=5 | descer | all |  |
+| `1` `2` `k` | X | `cursor.up` n=12 | subir | all |  |
+| `<Down>` | X | `cursor.down` n=1 | descer | all |  |
+| `<C-n>` | X | `cursor.down` n=1 | descer | web, apple |  |
+| `<C-p>` | X | `cursor.up` n=1 | subir | web, apple |  |
+| `g` `g` | X | `cursor.top` | início | all |  |
+| `G` | X | `cursor.bottom` | fim | all |  |
+| `g` `e` | X | `cursor.bottom` | fim | all |  |
+| `<C-d>` | X | `scroll.half` n=1 | meia página | all |  |
+| `<C-u>` | X | `scroll.half` n=-1 | meia página | all |  |
+| `<C-f>` | X | `scroll.page` n=1 | página | all | Q7 |
+| `h` | X | `explorer.parent` | pasta acima | all |  |
+| `<Left>` | X | `explorer.parent` | pasta acima | all |  |
+| `<BS>` | X | `explorer.parent` | pasta acima | all |  |
+| `-` | X | `explorer.parent` | pasta acima | all | parity: tui |
+| `l` | X | `explorer.enter` | abrir | all |  |
+| `<CR>` | X | `explorer.enter` | abrir | all |  |
+| `<Right>` | X | `explorer.enter` | abrir | all |  |
+| `<C-v>` | X | `explorer.open.split` dir=vertical | abrir em divisão | all |  |
+| `<C-s>` | X | `explorer.open.split` dir=horizontal | abrir em divisão | all |  |
+| `H` | X | `explorer.history.back` | pasta anterior | all |  |
+| `L` | X | `explorer.history.forward` | pasta seguinte | all |  |
+| `~` | X | `explorer.root` | raiz do livro | all |  |
+| `g` `h` | X | `explorer.root` | raiz do livro | all |  |
+| `z` `h` | X | `explorer.root` | raiz do livro | all |  |
+| `/` | X | `explorer.filter` | filtrar | all |  |
+| `n` | X | `explorer.match.next` | próximo resultado | all |  |
+| `N` | X | `explorer.match.prev` | resultado anterior | all |  |
+| `a` | X | `file.create` | nova nota | all |  |
+| `r` | X | `file.rename` | renomear | all |  |
+| `d` | X | `file.delete` | apagar | all |  |
+| `y` | X | `file.duplicate` | duplicar | all |  |
+| `p` | X | `file.paste` | colar | all |  |
+| `.` | X | `explorer.hidden.toggle` | mostrar ocultos | all |  |
+| `z` `p` | X | `explorer.preview.toggle` | prévia | all |  |
+| `R` | X | `explorer.refresh` | atualizar | all |  |
+| `i` | X | `note.edit` | editar | all |  |
+| `e` | X | `note.edit` | editar | all |  |
+| `q` | X | `explorer.back` | voltar / fechar | all |  |
+| `<S-F10>` | R X | `menu.open` | menu de contexto | web |  |
+| `<Esc>` | X | `explorer.back` | voltar / fechar | all |  |
+| `g` `a` | X | `accounts.open` | contas | tui | Q7, transition |
+
+### Books level
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `j` | Bk | `cursor.down` n=1 | descer | all |  |
+| `k` | Bk | `cursor.up` n=1 | subir | all |  |
+| `l` | Bk | `explorer.enter` | abrir | all |  |
+| `<CR>` | Bk | `explorer.enter` | abrir | all |  |
+| `h` | Bk | `explorer.parent` | pasta acima | all |  |
+| `<Esc>` | Bk | `explorer.back` | voltar / fechar | all |  |
+
+### Panes and links
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `<C-w>` `v` | R P N BR BE CR CE | `pane.split` dir=vertical | dividir | all |  |
+| `<C-w>` `s` | R P N BR BE CR CE | `pane.split` dir=horizontal | dividir | all |  |
+| `<C-w>` `q` | R P N BR BE CR CE | `pane.close` | fechar painel | all |  |
+| `<C-w>` `o` | R P N BR BE CR CE | `pane.only` | só este painel | all |  |
+| `<C-w>` `=` | R P N BR BE CR CE | `pane.equalize` | igualar painéis | all |  |
+| `<C-w>` `z` | R P N BR BE CR CE | `pane.zoom` | zoom do painel | all |  |
+| `<C-w>` `w` | R P N BR BE CR CE | `pane.next` | próximo painel | all |  |
+| `<C-w>` `p` | R P N BR BE CR CE | `pane.prev` | painel anterior | all |  |
+| `<C-w>` `h` | R P N BR BE CR CE | `pane.focus` dir=left | ir ao painel | all |  |
+| `<C-w>` `l` | R P N BR BE CR CE | `pane.focus` dir=right | ir ao painel | all |  |
+| `<C-h>` | R P N BR BE CR CE | `pane.focus` dir=left | ir ao painel | all |  |
+| `<C-j>` | R P N BR BE CR CE | `pane.focus` dir=down | ir ao painel | all |  |
+| `<C-k>` | R P N BR BE CR CE | `pane.focus` dir=up | ir ao painel | all |  |
+| `<C-l>` | R P N BR BE CR CE | `pane.focus` dir=right | ir ao painel | all |  |
+| `<C-w>` `f` | R P N | `link.follow` split=vertical | seguir link | all |  |
+| `<C-w>` `<CR>` | R P N | `link.follow` split=vertical | seguir link | all |  |
+| `<C-w>` `F` | R P N | `link.follow` split=horizontal | seguir link | all |  |
+
+### Text editor (lumi-owned keys only)
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `K` | N | `hover.open` | prévia do link | all |  |
+| `g` `f` | N | `link.follow` split=none | seguir link | all |  |
+| `g` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
+| `g` `a` `i` `w` | N | `ai.operator` motion=iw | IA no trecho | all | Q7 |
+| `g` `a` `a` | N | `ai.operator` motion=line | IA no trecho | all | Q7 |
+| `g` `a` | V | `ai.operator` motion=selection | IA no trecho | all | Q7 |
+| `g` `A` | N | `ai.ask` | perguntar à IA | all | Q7 |
+| `Space` `a` `a` | N | `ai.ask` | perguntar à IA | all | Q7 |
+| `g` `c` | N | `widget.source` | ir ao bloco lumi | all | Q7 |
+| `Space` `f` `f` | N | `palette.open` scope=notes | comandos | all | Q7 |
+| `Space` `t` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
+| `Space` `p` | N | `pane.split` dir=vertical kind=preview | dividir | all |  |
+
+### Kanban (Reading / Edit)
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `j` | BR | `cursor.down` n=1 | descer | all |  |
+| `k` | BR | `cursor.up` n=1 | subir | all |  |
+| `<Tab>` | BR | `cursor.down` n=1 | descer | all |  |
+| `K` | BR | `hover.open` | prévia do link | all |  |
+| `<CR>` | BR | `link.follow` split=none | seguir link | all |  |
+| `i` | BR | `note.edit` | editar | all |  |
+| `e` | BR | `note.edit` | editar | all |  |
+| `x` | BR | — (unbound) | nada (leitura) | all |  |
+| `h` | BE | `cursor.left` | coluna à esquerda | all |  |
+| `l` | BE | `cursor.right` | coluna à direita | all |  |
+| `j` | BE | `cursor.down` n=1 | descer | all |  |
+| `k` | BE | `cursor.up` n=1 | subir | all |  |
+| `3` `j` | BE | `cursor.down` n=3 | descer | all | Q7 |
+| `G` | BE | `cursor.bottom` | fim | all | parity: tui |
+| `g` `g` | BE | `cursor.top` | início | all | parity: tui |
+| `H` | BE | `board.card.move` dir=left | mover cartão | all |  |
+| `L` | BE | `board.card.move` dir=right | mover cartão | all |  |
+| `J` | BE | `board.card.move` dir=down | mover cartão | all |  |
+| `K` | BE | `board.card.move` dir=up | mover cartão | all |  |
+| `g` `h` | BE | `hover.open` | prévia do link | all | Q7 |
+| `a` | BE | `board.card.new` where=end | novo cartão | all |  |
+| `o` | BE | `board.card.new` where=below | novo cartão | all |  |
+| `O` | BE | `board.card.new` where=above | novo cartão | all | parity: tui |
+| `A` | BE | `board.lane.new` | nova coluna | all |  |
+| `<CR>` | BE | `board.card.edit` | editar cartão | all |  |
+| `i` | BE | `board.card.edit` | editar cartão | all |  |
+| `x` | BE | `board.card.toggle` | concluir | all |  |
+| `g` `t` | BE | `board.card.toggle` | concluir | all | Q7 |
+| `d` `d` | BE | `board.card.delete` | apagar cartão | all |  |
+| `/` | BE | `board.filter` | filtrar quadro | all |  |
+| `r` | BE | `board.lane.rename` | renomear coluna | all | parity: tui |
+| `<` | BE | `board.lane.move` dir=left | mover coluna | all | parity: tui |
+| `>` | BE | `board.lane.move` dir=right | mover coluna | all | parity: tui |
+| `u` | BE | `history.undo` | desfazer | all |  |
+| `<C-r>` | BE | `history.redo` | refazer | all | parity: tui |
+| `<Esc>` | BE | `mode.reading` | voltar à leitura | all |  |
+| `g` `w` | BE | `board.swimlanes` | raias | all | Q7 |
+| `m` `d` | BE | `board.card.meta` key=due | metadados do cartão | all | Q7 |
+| `Space` | BE | `leader.tree` | líder | tui | Q7 |
+
+### Canvas (Reading / Edit)
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `<Tab>` | CR CE | `canvas.cycle` dir=1 | próximo nó | all |  |
+| `<S-Tab>` | CR CE | `canvas.cycle` dir=-1 | próximo nó | all |  |
+| `g` `f` | CR CE | `canvas.file.open` split=none | abrir arquivo do nó | all |  |
+| `<C-w>` `f` | CR CE | `canvas.file.open` split=vertical | abrir arquivo do nó | web, apple |  |
+| `+` | CR CE | `canvas.zoom` dir=in | zoom | web, apple |  |
+| `_` | CR CE | `canvas.zoom` dir=out | zoom | web, apple |  |
+| `z` `i` | CR CE | `canvas.zoom` dir=in | zoom | web, apple |  |
+| `z` `o` | CR CE | `canvas.zoom` dir=out | zoom | web, apple |  |
+| `0` | CR CE | `canvas.fit` | enquadrar | web, apple |  |
+| `z` `f` | CR CE | `canvas.fit` | enquadrar | web, apple |  |
+| `<Left>` | CR CE | `canvas.pan` dir=left | mover a vista | web, apple |  |
+| `h` | CR CE | `canvas.pan` dir=left (selection: false) | mover a vista | web, apple |  |
+| `l` | CR CE | `canvas.pan` dir=right (selection: false) | mover a vista | web, apple |  |
+| `h` | CR CE | `canvas.focus` dir=left (selection: true) | ir ao nó | web, apple | Q7 |
+| `j` | CR CE | `canvas.focus` dir=down (selection: true) | ir ao nó | web, apple | Q7 |
+| `j` | CR | `canvas.cycle` dir=1 | próximo nó | tui |  |
+| `K` | CR | `hover.open` | prévia do link | all | Q7 |
+| `i` | CR | `note.edit` | editar | web, apple |  |
+| `H` | CE | `canvas.nudge` dir=left (selection: true) | empurrar nó | web, apple |  |
+| `<S-Left>` | CE | `canvas.nudge` dir=left (selection: true) | empurrar nó | web, apple |  |
+| `a` `t` | CE | `canvas.node.add` kind=text | novo nó | web, apple | Q7 |
+| `a` `f` | CE | `canvas.node.add` kind=file | novo nó | web, apple | Q7 |
+| `a` `l` | CE | `canvas.node.add` kind=link | novo nó | web, apple | Q7 |
+| `a` `g` | CE | `canvas.node.add` kind=group | novo nó | web, apple | Q7 |
+| `d` `d` | CE | `canvas.node.delete` (selection: true) | apagar nó | web, apple | Q7 |
+| `x` | CE | `canvas.node.cut` (selection: true) | recortar nó | web, apple | Q7 |
+| `<Del>` | CE | `canvas.node.delete` (selection: true) | apagar nó | web, apple |  |
+| `<BS>` | CE | `canvas.node.delete` (selection: true) | apagar nó | web, apple |  |
+| `c` `3` | CE | `canvas.node.color` color=3 (selection: true) | cor do nó | web, apple |  |
+| `<CR>` | CE | `canvas.node.activate` (selection: true) | editar / abrir nó | web, apple |  |
+| `u` | CE | `history.undo` | desfazer | web, apple |  |
+| `<C-r>` | CE | `history.redo` | refazer | web, apple |  |
+| `<Esc>` | CE | `mode.escape` | cancelar | web, apple |  |
+
+### Hover card, palette, AI proposal
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `j` | H | `hover.scroll` n=1 | rolar prévia | all |  |
+| `k` | H | `hover.scroll` n=-1 | rolar prévia | all |  |
+| `<CR>` | H | `link.follow` split=none | seguir link | all |  |
+| `<C-w>` `f` | H | `link.follow` split=vertical | seguir link | all |  |
+| `<Esc>` | H | `hover.close` | fechar prévia | all |  |
+| `<C-n>` | Pal | `palette.next` | próximo | all |  |
+| `<C-p>` | Pal | `palette.prev` | anterior | all |  |
+| `<Down>` | Pal | `palette.next` | próximo | all |  |
+| `<CR>` | Pal | `palette.run` | executar | all |  |
+| `<Esc>` | Pal | `palette.close` | fechar | all |  |
+| `<CR>` | AI | `proposal.accept` | aceitar tudo | all | Q7 |
+| `a` | AI | `proposal.accept` | aceitar tudo | all | Q7 |
+| `s` | AI | `proposal.hunk.accept` | aceitar trecho | all | Q7 |
+| `X` | AI | `proposal.hunk.reject` | rejeitar trecho | all | Q7 |
+| `]` `h` | AI | `proposal.hunk.next` | próximo trecho | all | Q7 |
+| `[` `h` | AI | `proposal.hunk.prev` | trecho anterior | all | Q7 |
+| `r` | AI | `proposal.retry` | tentar de novo | all | Q7 |
+| `e` | AI | `proposal.edit` | editar instrução | all | Q7 |
+| `<Esc>` | AI | `proposal.reject` | rejeitar tudo | all | Q7 |
+
+### 4.1 Ex commands and palette entries added
+
+| ex | palette (pt-BR) | command |
+|---|---|---|
+| `:zen` | Modo zen | `zen.toggle` |
+| `:sync` | Sincronização e atividade | `sync.details` |
+| `:keys` | Teclas | `help.open` (searchable keymap) |
+| `:ai <instrução>` (with ranges) | IA: … (hidden when AI is off) | `ai.operator` |
+
+## 5. Deliberate exceptions
+
+| id | exception | why |
+|---|---|---|
+| E1 | In `board.edit` and `canvas.edit` the capitals `H J K L` move the card / nudge the node; hover there is `gh` (elsewhere `K` is hover). | Vim lets a key change meaning by mode; it is documented, never silent. |
+| E2 | In `board.edit`, `m*` is card metadata (`md` due, …; wave 2.5). Marks (`m{a-z}`) exist only in text buffers. | C17. |
+| E3 | The TUI reader and split preview are read-only **vim buffers**: vim motions apply there (`j/k` move a cursor line, `w b e`, `H M L`, `y` yanks), and lumi-owned keys override them (`f F K gf - q Space gs gb <C-w>`, `Enter` on a link, `d/u` half page). Web and Mac readers scroll instead of moving a cursor, keep `b` = page up and `H/L` = note history. | The TUI has no pointer-free scrolling model other than a cursor. |
+| E4 | The TUI canvas is an outline: `j/k/Tab` walk rows, `Enter`/`gf` open; no pan, zoom or edit. | SPEC-PARTE2 §6. |
+| E5 | In the explorer, `y`/`p` duplicate and paste files (yazi), not yank text. | yazi convention. |
+| E6 | `[` and `]` cycle books in the reader and explorer, but are motion prefixes in the preview and editor (`]]`, `]t`, `]l`, `]c`). | Books cycling predates the motions and is single-key where no motion exists. |
+| E7 | Board `x` toggles done (Obsidian habit); canvas `x` cuts the node. `gt` toggles everywhere. | Q7. |
+| E8 | `d`/`u` are half-page scrolls in reading contexts (less-style), operators/undo elsewhere. | Reading contexts have no text to operate on. |
+| E9 | ⌘ chords (`⌘K`, `⌃⌘1–9`, `⌃⌘Z`) exist on web and Mac only. | Terminals have no ⌘. |
+| E10 | On web outside macOS, `Ctrl-f`/`Ctrl-b` are taken in reading contexts and the explorer only; browser find stays on the browser menu / F3, and in the editor `Ctrl-f` is vim's. | Q7 `Ctrl-f` page down. |
+
+## 6. Transition (one release)
+
+Old keys keep working for one release where they do not collide with a new meaning. Where they collide, the new meaning wins at once and the margin line's message slot shows a notice **once per key per device** the first time the key is pressed (never in zen). The release after removes the old behaviour and the notices.
+
+| context | key | before | after | notice (pt-BR) |
+|---|---|---|---|---|
+| reader | `f` | page down | hint mode | *f agora é dicas · Ctrl-f desce* |
+| preview | `Space` | page down | leader | *Space agora é líder · Ctrl-f desce* |
+| reader, explorer, boards, canvas | lone `Space` | palette | leader (lone Space + 1000 ms still opens the palette) | *Space Space abre comandos* |
+| editor | `\` leader | leader | `Space` (both work) | — |
+| canvas.edit | `f` | add file node | hint mode (`af` adds a file) | *f agora é dicas · af adiciona arquivo* |
+| canvas.edit | `a` | add text node | prefix `at af al ag` (the which-key popup lists them; double-click still adds text) | *at texto · af arquivo · al link · ag grupo* |
+| canvas.edit | `d` | delete node | prefix: `dd` deletes, `x` cuts | *dd apaga · x recorta* |
+| canvas (both) | `hjkl` with a node selected | pan | spatial focus (arrows still pan) | — |
+| TUI explorer, reader | `ga` | accounts | accounts stay one release; then unbound (accounts are the first level of `gb`) | *contas agora em gb* |
+| TUI board.edit | `Space` | toggle done | leader (`x` toggles) | *x conclui · Space é líder* |
+| web, Mac | `gs` | — | sync details + agent activity | — |
+
+## 7. First-run keyboard profile
+
+Asked once on first run (skippable; skipping means **Vim**), on web and Mac; the TUI is Vim only. A calm card: *"Como você gosta de escrever?"*
+
+| profile | editor | shell | extras |
+|---|---|---|---|
+| **Vim** | modal (vim on) | full keymap | — |
+| **Teclado padrão** | modeless (vim off) | `j/k`, `-`, `Space Space` still work; ⌘/Ctrl shortcuts are shown in the legend and menus | — |
+| **Me ensine** | vim on | full keymap | the 90 s "Primeiro livro" tour (`-` → `j/k` → `Enter` → `i` and type → `Esc` → `Space Space` → `?`) and, for 7 days, the normal-mode safety hint: 4+ letters within 1.5 s that form no command show *"Você está no modo Normal · i para escrever"* once per session |
+
+The profile is a per-device preference, changeable in Ajustes → Teclado.
+
+## 8. Conformance vectors
+
+### 8.1 `keymap.cases.json`
+
+```json
+{ "id": "km.reader.f", "context": "reader", "keys": ["f"],
+  "expect": { "command": "hints.start", "notice": "f agora é dicas · Ctrl-f desce" },
+  "change": "Q7", "changes_for": ["web", "apple", "tui"] }
+```
+
+- `expect.command` is a command id from `bindings.json`'s command list, `"pending"` (the sequence is an unfinished prefix; `expect.pending` is what the legend shows, e.g. `"3g"`), or `null` (not bound: the key passes through to the browser, app or vim engine).
+- `expect.args` must match exactly when present.
+- `clients` limits a case to some clients (absent = all three). `state` sets context state before the keys.
+- `change: "Q7"` marks behaviour this package introduces; `change: "parity"` marks a client catching up. On the clients in `changes_for` (all listed clients when absent) runners run `change` cases **report-only** until the WP that implements them lands; that WP makes them gating in the same PR. A pass is not a reason to drop the marker (a no-op case already passes); the marker goes once every client gates on the case.
+- `transitional: true` cases are deleted in the release after the transition.
+- Each client maps its own action names to command ids in one table in its runner (web `ShellAction`, Apple `ShellKeymap` actions, TUI handlers).
+
+### 8.2 `vim.cases.json`
+
+```json
+{ "id": "vim.textobject.127", "group": "textobject", "name": "daw takes the trailing space",
+  "buffer": "alpha beta gamma", "cursor": { "line": 0, "col": 7 }, "keys": "daw",
+  "expect": { "buffer": "alpha gamma", "cursor": { "line": 0, "col": 6 }, "mode": "normal",
+              "register": { "text": "beta ", "linewise": false } },
+  "source": "vim-9.1" }
+```
+
+- Lines and columns are 0-based; columns count UTF-16 code units. In insert mode the cursor is the insertion point.
+- Engine options: `shiftwidth=4 tabstop=4 expandtab autoindent startofline nojoinspaces`, no clipboard mirroring, the unnamed register empty at start.
+- `register` is the unnamed register after the keys, as Vim's `getreg('"')` (linewise text ends with `\n`).
+- `source: "vim-9.1"` cases were generated by running real Vim 9.1 and checked against the TUI engine and replit-vim; `source: "lumi"` cases are lumi additions (markdown text objects `ih il ic ik iq i|` `if` and their `a` forms, motions `]] [[ ]1–]6 ]t [t ]x ]l [l ]c [c`, `g>`/`g<`, `gt`, `ga`) with hand-written expectations, all marked `change: "Q7"`.
+- `xfail` lists clients known to diverge at authoring time (a real engine gap, not intended behaviour). Runners skip those for the listed clients and fail on an unexpected pass.
+
+### 8.3 Markdown text objects and motions (normative)
+
+| keys | inner | around |
+|---|---|---|
+| `ih` / `ah` | the lines under the heading up to the next heading of the same or higher level (subsections included); from the heading line or any line of the body | inner plus the heading line |
+| `il` / `al` | the item's text after its marker (task box included in the marker) | the item lines with marker and nested children |
+| `ic` / `ac` | the code lines of a backtick or tilde fence | the fence lines included |
+| `ik` / `ak` | a link's label (the target when there is no label; the alias of `[[a\|b]]`) | the whole `[..](..)` / `[[..]]` / bare URL, never surrounding whitespace |
+| `iq` / `aq` | the body lines of a callout (title line kept) or every line of a plain blockquote | including the `> [!kind]` line |
+| `i\|` / `a\|` | the trimmed text of a table cell | the cell's leading pipe and padded content |
+| `if` / `af` | the YAML body of the frontmatter, from anywhere in the note | including the `---` lines |
+
+`ih ic iq if` and `ah al ac aq af` are linewise; `il`, `ik`, `ak`, `i|` and `a|` are charwise. `#` lines inside code fences are never headings. Outside a matching block every object is a no-op.
+
+Motions: `]]`/`[[` next/previous heading (any level), `]1`…`]6` next heading of that level, `]t`/`[t` next/previous open task (lands on the task text), `]x` next done task, `]l`/`[l` next/previous link (wiki, markdown or bare URL), `]c`/`[c` next/previous callout. As operator targets `]]` is linewise exclusive. Operators: `g>`/`g<` demote/promote a heading (one `#`, levels 1–6) or indent/outdent a list item with its children by `shiftwidth`, with a count and `.`; `gt` toggles the task box on the line as a one-character ranged edit (a count toggles that many lines, skipping non-task lines); `ga{motion}` is the AI operator. Each object resolves in < 1 ms on a 5 000-line note (WP 1.5 DoD).

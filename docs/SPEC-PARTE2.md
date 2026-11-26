@@ -2,12 +2,15 @@
 
 Status: draft, 2026-11-24. Applies to web, Apple (macOS first) and TUI. The owner asked for all of this in part 2. Every client implements the same keys and formats; a deliberate difference must be listed in §9.
 
+**Keys (Phase 3, 2026-11-26):** [`docs/SPEC-KEYMAP.md`](./SPEC-KEYMAP.md) is the single key allocation table for every surface and client, with its conformance vectors in `spec/vectors/keymap` and `spec/vectors/vim`. The key lists below describe each surface's behaviour; where one disagrees with SPEC-KEYMAP, SPEC-KEYMAP wins, and deliberate key differences are its §5 exceptions. **Look and motion:** [`docs/DESIGN-LANGUAGE.md`](./DESIGN-LANGUAGE.md) v3 (zero-chrome shell, rest states, zen mode).
+
 ## 1. Look and motion
 
 - **Look:** modern, calm and dense where it helps. Use the theme tokens only. One prose system for rendered markdown (reader, split preview, live preview, hover preview, kanban cards, canvas text nodes).
 - **Motion:**
   - Transitions run 120–220 ms on GPU-friendly properties: view changes (explorer ↔ reader ↔ editor), opening and closing a split, the floating explorer scale/fade in, the hover preview fade, kanban card moves and canvas pan/zoom easing.
-  - Reduce Motion is the system setting plus an app setting. When it is on, there are no transforms or fades, only instant state changes.
+  - Reduce Motion is the system setting plus an app setting. When it is on, there are no transforms; state changes stay perceivable as opacity dissolves of at most 100 ms or static highlights (DESIGN-LANGUAGE v3 §7.4).
+- **Shell (Phase 3):** a 28 px margin line plus a mouse-only corner dock replace the top bar, note bar and status line; the interface auto-hides while writing (rest states awake/writing/idle) and zen mode hides everything but the page (DESIGN-LANGUAGE §8–§9).
 - **"The app should feel alive"** (owner, 2026-11-24): spring-based motion (not linear), with these touches:
   - shared-element transitions: an explorer row grows into the opened note, and a link morphs into its hover card;
   - list items stagger in when the explorer opens;
@@ -25,7 +28,7 @@ Status: draft, 2026-11-24. Applies to web, Apple (macOS first) and TUI. The owne
 
 **Owner decision (2026-11-24): the floating explorer is the main and only navigation.** The full-screen explorer column layout and the books sidebar are removed from every client.
 - **Opening a book** shows its last opened note (per book, per device). With no last note, it shows a calm empty home (book name, recent notes, sync state), and the floating explorer opens automatically.
-- **Opening the explorer:** `-` (editor normal mode, reader, empty home), `<leader>e`, `:explore`, a visible explorer button in the top bar (mouse), and the palette.
+- **Opening the explorer:** `-` (editor normal mode, reader, empty home, boards and canvases in any mode), `<leader>e` (`Space e`), `:explore`, the corner dock and the margin-line crumbs (mouse; DESIGN-LANGUAGE §8.1–§8.2), and the palette.
 - **Books:** `gb` / palette "Switch book" opens the same floating overlay at the books level (accounts → books), so switching books is also floating. `[`/`]` still cycle books.
 - **Narrow screens** (phone, narrow window, small terminal): the overlay becomes a full-height sheet.
 - **Overlay:** a centred overlay (about 80% × 80%) with yazi Miller columns and a preview, starting at the current note's folder.
@@ -72,7 +75,7 @@ Status: draft, 2026-11-24. Applies to web, Apple (macOS first) and TUI. The owne
 
 - Hovering a note link (internal markdown link or `[[...]]`, if supported) for about 350 ms shows a floating card: the rendered note (first ~40 lines, scrollable), title, folder and updated time.
 - Actions on the card: open, open in split, close.
-- Keyboard: `K` on a link (vim's "hover") opens the same card. `j/k` scroll it, `Enter` opens, `Ctrl-w f` opens in a split, `Esc` closes.
+- Keyboard: `K` on a link (vim's "hover") opens the same card. `j/k` scroll it, `Enter` opens, `Ctrl-w f` opens in a split, `Esc` closes. In board and canvas Edit the capitals move things, so hover there is `gh` (SPEC-KEYMAP E1).
 - External links show a URL card only, with no fetch.
 - Content always goes through the shared sanitizer.
 
@@ -88,7 +91,7 @@ Status: draft, 2026-11-24. Applies to web, Apple (macOS first) and TUI. The owne
 
 Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit | Source**.
 - **Reading is the default** when a note opens.
-  - It is read-only: you can navigate, pan/zoom, scroll, follow links (`Enter`/`gf`, `Ctrl-w f`), use `K` hover cards and hint mode `f`, and focus cards/nodes with `Tab`/`j/k`. There is no drag, no move, no delete.
+  - It is read-only: you can navigate, pan/zoom, scroll, follow links (`Enter`/`gf`, `Ctrl-w f`), use `K` hover cards and hint mode `f`, and focus cards/nodes with `Tab`/`j/k`. On a canvas with a node focused, `hjkl` move spatial focus to the nearest node in that direction; with nothing focused they pan (arrows always pan). There is no drag, no move, no delete.
   - Kanban task checkboxes are not toggled in Reading (consistent with "nothing changes by accident").
 - **Edit** is today's interactive Board / Canvas. Enter it with `i`/`e`, ⌘/Ctrl-E or the switch; `Esc`/`q` (with nothing selected) returns to Reading.
 - **Source** is the raw markdown/JSON in the vim editor.
@@ -102,8 +105,9 @@ Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit 
 - **Board keys:**
   - `h/l` column, `j/k` card;
   - `H/L` move the card to the previous/next column, `J/K` move it down/up;
-  - `a`/`o` new card, `A` new column, `Enter`/`i` edit card text inline, `x` toggle done, `dd` delete (inline confirm);
-  - `/` filter.
+  - `a`/`o`/`O` new card, `A` new column, `Enter`/`i` edit card text inline, `x` toggle done (`gt` is the same everywhere), `dd` delete (inline confirm);
+  - `/` filter, `r` rename column, `<`/`>` move column, `u`/`Ctrl-r` undo/redo;
+  - counts (`3j`, `2L`), `gh` hover, `m*` card metadata (wave 2.5), `gw` swimlanes (allocated, deferred). Full list: SPEC-KEYMAP §4.
 - **Mouse:** drag cards between and within columns, and drag columns; double-click edits.
 - Every change is a minimal ranged edit of the markdown text (CRDT-safe). A move is a delete plus an insert in one transaction.
 - **TUI:** board view with columns side by side and the same keys.
@@ -116,9 +120,9 @@ Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit 
   - Canvas files have no frontmatter. They sync through the same CRDT (Y.Text holding the JSON), so the protocol rules (ranged ops, epoch) apply.
   - Clients rewrite only the changed JSON span when they can. Otherwise they replace the minimal differing range (common-prefix/suffix diff), never the whole text when only part changed.
 - **View (web, macOS):**
-  - Infinite board with pan (drag, space+drag, arrows/hjkl) and zoom (pinch, Ctrl/Cmd+wheel, `+`/`-`, `0` fit). Nodes render as cards: text nodes get the shared prose renderer, file nodes embed the note preview, link nodes show a URL card, groups are labelled frames. Edges are curved with arrows and labels.
-  - Edit: move/resize nodes, add text node (`a` or double-click empty space), add a file node from the floating explorer, connect edges by dragging from a side handle, delete (`d`/Backspace), edit text inline, colors via a palette.
-  - Keys: `Tab`/`Shift-Tab` cycle nodes, `Enter` edit or open, `gf` opens a file node, `Ctrl-w f` opens it in a split.
+  - Infinite board with pan (drag, space+drag, arrows, or `hjkl` with nothing selected) and zoom (pinch, Ctrl/Cmd+wheel, `+`/`=`/`zi`, `_`/`zo`, `0`/`zf` fit; `-` always opens the explorer, §5b). Nodes render as cards: text nodes get the shared prose renderer, file nodes embed the note preview, link nodes show a URL card, groups are labelled frames. Edges are curved with arrows and labels.
+  - Edit: move/resize nodes, add nodes with the `a` prefix (`at` text, `af` file, `al` link, `ag` group) or a double-click on empty space, add a file node from the floating explorer, connect edges by dragging from a side handle, `dd` deletes and `x` cuts the selected node (Backspace/Delete delete at once; `u` restores), edit text inline, colors via `c1`–`c6`/`c0` or a palette.
+  - Keys: `Tab`/`Shift-Tab` cycle nodes, `hjkl` move spatial focus while a node is selected, `H/J/K/L` or Shift-arrows nudge it, `Enter` edit or open, `gf` opens a file node, `Ctrl-w f` opens it in a split, `f` is hint mode.
 - **TUI:** read-only canvas outline (groups → nodes, edges listed), with `Enter` on a file node opening the note. Full graphical canvas is out of scope for the terminal.
 
 ## 7. Rendered markdown
@@ -146,7 +150,10 @@ The TUI gets, terminal-natively:
 - the kanban board and the canvas outline;
 - in-TUI account management: login form, account list, sign-out, server add/remove;
 - a books screen with the sync status;
-- `lumi open`.
+- `lumi open`;
+- zen mode (the legend and status line hide and return while a key prefix is pending or on `?`).
+
+Key-level differences (the TUI reader as a read-only vim buffer, the canvas outline) are SPEC-KEYMAP §5 exceptions E3 and E4.
 
 The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a later wave adds it.
 
@@ -160,7 +167,11 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
 - Rate limiting and lockout apply per IP and per user. Generic errors never reveal whether the user exists.
 - A locked account answers `423 {"error":"account_locked","retry_after"}` with `Retry-After` only to a server admin who gave the right password. Everyone else (wrong password during the lock, non-admin, disabled, unknown) gets `401 invalid_credentials` (SPEC.md "Auth & sessions").
 
-## 11. Later in part 2 (not in the first batch)
+## 11. Zen mode (Phase 3, owner 2026-11-26)
+
+"Modo zen" on all three clients: no bar, legend, status line or dock; on the Mac even the traffic lights hide (like iTerm2's hidden title bar). The top-left hot corner reveals the traffic lights and the corner dock, which hide again about 600 ms after the pointer leaves. Toggles: `:zen`, palette "Modo zen", `<leader>z`, Mac View menu ⌃⌘Z; persisted per device. Contract: DESIGN-LANGUAGE §9; timing vectors in `spec/vectors/rest`.
+
+## 12. Later in part 2 (not in the first batch)
 
 - One-way mirror between servers (follow a book read-only for backup/publishing).
 - Sealed (end-to-end encrypted) books.
