@@ -48,6 +48,7 @@ jobs:
           HAS_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY != '' }}
           HAS_TS: ${{ secrets.TS_OAUTH_SECRET != '' }}
           HAS_DB: ${{ secrets.LUMI_DB_PASSWORD != '' }}
+          HAS_STATUS_TOKEN: ${{ secrets.CI_STATUS_TOKEN != '' }}
         run: |
           set -eu
           missing=""
@@ -61,6 +62,9 @@ jobs:
           if [ -n "$missing" ]; then
             echo "::error::faltam na organização lumi do Gitea:$missing (ver deploy/README.md)"
             exit 1
+          fi
+          if [ "$HAS_STATUS_TOKEN" != "true" ]; then
+            echo "::warning::sem o segredo CI_STATUS_TOKEN o portão de CI não consulta o Gitea e roda as suítes de server e web-client no job (mais lento; ver deploy/README.md)"
           fi
           case "$TAILNET_DOMAIN" in
             *.ts.net) ;;
@@ -116,6 +120,17 @@ jobs:
           git -C server submodule update --init --depth 1 third_party/y-crdt
           git log --oneline -1
           git submodule status --recursive server web-client
+
+      - name: portão de CI (submódulos verdes nos SHAs fixados)
+        # Recusa o deploy se o CI de server ou web-client não estiver verde no SHA exato
+        # que este commit do guarda-chuva fixa. Consulta o status de commit no Gitea;
+        # sem status (ou sem a API) roda a suíte do submódulo aqui. Ver deploy/README.md.
+        env:
+          CI_STATUS_TOKEN: ${{ secrets.CI_STATUS_TOKEN }}
+          GATE_WAIT_SECONDS: "1500"
+        run: |
+          set -eu
+          sh deploy/ci-gate.sh server=lumi-server web-client=lumi-web
 
       - name: construir as imagens
         # Valores fictícios só para a interpolação do compose: nada aqui é segredo

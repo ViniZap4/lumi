@@ -154,7 +154,7 @@ cd site && npm install && npm run dev
 - `internal/fswatch`: fsnotify, diff-merges external edits into the CRDT.
 - `internal/admin`: admin API.
 - `internal/storage/{fs,pg}` and `internal/domain`.
-- `migrations/`: up to `0012_publish` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`). Sealed books will start at 0013.
+- `migrations/`: up to `0012_publish` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`). Numbering is by merge order with no gaps or reserved ranges (`scripts/check-migrations.sh` in CI); sealed books take the next free numbers when they merge.
 - Opt-in env: `LUMI_PUBLISH_ENABLED` (serve publish mirrors), `LUMI_METRICS_ADDR` (Prometheus listener; keep it on loopback), `LUMI_METRICS_VAULT_LABELS` (per-vault labels), `LUMI_MIRROR_ERASURE_SLA` (default `24h`; older pending deletes flag `erasure_lagging`).
 - `third_party/y-crdt/`: submodule, yrs v0.26.0.
 
