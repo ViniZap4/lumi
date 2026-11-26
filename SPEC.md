@@ -357,6 +357,13 @@ type Registry interface {
 
 Per-note: a single compacted snapshot in `note_yjs_snapshots` plus an append-only log in `note_yjs_updates`. A background compactor folds the log into the snapshot whenever the log exceeds 200 entries or 1 MB. On cold start, the doc is reconstructed from snapshot + replayed updates.
 
+Live write path (wsync hub):
+- **Persist before broadcast.** An update is broadcast, counted in the feed and mirrored to disk only after its `note_yjs_updates` row is durable. A failed append is never broadcast; the writer gets the error.
+- **Group commit.** Updates are queued under the note's room lock (so each note's log keeps the apply order) and appended by a small set of sharded committers in one multi-row `INSERT`. An idle server writes each update at once; under load a committer lingers for about half a commit, never more than 4 ms. A failing batch is retried row by row.
+- **Durable on acknowledgement.** The writer waits for its row, so a WebSocket reader still persists each update before it reads the next frame (CRDT client protocol §12.6), and `GET …/state-vector` waits for in-flight commits before it reads the state vector.
+- **Log counters in memory.** The room seeds the log size from the rows it replays at load and counts each commit, so the live path never runs `COUNT`. Crossing a threshold starts one background compaction that verifies the size first. After a failed append, the next successful commit forces a compaction so the snapshot carries the change.
+- **Planned edits.** Server-side ops apply ranged edits (`Edit{Pos, Del, Ins}`, UTF-16 code units, ascending and disjoint, never splitting a surrogate pair) computed from the current text under the room lock, in one yrs transaction, with a server-derived `op:*`/`ai:*` origin.
+
 #### FS-CRDT sync
 
 1. **CRDT → FS** (write): every `Doc` mutation enqueues a write to `<vault>/<note-id>.md` via the FS writer. Writer tags the inode with a marker (`xattr` or in-memory map keyed by `(path, mtime, hash)`) so the watcher can identify self-writes.
