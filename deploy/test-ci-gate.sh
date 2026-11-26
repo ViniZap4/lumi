@@ -106,6 +106,14 @@ expect "pending then success waits and deploys" 0 "CI pendente"
 
 set_api $SRV pending
 expect "pending past the wait is refused" 1 "ainda pendente"
+# The wait is one deadline for the whole gate: once it has passed, a second
+# pending submodule is refused at once instead of getting its own full wait.
+set_api $WEB pending
+expect "pending wait is shared across submodules" 1 "submódulos sem CI verde: server web-client"
+set_api $WEB success
+
+set_api $SRV skipped
+expect "skipped-only CI runs the fallback" 0 "fallback-ran server $SRV"
 
 echo "$EMPTY" > "$tmp/api/$SRV"
 expect "no statuses runs the fallback" 0 "fallback-ran server $SRV"

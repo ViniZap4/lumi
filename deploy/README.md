@@ -122,7 +122,8 @@ status combinado do commit no Gitea
 |---|---|
 | `success` | segue |
 | `failure`, `error`, `warning` | **recusa o deploy**, sem fallback: vermelho é vermelho |
-| `pending` | espera (consulta a cada 20 s) até 25 min; se continuar pendente, recusa |
+| `pending` | espera (consulta a cada 20 s) até 25 min no total, somando os submódulos; se continuar pendente, recusa |
+| só `skipped` | trata como sem status (fallback abaixo) |
 | nenhum status, API fora do ar, sem token ou HTTP ≠ 200 | **fallback**: roda a suíte do submódulo no próprio job; se falhar, recusa |
 
 - O fallback constrói o estágio de build do Dockerfile do submódulo (`builder` do servidor e

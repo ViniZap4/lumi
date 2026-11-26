@@ -35,7 +35,9 @@ jobs:
     # Nunca a partir de outro branch nem de pull request.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 80: up to 25 min of the CI gate waiting on pending submodule CI (or running
+    # the suites as fallback) must still leave room for build + backup + rollout.
+    timeout-minutes: 80
     env:
       GITEA_URL: ${{ vars.LAN_GIT_URL }}
       COMPOSE_FILE: deploy/compose.prod.yaml

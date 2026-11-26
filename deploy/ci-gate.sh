@@ -12,8 +12,9 @@
 # pinned SHA (GET /api/v1/repos/<org>/<repo>/commits/<sha>/status):
 #   success                       -> green, next submodule
 #   failure | error | warning     -> red: refuse the deploy (no fallback; red is red)
-#   pending                       -> poll until GATE_WAIT_SECONDS, then refuse
-#   no statuses / API unavailable -> fallback: run the submodule's test suite
+#   pending                       -> poll until GATE_WAIT_SECONDS (one deadline shared
+#                                    by all submodules), then refuse
+#   no statuses / only 'skipped' / API unavailable -> fallback: run the submodule's test suite
 #                                    here (GATE_FALLBACK=1, the default), else refuse
 #
 # Environment:
@@ -21,7 +22,8 @@
 #   CI_STATUS_TOKEN    Gitea token with read access to the submodule repos
 #                      (without it every lookup is "unavailable" -> fallback)
 #   GATE_ORG           Gitea organisation (default: lumi)
-#   GATE_WAIT_SECONDS  how long to wait on a pending CI (default: 1500)
+#   GATE_WAIT_SECONDS  total time to wait on pending CI, across all submodules
+#                      (default: 1500; keep it well under the job's timeout-minutes)
 #   GATE_POLL_SECONDS  poll interval (default: 20)
 #   GATE_FALLBACK      1 = run the test suite when there is no status (default), 0 = refuse
 #   GATE_FALLBACK_CMD  override of the fallback runner (tests); called as
@@ -36,6 +38,9 @@ GATE_WAIT_SECONDS=${GATE_WAIT_SECONDS:-1500}
 GATE_POLL_SECONDS=${GATE_POLL_SECONDS:-20}
 GATE_FALLBACK=${GATE_FALLBACK:-1}
 CI_STATUS_TOKEN=${CI_STATUS_TOKEN:-}
+# One deadline for the whole gate, so N pending submodules cannot add up to
+# N x GATE_WAIT_SECONDS and push the deploy past the job timeout mid-rollout.
+GATE_DEADLINE=$(( $(date +%s) + GATE_WAIT_SECONDS ))
 
 err() { echo "::error::$*"; }
 note() { echo "ci-gate: $*" >&2; }
@@ -71,7 +76,6 @@ json_contexts() {
 
 # check_one <path> <repo> <sha>: sets VERDICT to green|red|unknown.
 check_one() {
-  waited=0
   while :; do
     if ! body=$(fetch_status "$2" "$3"); then
       VERDICT=unknown; return
@@ -84,14 +88,18 @@ check_one() {
     fi
     case "$state" in
       success) VERDICT=green; return ;;
+      skipped)
+        # Gitea >= 1.24 marks jobs skipped by path/conditional filters: nothing ran,
+        # so treat it like no status (run the suite) rather than as red.
+        note "$1: CI pulado (skipped) em $GATE_ORG/$2@$3"
+        VERDICT=unknown; return ;;
       pending)
-        if [ "$waited" -ge "$GATE_WAIT_SECONDS" ]; then
-          err "CI de $1 ($GATE_ORG/$2) ainda pendente em $3 após ${GATE_WAIT_SECONDS}s: deploy recusado. Espere o CI terminar e rode o deploy de novo."
+        if [ "$(date +%s)" -ge "$GATE_DEADLINE" ]; then
+          err "CI de $1 ($GATE_ORG/$2) ainda pendente em $3 ao fim da espera total de ${GATE_WAIT_SECONDS}s: deploy recusado. Espere o CI terminar e rode o deploy de novo."
           VERDICT=red; return
         fi
         note "$1: CI pendente em $3 ($(printf '%s' "$body" | json_contexts)); aguardando ${GATE_POLL_SECONDS}s"
         sleep "$GATE_POLL_SECONDS"
-        waited=$((waited + GATE_POLL_SECONDS))
         ;;
       *)
         err "CI de $1 ($GATE_ORG/$2) NÃO está verde no SHA fixado $3: estado '${state:-desconhecido}' ($(printf '%s' "$body" | json_contexts)). Deploy recusado: corrija o CI do submódulo e atualize o ponteiro no guarda-chuva, ou faça rollback para um ref com CI verde."
