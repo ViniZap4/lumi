@@ -1,0 +1,338 @@
+# LFM 1.0: lumi-flavoured markdown
+
+- Status: **normative** for the reader, the split preview, hover cards and every other surface that renders a markdown note as prose, on web, Mac and TUI. Phase 3, WP 1.8 (pulled forward into wave 0/1).
+- Decided by the owner on 2026-11-26 (`docs/phase3/PHASE3-PROPOSAL.md` §7): Q8 (a) Obsidian-like soft breaks, Q14 (a) no new language. Research input: `docs/phase3/research/05-language.md`.
+- Conformance data: `lumi-spec` repo, `vectors/lfm/` (308 vectors in 18 suites, plus `render-tree.schema.json` and `vectors.schema.json`).
+- Out of scope: Live Preview decorations (they follow this spec's syntax rules but render in the editor), the Kanban and JSON Canvas note views (`SPEC-PARTE2.md` §5–6), and the programmable layer itself (wave 4). Section 4 only reserves its syntax.
+
+The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
+
+---
+
+## 1. The profile
+
+LFM 1.0 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
+
+| Extension | Section | Notes |
+|---|---|---|
+| YAML frontmatter | §2.2 | Split off before rendering. The server's rule wins. |
+| Soft line breaks render as line breaks | §3.1 | Q8. Same as Obsidian, unlike GitHub. |
+| Callouts `> [!kind]±`: 11 kinds + 16 aliases, foldable | §3.6 | |
+| Task list items, incl. the empty task | §3.4 | |
+| `==mark==` | §3.5 | |
+| Footnotes `[^id]` / `[^id]: text` | §3.12 | Single-line definitions only. |
+| `#tags` | §3.8 | |
+| Wikilinks `[[target#heading\|alias]]` and embeds `![[…]]` | §3.7 | |
+| Special fences: ` ```mermaid `, ` ```math ` (`latex`, `tex`) | §3.2 | |
+| `$inline$` and `$$display$$` math | §3.10 | Obsidian/pandoc delimiter rules. |
+| YouTube / Vimeo image embeds | §3.11 | |
+
+Nothing else is part of LFM 1.0. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no block references, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.0.
+
+**One renderer per client, one tree.** Each client keeps its own parser (marked on the web, swift-markdown/cmark-gfm on Apple, goldmark via glamour in the TUI). Phase 3 does not unify them (§6 of the proposal). Each client instead ships an adapter that maps its own output onto the render tree (§5), and its CI runs the shared vectors (§7). "Pinned" in this spec means: the vector encodes it, and a client that differs is non-conformant until it changes or the vector is revised by a spec change.
+
+---
+
+## 2. Input
+
+### 2.1 Normalisation (before anything else)
+
+1. One leading U+FEFF (BOM) MUST be removed.
+2. `\r\n` and lone `\r` MUST become `\n`.
+3. U+0000 becomes U+FFFD (CommonMark §2.3).
+
+The render tree never contains `\r` or a BOM. Code block text keeps tabs and inner blank lines as written.
+
+### 2.2 Frontmatter split
+
+Renderers receive the note **body**: the server (`internal/storage/fs/frontmatter.go`) splits the file and clients split local files with the same rule. The vectors give the whole file, so each adapter applies its client's split function first.
+
+- The file has frontmatter iff its first line (after §2.1) is exactly `---`.
+- The closing fence is the next line that is exactly `---`. `...` does **not** close it (the server rejects such a file as unclosed).
+- An empty block (`---` immediately followed by `---`) is valid frontmatter with empty YAML.
+- Unclosed frontmatter is not frontmatter: the whole file is body (it then renders as a thematic break plus text).
+- A blank line before the first `---` means no frontmatter.
+
+The tree carries the raw YAML between the fences as `frontmatter` (no YAML parsing, because YAML libraries differ), or `null`.
+
+---
+
+## 3. Dialect rules
+
+Where this section is silent, CommonMark 0.31.2 and the GFM spec apply.
+
+### 3.1 Line breaks (Q8)
+
+- A soft line break inside a paragraph, heading (setext), list item, quote, callout or link text **renders as a line break**: `{"t":"br"}`. This is marked's `breaks: true`, Obsidian's default.
+- Hard breaks (two trailing spaces, a backslash, inline `<br>`) also render as `br`. The tree does not distinguish them.
+- Trailing spaces before a break and leading whitespace of the continuation line are not content.
+- A hard break at the end of a block is dropped (CommonMark).
+- Inside a code span a newline is a space (CommonMark).
+- Block-level interruption rules are CommonMark's: an ATX heading, a fence, a thematic break, a bullet list, or an ordered list **starting at 1** interrupts a paragraph; `2. x` after a paragraph line is a break plus literal text.
+
+Consequence for Mac and TUI: notes reflow once (the proposal accepted this). The TUI must also stop glamour from re-wrapping a paragraph across breaks.
+
+### 3.2 Headings and code
+
+- ATX headings 1–6 and setext headings, per CommonMark. `#5 bolt` and `####### x` are paragraphs. Heading ids/slugs are presentation, not part of the 1.0 tree.
+- A fenced code block's `lang` is the first word of the info string, lowercased, with every character outside `[a-z0-9_+#.-]` removed, cut at 24 characters (web `cleanLang`). Indented code has `lang: ""`.
+- Special fences are code blocks the renderer MAY draw specially. The tree is still `{"t":"code"}`:
+  - `mermaid`: a diagram (lazy on the web, `MermaidView` on Mac, framed block in the TUI).
+  - `math`, `latex`, `tex`: display math. The tree normalises all three to `lang: "math"`.
+  - `lumi`, `dataview`: plain code in 1.0 (§4).
+- Code text has no trailing newline. An unclosed fence runs to the end of its container.
+
+### 3.3 Lists
+
+CommonMark lists. The tree records `ordered`, `start` (ordered only), and `tight`. A tight item's paragraphs are still `para` nodes in the tree; tightness is a list-level flag. Changing the bullet character starts a new list.
+
+### 3.4 Task list items
+
+- A list item whose content starts with `[ ]`, `[x]` or `[X]` followed by a space, a tab or the end of the line is a task. `checked` is true for `x`/`X`.
+- **The empty task** `- [ ]` (nothing after the marker) is a task with no content. This matches Obsidian and the positional `taskMarkers()`/`MarkdownTasks` helpers, which already count it. (Today the web renderer shows `[ ]` as text while the toggle helper counts it, so a click toggles the wrong task. See §8.)
+- `- [ ]foo`, `- [  ] a`, `- [-] a`, `- [/] a` are **not** tasks in 1.0 (custom Obsidian Tasks statuses are not part of the profile).
+- Toggling stays a single-character ranged edit (`CRDT-CLIENT-PROTOCOL.md`). Positional task identity is a view-local detail; ops address tasks by `^id` or line hash (`SPEC-OPS.md`, wave 2).
+
+### 3.5 Mark
+
+`==text==` on one line: the opener is not preceded by `=` and not followed by whitespace; the closer is not preceded by whitespace and not followed by `=`; the content contains no `=` and no newline. Content is parsed as inline markdown. `===a===` is text. Marks do not form inside code spans.
+
+### 3.6 Callouts
+
+- A blockquote whose **first line** starts (after `>` and optional spaces) with `[!kind]`, where `kind` matches `[A-Za-z][\w-]*`, optionally followed by `+` (foldable, open) or `-` (foldable, closed), is a callout. The rest of that line is the title, parsed as inline markdown. The following lines are the body (blocks).
+- Kinds are case-insensitive. The 11 kinds are `note abstract info todo tip success question warning danger example quote`. Aliases: `summary tldr → abstract`, `hint important → tip`, `check done → success`, `help faq → question`, `caution attention → warning`, `fail failure missing error bug → danger`, `cite → quote`. Any other kind renders as `note`.
+- An empty title becomes the **written** kind, lowercased, with its first letter uppercased (`[!WARNING]` → "Warning", `[!tldr]` → "Tldr", `[!my-kind2]` → "My-kind2").
+- Callouts nest (a callout inside a callout, in a list item, in a quote). A marker on any line but the first is literal text inside a plain quote. A marker outside a quote is text.
+- The tree: `{"t":"callout","kind","fold":"none|open|closed","title":[…],"c":[…]}`. The written kind is not in the tree (the default title carries it).
+
+### 3.7 Wikilinks and embeds
+
+- `[[target]]`, `[[target|alias]]`, `[[target#heading]]`, `[[target#heading|alias]]`, on one line. Target, heading and alias are trimmed; the target splits at the first `#`, the alias at the first `|`. An empty target (`[[]]`) is text. `\[[x]]` (escaped) is text. Wikilinks are not recognised in code spans or fenced code.
+- Inline: `{"t":"wikilink","target","heading"?,"alias"?}`. The display text is the alias, else the target (renderers MAY show `target › heading`). Resolution (by path, then by title, then by file name, case-insensitive) is the client's link router (`link-open.ts`, `NoteDetailView.openMarkdownLink`, TUI `findLinks`); it is not part of the tree.
+- `![[…]]` is an embed. Inline (with other text on the line) it is a wikilink with `"embed": true`. As the **only** content of a paragraph it lifts to a block:
+  - target with an image extension (`png jpg jpeg gif webp svg avif bmp heic heif tiff`) → `{"t":"embed","kind":"image","src","alt"}`, where `src` is the target percent-encoded like an href (§3.13) and `alt` is the alias, else the target;
+  - anything else → `{"t":"embed","kind":"note","target","heading"?,"alias"?}` (transclusion; renderers MAY show a card or the embedded note's excerpt).
+- The canonical *written* link style stays the relative markdown link (`links.ts`); `[[` remains an editor trigger. LFM only requires that existing wikilinks (Obsidian books) render as links.
+
+### 3.8 Tags
+
+`#name` is a tag when:
+- the `#` is at the start of an inline run, or follows whitespace or `(`;
+- `name` matches `[\p{L}\p{N}_][\p{L}\p{N}_/-]*` and contains at least one character that is not a digit (`#v2`, `#2026q1`, `#_x`, `#proj/lumi` are tags; `#123`, `#-x`, `#🎉` are not);
+- it is not inside a code span, link text, a wikilink, an autolink or a URL.
+
+A tag ends at the first character outside the set (`#tag,` → tag `tag` + `,`). A line starting with `#tag` is a paragraph, not a heading. The tree: `{"t":"tag","v":"name"}` (case preserved, no `#`).
+
+### 3.9 Raw HTML
+
+LFM is not an HTML carrier. The portable subset is:
+- inline `<kbd>…</kbd>` → `{"t":"kbd","v"}`;
+- inline `<br>` → `br`;
+- other inline tags are **unwrapped**: their text stays, the tag does not (the tree has no node for them; the web MAY keep harmless formatting like `<sub>` after DOMPurify);
+- the content of `<script>`, `<style>` and other forbidden elements is dropped, inline and block;
+- HTML blocks render nothing in the tree when they sanitise to nothing (`<script>`, comments). Other HTML blocks are renderer-defined (`{"t":"html"}`, opaque) and are not used by the vectors.
+
+Every renderer MUST keep the security invariant of `markdown.ts`: note content never produces executable or interactive markup. The only form control is a disabled task checkbox; interactivity is added by the view.
+
+### 3.10 Math
+
+- Display: a paragraph whose only content is `$$…$$` (newlines allowed inside) lifts to `{"t":"code","lang":"math","text"}`, the same node as a ` ```math ` fence. `$$…$$` inside other text is `{"t":"math","v","display":true}`.
+- Inline: `$…$` on one line, where the opening `$` is not followed by whitespace, the closing `$` is not preceded by whitespace and not followed by a digit, and the content is not empty → `{"t":"math","v"}`. So `custa $5 e $10` is text. `\$` is a literal dollar. Not inside code.
+
+### 3.11 Images and media embeds
+
+- A paragraph whose only content is one image lifts to `{"t":"embed","kind":"image","src","alt","title"?}`. Renderers MAY specialise by extension (PDF, video), but the tree kind stays `image` in 1.0.
+- If that image's URL is YouTube (`youtube.com/watch?v=`, `/embed/`, `youtu.be/`) or Vimeo (`vimeo.com/<id>`, `player.vimeo.com/video/<id>`), it lifts to `{"t":"embed","kind":"youtube"|"vimeo","id"}`. The web plays it in a sandboxed, allow-listed iframe; other clients MAY show a link card.
+- The lifting never happens inside code (fenced or inline).
+- An image inside text, inside a link, or next to another image stays an inline `img`.
+- `alt` is the plain text of the image description (`![*a* b](i.png)` → `a b`), per CommonMark.
+
+### 3.12 Footnotes
+
+- A definition is a line starting at column 0 with `[^id]:` followed by at least one space or tab and the text, outside fenced code. The definition is one line. An indented line after it is **not** a continuation (it is whatever CommonMark makes of it once the definition line is removed).
+- `id` is any run of characters other than `]` and whitespace (non-BMP allowed).
+- A reference `[^id]` with a definition renders as `{"t":"fnref","id","n"}`. A reference without a definition is literal text. A definition without a reference is dropped. The first definition of an id wins.
+- Numbering (`n`) follows the **first reference** in document order. Every reference to the same id gets the same number.
+- All used definitions render once, at the end, as `{"t":"footnotes","items":[{"id","n","c"}]}`, with the definition text parsed as inline markdown.
+
+### 3.13 Links and hrefs
+
+CommonMark inline, reference and autolinks, plus GFM extended autolinks (`https://…`, `www.…` → `http://www.…`, emails → `mailto:`). In the tree, `href`/`src` is the destination after backslash-escape and entity decoding, then percent-encoded like `encodeURI` (existing `%XX` sequences are kept). So `[n](<a b.md>)` → `a%20b.md` and `notas/ação.md` → `notas/a%C3%A7%C3%A3o.md`. Resolution against the note's folder is the client's job. A `title` is present only when written.
+
+---
+
+## 4. Reserved syntax (later waves)
+
+These forms are reserved now so that books written today keep their meaning. **In LFM 1.0 they render exactly as plain CommonMark would**, and the vectors pin that (`vectors/lfm/reserved.json`). A renderer MUST NOT give them meaning before the spec version that defines it.
+
+| Syntax | 1.0 rendering | Meaning later | Wave |
+|---|---|---|---|
+| `key:: value` on its own line | text | note-level inline field (Dataview-compatible) | 4 (index) |
+| `[key:: value]`, `(key:: value)` inside a line | text | field of the enclosing list item / task | 4 |
+| `^id` at the end of a block | text | stable block anchor; ops address tasks/cards by it | 2 (ops write it), 4 (render) |
+| ` ```lumi ` fence | code, `lang: "lumi"` | a query/view block: total, declarative, no I/O | 4 |
+| `` `= expr` `` | code span `= expr` | inline expression | 4 |
+| `@{YYYY-MM-DD}`, `@user` | text | due date / assignee chips (Q11) | 2 |
+| ` ```dataview ` | code | read-only translated subset (research Q5, later) | — |
+
+Rules that hold even then:
+- Computed output is never written to the file or the CRDT. Opening, rendering or indexing a note produces zero updates.
+- Anchors are never auto-inserted by rendering or indexing.
+- Field types, the query grammar and the evaluator are specified when wave 4 starts (W4.0 spike, Q14). Phase 3 adds no other new syntax.
+
+---
+
+## 5. The render tree
+
+A normalised JSON tree, not HTML, because the Mac and TUI do not produce HTML. Every node has `t`. Optional fields are **omitted**, never `null` (except `doc.frontmatter`). Adjacent text nodes are merged; a paragraph's leading and trailing whitespace is not content; empty text nodes do not exist. Text is entity-decoded and escape-decoded. The machine-readable definition is `vectors/lfm/render-tree.schema.json` (JSON Schema 2020-12).
+
+### Document and blocks
+
+| Node | Fields | Notes |
+|---|---|---|
+| `doc` | `frontmatter: string\|null`, `c: block[]` | |
+| `para` | `c: inline[]` (≥ 1) | |
+| `heading` | `level: 1–6`, `c` | |
+| `code` | `lang`, `text` | §3.2; display math too (§3.10) |
+| `quote` | `c: block[]` | plain blockquote |
+| `callout` | `kind`, `fold: none\|open\|closed`, `title: inline[]` (≥ 1), `c: block[]` | §3.6 |
+| `list` | `ordered`, `start` (iff ordered), `tight`, `items: item[]` | |
+| `item` | `checked?` (tasks only), `c: block[]` | |
+| `table` | `align: (none\|left\|center\|right)[]`, `head: inline[][]`, `rows: inline[][][]` | rows padded/truncated to the header (GFM) |
+| `hr` | | |
+| `embed` | `kind: image` + `src`, `alt`, `title?` · `kind: youtube\|vimeo` + `id` · `kind: note` + `target`, `heading?`, `alias?` | §3.7, §3.11 |
+| `footnotes` | `items: {id, n, c: inline[]}[]` | always the last block |
+| `html` | | opaque, renderer-defined (§3.9) |
+
+### Inlines
+
+| Node | Fields |
+|---|---|
+| `text` | `v` |
+| `br` | (soft or hard break, §3.1) |
+| `em`, `strong`, `del`, `mark` | `c` |
+| `codespan` | `v` |
+| `link` | `href`, `title?`, `c` |
+| `img` | `src`, `alt`, `title?` |
+| `tag` | `v` |
+| `fnref` | `id`, `n` |
+| `wikilink` | `target`, `heading?`, `alias?`, `embed?: true` |
+| `kbd` | `v` |
+| `math` | `v`, `display?: true` |
+
+Example: `> [!tip]+ **Dica**\n> veja [[Plano]]` →
+
+```json
+{"t":"doc","frontmatter":null,"c":[
+  {"t":"callout","fold":"open","kind":"tip","title":[{"t":"strong","c":[{"t":"text","v":"Dica"}]}],
+   "c":[{"t":"para","c":[{"t":"text","v":"veja "},{"t":"wikilink","target":"Plano"}]}]}]}
+```
+
+**What the tree deliberately leaves out:** heading slugs, syntax highlighting, the mermaid diagram kind, colours/hues of tags, a callout's written kind, the YouTube URL before it became an id, scroll-sync line numbers, the block cache. These are presentation; the tree pins *structure and content*.
+
+---
+
+## 6. Degradation in other editors
+
+LFM files stay portable: every lumi extension is either Obsidian syntax or degrades to readable text.
+
+| Construct | Obsidian | GitHub / CommonMark | vim / plain text |
+|---|---|---|---|
+| Soft breaks | same | joined into one line (GitHub ignores single newlines) | as written |
+| Callouts | same (all kinds, folding) | GitHub renders 5 alert kinds (`NOTE TIP IMPORTANT WARNING CAUTION`); others show as a quote starting `[!kind]` | quote |
+| Tasks | same (empty task too) | task list (empty task shows `[ ]`) | as written |
+| `==mark==` | same | literal `==text==` | as written |
+| Footnotes | same | GitHub renders them; CommonMark shows `[^1]` | as written |
+| `#tags` | same | literal text | as written |
+| Wikilinks / embeds | same | literal `[[…]]` | as written |
+| ` ```mermaid ` | same | GitHub renders it; elsewhere code | code |
+| `$math$` / ` ```math ` | same | GitHub renders `$…$` and ` ```math `; elsewhere text/code | as written |
+| YouTube image embed | broken image | broken image (link still visible in source) | as written |
+| Reserved syntax (§4) | Dataview renders fields/queries if installed; else text/code | text / code | as written |
+
+Writing rules that keep this true (all clients, AI and CLI included):
+- Prefer relative markdown links when *creating* links; keep existing wikilinks as written.
+- Never rewrite a user's syntax to "normalise" it. Saving preserves the on-disk format (CLAUDE.md, Note Format).
+- New syntax is added only by a spec revision that states its degradation in this table.
+
+---
+
+## 7. Conformance
+
+### 7.1 Vectors
+
+- Location: `lumi-spec` repo, `vectors/lfm/<suite>.json`, consumed as the `spec/` submodule (Q1). The umbrella copy at `spec/` is the same repo.
+- File format (`vectors.schema.json`): `{lfm: "1.0", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
+- Suites (308 cases): `breaks` 22, `callouts` 48, `tasks` 22, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 11, `inline` 28, `blocks` 16, `embeds` 10, `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14.
+- The trees were bootstrapped from the web renderer's output, reviewed case by case against this spec, and hand-pinned wherever the spec decides differently (29 cases today; see §8).
+
+### 7.2 Client adapters
+
+Each client maps **its real renderer output** (not a parallel parser) onto the tree and compares with deep equality:
+
+| Client | Adapter | Runs in |
+|---|---|---|
+| Web | `src/test/lfm-adapter.ts` maps `renderBlocks()` HTML (DOM) to the tree; `src/lib/markdown.lfm.test.ts` runs all vectors and validates the files against both schemas | `npm test` (vectors from the `spec/` submodule, else the umbrella `../spec`; skipped when absent unless `LUMI_SPEC_REQUIRED=1`) |
+| Apple | `MarkdownDocument` (LumiKit AST) → tree, in `LumiKitTests` | `swift test` (to do) |
+| TUI | TUI needs a structural pass (segments + goldmark AST) before glamour; map that to the tree | `go test ./ui` (to do) |
+
+A vector a client knowingly fails because it encodes an intended change is listed in that client's **XFAIL** table with a reason and runs as an expected failure, so fixing it forces the entry's removal. XFAIL entries are a migration aid, not a waiver: wave-1 exit requires each table to be empty or owner-approved.
+
+### 7.3 Status (2026-11-26)
+
+| Client | Passing | XFAIL | Notes |
+|---|---|---|---|
+| Web | 279 / 308 | 29 | wikilinks/embeds (16), tags (3), `$` math (2), BOM (2), frontmatter split (2), empty task, `===`, fenced YouTube, image alt |
+| Apple | not run | — | expected gaps by inspection: soft breaks, wikilink heading/escape/image embeds, `$` pairing, tags `(`, frontmatter edge cases (§8) |
+| TUI | not run | — | expected gaps by inspection: breaks (soft and hard), mark, tags, wikilinks, footnote numbering, nested/list callouts (§8) |
+
+---
+
+## 8. Renderer disagreements found (audit of 2026-11-26) and what the vectors pin
+
+Found by running the web renderer on every vector, by running glamour 0.10 with the TUI's style on probes, and by reading the Apple parser (`LumiKit/Markdown/MarkdownParser.swift`, `LumiUI/Markdown/Document/MarkdownAttributedBuilder.swift`). "By inspection" means not executed.
+
+| # | Area | Web (marked) | Apple (swift-markdown) | TUI (glamour/goldmark) | Pinned (vector) |
+|---|---|---|---|---|---|
+| 1 | Soft break | `<br>` | space (`.softBreak` → " ") | space (paragraph reflow) | line break, Q8 (`breaks.json`) |
+| 2 | Hard break | `<br>` | line separator | **lost**: reflow turns it into a space (executed) | line break (`break-004/005`) |
+| 3 | Empty task `- [ ]` | text `[ ]`, but `taskMarkers()` counts it, so toggles hit the wrong task | unverified | task | task (`task-empty`) |
+| 4 | `- [ ]foo` | not a task | not a task (by inspection) | **task** (goldmark is lenient, executed) | not a task (`task-no-space`) |
+| 5 | Wikilinks | printed literally in the reader | link to `target.md`, `#heading` dropped | printed literally (navigation only, `findLinks`) | `wikilink` node (`wikilinks.json`) |
+| 6 | `![[img.png]]` | literal | rewritten to `img.png.md` (markdown embed) | literal | image embed (`embed-image`) |
+| 7 | `\[[x]]` | text | pre-pass ignores the escape → link | literal | text (`wiki-escaped`) |
+| 8 | Tag boundary | after space or `(`; also mid-word after a token boundary (`a#b` → tag) | after whitespace only | no tags | start / whitespace / `(`; never mid-word (`tag-intraword`, `tag-paren`) |
+| 9 | Tag first char | letter or `_` | digit allowed if a letter follows | — | digit allowed (`tag-leading-digit`) |
+| 10 | Tag in link text | tag chip inside the link | plain | — | plain (`tag-in-link`) |
+| 11 | `===a===` | `=` + mark(`a=`) | text | literal | text (`mark-triple`) |
+| 12 | `==mark==` | mark | mark | literal `==…==` | mark |
+| 13 | Footnote numbering | first reference | first reference | **definition order** | first reference (`fn-order`) |
+| 14 | Undefined `[^x]` | literal | literal | numbered | literal (`fn-undefined`) |
+| 15 | Duplicate definition | first wins | first wins | last wins | first wins (`fn-duplicate-def`) |
+| 16 | Indented line after a definition | not joined (becomes code) | not joined | joined | not joined (`fn-continuation`) |
+| 17 | Nested callout | yes | yes | no (prints `[!tip]` in a quote) | yes (`callout-nested`) |
+| 18 | Callout in a list item | yes | yes (≤ 3 spaces of indent) | lifted out of the list | yes (`callout-in-list`) |
+| 19 | Callout kind `[!my-kind2]` | note | note | not detected (letters only) | note (`callout-dash-kind`) |
+| 20 | Fold `+`/`-` | `<details>` | fold | ignored | fold (`callout-fold-*`) |
+| 21 | `$…$` math | none (literal) | yes, but pairs any two `$` on a line: `$5 e $10` → math | none | Obsidian/pandoc rule (`inl-math*`) |
+| 22 | YouTube image line inside a fence | **rewritten to an `<iframe>` string inside the code** (liftMediaEmbeds runs before lexing) | code | code | code (`emb-youtube-in-fence`) |
+| 23 | Leading BOM | kept: `# Title` becomes a paragraph, frontmatter missed | by inspection: cmark strips it for the body, `Frontmatter.split` misses frontmatter | printed (executed) | stripped (`norm-bom-*`) |
+| 24 | Frontmatter closer `...` | accepted (`hover-preview.ts`) | accepted (`HoverPreview.swift`) | — | not a closer, server rule (`fm-dots`) |
+| 25 | Empty frontmatter `---\n---` | not recognised | not recognised (`Frontmatter.split`) | — | recognised, server rule (`fm-empty`) |
+| 26 | Inline `<script>x</script>` | dropped | tags dropped, **text `x` shown** | — | dropped (`inl-script-inline`) |
+| 27 | Image alt with markup | raw markdown (`*a* b`) | plain text | — | plain text (`edge-image-alt-formatting`) |
+| 28 | Code `lang` case | lowercased | as written | as written | lowercased (`code-lang-case`) |
+| 29 | Default callout title | first letter uppercased | builder: first letter; legacy `MarkdownView`: `.capitalized` (`My-Kind2`) | label as written, first letter uppercased | first letter uppercased |
+
+### Follow-ups by client (not in this WP)
+
+- **Web:** render wikilinks/embeds in `markdown.ts` (route through `link-open.ts`); strip the BOM in `renderBlocks`; make the empty task a task (and keep `taskMarkers()` in step); tag boundary, leading digit, no tags in links; `==` closer; run `liftMediaEmbeds` on lexer tokens instead of raw lines; `$` math (lazy, like mermaid); image alt plain text; frontmatter helper = server rule. Each fix deletes its XFAIL entry.
+- **Apple:** soft break → line break in `MarkdownAttributedBuilder` and `InlineRenderer`; wikilink heading kept, escape honoured, image-extension embeds; `$` delimiter rule; tag boundary `(`; inline raw HTML content dropped; lowercase lang; frontmatter split = server rule; then add the LumiKit adapter test.
+- **TUI:** move from "segments + glamour" to a goldmark AST pass that produces the tree first and renders it second (mark, tags, wikilinks, nested callouts, footnote numbering, breaks preserved), then add the adapter test; disable goldmark's DefinitionList.
+
+---
+
+## 9. Versioning
+
+- This is LFM **1.0**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
+- Notes do not declare a version. If one is ever needed, frontmatter `lfm: 1.1` is reserved for it.
