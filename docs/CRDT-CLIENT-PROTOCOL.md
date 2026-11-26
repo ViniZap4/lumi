@@ -349,11 +349,15 @@ change. Undo history is per session and dropped with the doc.
 
 ## 9. Test vectors
 
-The results below were computed with yjs 13.6 by
-`wave1/vectors.mjs` (next to this file). Server seed: `S = "hello world"` via InitFromText.
-`A` and `B` are forks of S with clientIDs 1 and 2. "Sync" means a full
-state exchange. Every client implementation (yrs, Swift, Go) MUST reproduce
-these results.
+The vectors live in the shared spec repo **lumi-spec**, at
+[`spec/vectors/crdt/`](../spec/vectors/crdt/) (one JSON file per vector, with a
+JSON Schema; consumed as the `spec/` submodule in every repo). They were
+originally computed with yjs 13.6 by a `wave1/vectors.mjs` script that was
+never committed; lumi-spec reconstructs them as data and re-checks every
+document-level vector on yjs with `spec/tools/crdt-ref/run.mjs`. Server seed:
+`S = "hello world"` via InitFromText. `A` and `B` are forks of S with
+clientIDs 1 and 2. "Sync" means a full state exchange. Every client
+implementation (yrs, Swift, Go) MUST reproduce these results.
 
 | # | Scenario | Ops | Expected |
 |---|---|---|---|
@@ -377,6 +381,8 @@ these results.
 | V15 | User types before Step2 | client in SYNCING; user types | rejected or no-op (editor read-only); nothing is sent before Step2 |
 | V16 | Switch note mid-sync | open n1, switch to n2 before Step2 | n1 provider and doc destroyed; n2 doc empty, then n2 text only; n1 server text unchanged |
 | V17 | Up-to-date client reconnect | synced client reconnects, no edits | server receives Step2 `[0,0]`, which MUST NOT create a log row (§10 S3) |
+| V17-ext | Zero updates on open, render or index | open a note, render it in every view (Reading, Live, Source + preview, hover, Board, Canvas incl. a missing-comma canvas), index it (search, backlinks, outline) | no Yjs update emitted, no server log row, file bytes unchanged |
+| V18 | **Writing Tools / system edits** | the OS replaces a whole 200-word paragraph to rewrite one word | lowered to 1 delete + 1 insert of that word only (V18b: two distant words → two trimmed hunks; V18c: a concurrent peer edit elsewhere survives). Any OS-supplied range replacement MUST be diffed to minimal hunks before it reaches Yjs |
 
 The web client has executable versions of V1, V2, the concurrent-join case,
 V11, V16 and the legacy-empty case in `src/lib/editor-session.test.ts` and
