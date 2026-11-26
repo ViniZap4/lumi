@@ -45,11 +45,13 @@ Fora do deploy: TUI, site e Apple (não há runner macOS).
    `https://github.com/ViniZap4/` → `ssh://.../lumi/` vale só dentro do job.
    O submódulo aninhado `server/third_party/y-crdt` vem do GitHub público (ou de
    `YCRDT_GIT_URL`, se definido).
-3. `docker compose build --pull` no Docker do próprio servidor (sem registro).
-4. Backup, `docker compose up -d --remove-orphans`, espera `/readyz` da API,
+3. **Portão de CI**: recusa o deploy se o CI de `server` ou `web-client` não estiver verde
+   no SHA exato que o commit do guarda-chuva fixa (ver [Portão de CI](#portão-de-ci)).
+4. `docker compose build --pull` no Docker do próprio servidor (sem registro).
+5. Backup, `docker compose up -d --remove-orphans`, espera `/readyz` da API,
    `/admin/healthz` do listener de administração, a página da web e o `/healthz` do painel
    responderem por dentro dos acompanhantes, mostra `tailscale serve status` dos três nós.
-5. Limpeza da chave SSH e do cabeçalho de autenticação.
+6. Limpeza da chave SSH e do cabeçalho de autenticação.
 
 ## Segredos e variáveis (organização `lumi` no Gitea)
 
@@ -62,6 +64,7 @@ O Gitea recusa nomes começando com `GITEA_`.
 | `DEPLOY_SSH_KEY` | sim | Chave privada SSH (ed25519) só leitura para clonar `lumi-server` e `lumi-web` | `ssh-keygen -t ed25519 -N '' -C lumi-deploy -f lumi_deploy`; a pública vai como **chave de deploy somente leitura** em `lumi/lumi-server` e `lumi/lumi-web`; a privada (arquivo inteiro) vira o segredo |
 | `TS_OAUTH_SECRET` | sim | Segredo de um cliente OAuth do Tailscale que registra os nós | Admin do Tailscale → Settings → OAuth clients: escopo **Auth Keys (write)**, tag `tag:lumi`. Copie o *client secret* (`tskey-client-...`) |
 | `LUMI_DB_PASSWORD` | sim | Senha do Postgres (usuário `lumi`) | `openssl rand -hex 32` (o job exige 16+ caracteres em `[A-Za-z0-9._~-]`, porque a senha entra crua na URL) |
+| `CI_STATUS_TOKEN` | recomendado | Token do Gitea que só lê `lumi/lumi-server` e `lumi/lumi-web`, usado pelo [portão de CI](#portão-de-ci) para consultar o status de commit | Gitea → Configurações do usuário → Aplicações → *Gerar token*, escopo **repository: leitura** (nada mais). Sem ele o portão roda as suítes de teste no job (mais lento) |
 | `LUMI_ADMIN_USERNAME` | não | Admin criado no primeiro boot (só se a tabela de usuários estiver vazia) | Escolha livre; defina junto com o de baixo |
 | `LUMI_ADMIN_PASSWORD` | não | Senha desse admin | Gerenciador de senhas. Depois do primeiro deploy, apague os dois e redeploye |
 
@@ -94,13 +97,51 @@ O Gitea recusa nomes começando com `GITEA_`.
    - HTTPS e MagicDNS ligados (Admin → DNS → HTTPS Certificates).
    - Crie o cliente OAuth com a tag `tag:lumi` (o do porvia só pode aplicar `tag:porvia`).
    - Garanta que não há outro nó chamado `lumi`, `lumi-api` ou `lumi-admin` (senão vira `lumi-1`).
-4. **Segredos e variáveis** da organização (tabelas acima).
+4. **Segredos e variáveis** da organização (tabelas acima), incluindo `CI_STATUS_TOKEN`
+   para o portão de CI consultar o Gitea em vez de rodar as suítes no job.
 5. **Runner**: o `zima-runner` (rótulo `ubuntu-latest`) precisa enxergar a organização `lumi`
    (runner de instância, ou registrar outro runner na organização).
 6. **Ações habilitadas** no repositório `lumi/lumi` (Configurações → Unidades → Ações).
 7. Disparo: push na `main` ou Ações → deploy → *Run workflow* (deixe `ref` vazio).
 
 O primeiro pedido HTTPS a cada nó demora (~20–30 s) pela emissão do certificado.
+
+## Portão de CI
+
+O deploy só segue se o CI de cada submódulo publicado (`server` → `lumi/lumi-server`,
+`web-client` → `lumi/lumi-web`) estiver **verde no SHA exato** que o commit do guarda-chuva
+fixa. TUI, site e Apple não entram no deploy e não são conferidos aqui. O script é
+[`deploy/ci-gate.sh`](ci-gate.sh); a etapa `portão de CI` do workflow o chama logo depois
+do checkout, antes de construir qualquer imagem. Vale também para o rollback por `ref`.
+
+Para cada submódulo, o portão lê o SHA fixado (`git ls-tree HEAD server`) e consulta o
+status combinado do commit no Gitea
+(`GET /api/v1/repos/lumi/<repo>/commits/<sha>/status`, com `CI_STATUS_TOKEN`):
+
+| Status no Gitea | O que o portão faz |
+|---|---|
+| `success` | segue |
+| `failure`, `error`, `warning` | **recusa o deploy**, sem fallback: vermelho é vermelho |
+| `pending` | espera (consulta a cada 20 s) até 25 min no total, somando os submódulos; se continuar pendente, recusa |
+| só `skipped` | trata como sem status (fallback abaixo) |
+| nenhum status, API fora do ar, sem token ou HTTP ≠ 200 | **fallback**: roda a suíte do submódulo no próprio job; se falhar, recusa |
+
+- O fallback constrói o estágio de build do Dockerfile do submódulo (`builder` do servidor e
+  da web, `build` do painel) e roda dentro dele, sem rede, o mesmo que o CI roda: gofmt,
+  `go vet` e `go test -race` no servidor; `svelte-check` e vitest na web e no painel. As
+  camadas ficam no cache e a etapa de build seguinte as reaproveita; as imagens de teste
+  são apagadas no fim.
+- Nenhum status costuma significar que o SHA fixado não foi a ponta de um push (o CI do
+  Gitea roda só na ponta), ou que o CI do submódulo ainda nem começou.
+- A falha sempre sai como `::error::` com o submódulo, o repositório, o SHA, o estado e os
+  contextos (ex.: `ci / test (push): failure`), e a última linha resume quem bloqueou.
+- **Como destravar**: corrija o CI no submódulo, faça push nos dois remotes, atualize o
+  ponteiro no guarda-chuva e faça push de novo. Para voltar no tempo, rode o rollback com um
+  `ref` cujos submódulos tenham CI verde. Não há opção de pular o portão.
+- Ordem de push: submódulos primeiro (o CI deles começa), depois o guarda-chuva. Se o
+  guarda-chuva chegar antes de o CI terminar, o portão espera.
+- Testar o portão sem Docker nem rede (Gitea simulado em python3, inclusive uma falha
+  forçada): `sh deploy/test-ci-gate.sh`.
 
 ## Painel de administração
 
@@ -221,6 +262,8 @@ Depois rode o deploy da versão desejada.
   máquina. Organização e repositórios privados, só o dono com acesso.
 - Deploy só da `main`, nunca de pull request; `ref` do rollback validado (regex e
   ancestralidade na `main`); entradas do usuário nunca interpoladas direto no shell.
+- O deploy só sobe SHAs de submódulo com CI verde ([Portão de CI](#portão-de-ci)). O
+  `CI_STATUS_TOKEN` só lê os repositórios; vazado, não altera nada.
 - Segredos só via ambiente das etapas, sem `set -x` e sem `docker compose config` no job
   (imprimiria os valores). A senha do banco não aparece em linha de comando de contêiner.
 - Imagens base fixadas por versão exata; nenhuma ação de terceiros (o checkout é feito com git).

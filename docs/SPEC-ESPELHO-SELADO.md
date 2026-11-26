@@ -1685,10 +1685,22 @@ The dialog states all of this.
 
 ## B16. Database migrations (sealed)
 
-Numbered after the shipped migrations (0011 `device_links`, 0012
-`publish`); renumber again if another migration lands first.
+**Numbering policy (server-wide, Phase 3 decision).** Migrations are
+numbered by merge order, with no gaps, no duplicates and **no reserved
+ranges**. golang-migrate records only the current version and applies
+versions above it, so a migration that lands later with a lower number is
+silently skipped on every database that already passed it. The sealed
+migrations below therefore have no fixed numbers: they take the next two
+free numbers at the moment sealed books merge into `main`, and are renamed
+on the branch right before merging. `0013`/`0014` below and in the S1 row
+are placeholders that assume nothing else lands first; if the Phase 3
+server migrations (changesets, search, agent tokens) merge earlier, sealed
+becomes `0016`/`0017` or later. The server CI (`scripts/check-migrations.sh`)
+enforces this: a PR fails if it adds a migration whose number is at or
+below the highest one on `main`, edits or removes a shipped migration,
+leaves a gap or duplicate, or ships an `up` without its `down`.
 
-`0013_user_keys`:
+`0013_user_keys` (placeholder number):
 
 ```sql
 CREATE TABLE user_keys (
@@ -1735,7 +1747,7 @@ CREATE TABLE sealed_user_keys (                     -- federated members' UK pub
 );
 ```
 
-`0014_sealed_books`:
+`0014_sealed_books` (placeholder number):
 
 ```sql
 ALTER TABLE vaults
@@ -1890,7 +1902,7 @@ and they give sealed books their backup story.
 | Phase | Server | Web | Apple | TUI |
 |---|---|---|---|---|
 | **S0: crypto core + spikes** | `internal/sealed/ls1` reference implementation; vectors T1–T11 | `lib/sealed/ls1.ts` passes the vectors; spike: `@hpke/core` + WebCrypto X25519/Ed25519 non-extractable in the 3 browsers | `LumiKit/Sealed` passes the vectors; spike: CryptoKit HPKE + SE wrapping | spike: yrs → wasm32-wasip1 under wazero (size, speed) |
-| **S1: keys & storage** | `0013`, `0014`; user/device/unlock routes; device requests + feed `device.request`; sealed vault create; keyring routes; audit actions | UK setup + recovery key UX; device approval (SAS); unlock | same, Keychain/SE | locked listing (D2-a) |
+| **S1: keys & storage** | the next two free migrations (§B16; `0013`, `0014` if nothing lands first); user/device/unlock routes; device requests + feed `device.request`; sealed vault create; keyring routes; audit actions | UK setup + recovery key UX; device approval (SAS); unlock | same, Keychain/SE | locked listing (D2-a) |
 | **S2: single-user live sealed** | sealed WS endpoint (log, fan-out, ack, awareness relay, PeerLeft); REST log/snapshot; compaction leases; history retention job; `409 sealed` on plaintext routes; fswatch/mirror off | `SealedProvider`; encrypted replicas; local search index; compaction; meta envelopes (create/move/rename) | `SealedSyncClient` with yswift; encrypted replicas | — |
 | **S3: multi-user** | invites with `sealed_wrap`; pending members; rotate endpoint (CAS + wrap-set check, atomic removal); `rotation_due`; snapshot disputes | link-key invites; pending-member wrapping with fingerprints; removal → rotation; key-change warnings | same | — |
 | **S4: lifecycle & migration** | conversion `seal/begin|commit|abort`; device revoke; key reset; LGPD export of ciphertext | conversion wizard; "Exportar decifrado"; "Copiar livro…"; passkey PRF (optional); "Girar tudo" | conversion; export; Face ID gate | — |
