@@ -102,7 +102,7 @@ books:
 
 | De | Para | Como |
 |---|---|---|
-| Web `lumi.v2.session` | conta + livros | No boot, decifra com a chave antiga e cria a conta (`server_url` = `API_URL`). Cifra de novo com a `device-key` e apaga a chave antiga. O primeiro `GET /api/vaults` cria os livros, ordenados por nome. |
+| Web `lumi.v2.session` | — (descartado) | Sem migração. No boot, o blob `lumi.v2.session` é apagado sem ser decifrado (a chave fixa do código sai do bundle) e o usuário entra de novo, o que cria a conta com a `device-key`. O primeiro `GET /api/vaults` cria os livros, ordenados por nome. |
 | Apple `lumi.auth.session.v1` + Keychain(`account = serverURL`) | `lumi.accounts.v1` + Keychain(`server#username`) | Lê, regrava com a chave nova e apaga o item antigo. Se falhar, a conta vai para "Precisa entrar". |
 | Apple `VaultRecord` | `books.yaml` + `BookBookmark` | Pasta local → `kind: local`. `serverEndpoint` → `bound`, com `vault_id` resolvido pelo slug no primeiro `GET /api/vaults`. |
 | `vaults.yaml` (Apple/TUI) | `books.yaml` | Importação única, só leitura, quando `books.yaml` ainda não existe. O `vaults.yaml` fica onde está, para clientes antigos. Linha com `server` → `bound`, com `vault_id` lido de `<path>/.lumi/vault.yaml` (`server.vault_id`). Se não houver, `vault_id: null` e o estado vira "Erro: ligação incompleta", com o botão **[Religar]**. |
@@ -233,7 +233,9 @@ Cada servidor tem o seu `seq` e o seu feed, só para as **contas locais**. Um up
 | **Offline** | Feed da conta desconectado, ou rede indisponível | ponto cinza vazado |
 | **Sincronizando** / Syncing | Feed conectado e (`changes` em andamento, ou `head > cursor`, ou editor ativo em CONNECTING/SYNCING, ou edições locais ainda não confirmadas) | ponto pulsando |
 | **Somente leitura** / Read-only | Atualizado e `can_edit = false` | cadeado |
-| **Atualizado** / Up to date | Feed conectado, `cursor = head`, editor LIVE ou fechado, nada pendente | ponto verde |
+| **Atualizado** / Up to date | Feed conectado, `cursor = head`, editor LIVE ou fechado, nada pendente | ponto calmo em `ink-4`, sem texto |
+
+O desenho dos indicadores (glifo, tom, texto e movimento de cada estado, mais as sobreposições pendente e conflito) segue o glifo de sincronização v3 em `docs/DESIGN-LANGUAGE.md` §8.5, que vence esta coluna em caso de divergência: tudo certo é um ponto calmo, sem cor nem texto.
 
 **Precedência** (vence o primeiro que valer): Não ligado → Precisa entrar → Erro → Offline → Sincronizando → Somente leitura → Atualizado.
 
@@ -315,7 +317,7 @@ Tudo segue a linguagem visual atual: monoespaçada, rótulos em minúsculas, `li
 
 | # | Item | Depende de | Aceite e testes |
 |---|---|---|---|
-| W1 | `accounts` em IndexedDB com `device-key`, migração de `lumi.v2.session`, `api.ts` com um cliente por conta (`createClient(serverUrl, tokenRef)`), fim do `API_URL` global | C0 | Vitest: a migração preserva a sessão, a chave fixa some, um 401 numa conta não derruba as outras. |
+| W1 | `accounts` em IndexedDB com `device-key`, descarte de `lumi.v2.session` (o usuário entra de novo), `api.ts` com um cliente por conta (`createClient(serverUrl, tokenRef)`), fim do `API_URL` global | C0 | Vitest: o blob antigo é apagado no boot sem decifrar, a chave fixa some, um 401 numa conta não derruba as outras. |
 | W2 | Registro `books`, dedupe §2.4, seletor e `VaultsView`, atalhos, livro ativo, onboarding e estados vazios | W1 | Vitest: dedupe com servidores de origem e seguidor (fixtures), ordem de `g1`–`g9`. |
 | W3 | Leitor SSE com `fetch` (parser incremental: CRLF, comentários, `data` em várias linhas, chunks cortados), `FeedConnection` por conta, catch-up com `changes`, reducer `bookStatus` e popover | W1; S2 real, ou o mock C0 | Vitest com os fixtures `.sse` e a tabela de estados. Manual: derrubar o servidor → Offline em menos de 60 s, voltar → Atualizado. |
 | A1 | `AccountsStore` com várias contas no Keychain e migração. `LumiAPIClient` por conta. `RemoteVaultsStore` deixa de depender de `currentSession` | C0 | XCTest: a migração do item antigo, duas contas no mesmo servidor. |
