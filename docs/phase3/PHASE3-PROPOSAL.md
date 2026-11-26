@@ -404,7 +404,7 @@ Buttons bound to non-destructive ops come after Phase 3 (3.3 in 05's numbering).
 ## 7. Owner decisions (2026-11-26)
 
 - **All recommended defaults in §5a (Q1–Q15) and every §5b decision are accepted.**
-  - Q4: target macOS 26 now. Developer ID and notarization wait until the owner enrolls in the Apple Developer Program; until then builds stay ad-hoc signed.
+  - Q4 → **(b), revised by the owner the same day: macOS 26 without the Apple Developer Program.** Builds stay ad-hoc signed and are not notarized (first launch needs right-click → Abrir, as today). Out of Phase 3: widgets, App Groups and anything else that needs a provisioned entitlement (interactive widgets, Control Center controls, shared containers). Kept, because they need no paid program: App Intents / App Shortcuts / Siri, CoreSpotlight, Foundation Models, Writing Tools, MenuBarExtra quick capture, Services, Liquid Glass. Every App Intents and Spotlight WP must be verified on an ad-hoc-signed build; if an OS feature refuses ad-hoc builds, it is reported, not worked around.
   - Q12: in-app OAuth means the Anthropic Console OAuth profile, added once the terms are verified. Claude.ai subscription use goes through Claude Code driving `lumi mcp` / CLI.
 - **The calendar is compressed.** The waves are dependency order, not calendar time. Every work package without a hard dependency runs in parallel with agent teams, and specs for later waves (keymap, design v3, ops, LFM vectors) are written during wave 0.
 - **New: Zen mode ("Modo zen")**, on all three clients.
