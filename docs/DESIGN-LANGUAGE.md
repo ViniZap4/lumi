@@ -344,7 +344,7 @@ Sealed books never show an AI presence that a server-side model could have produ
 5. **Vestibular caps** in suave (§6.1) and completo: no rotation larger than 6°, no parallax, no 3D, no zoom of the whole viewport.
 6. **Hidden window/tab:** every animation is paused.
 7. **Contrast:** §2.4 floors; focus is never shown by colour alone.
-8. **Budgets** live in `docs/PERF-BUDGETS.md` (WP 0.4) and are CI gates, not hopes. The ones motion must respect: keystroke → paint p95 ≤ 8.3 ms (20 KB note) and p99 ≤ 16 ms (200 KB); lamp, explorer, palette, carousel and kanban drag p95 frame time ≤ 8.3 ms at 120 Hz (16.7 ms elsewhere); **0 compositor frames per second after the idle grace**; CLS < 0.01; Mac idle CPU ≤ 1 % focused, 0 % occluded.
+8. **Budgets** (normative numbers and gate policy: [`PERF-BUDGETS.md`](./PERF-BUDGETS.md), which wins on conflict; CI gates, not hopes; web motion measured in headless Chromium, 1440 px, `scripts/perf/motion-perf.mjs`, nightly via `scripts/perf/nightly.mjs`). The ones motion must respect: keystroke → paint p95 ≤ 8.3 ms (20 KB note) and p99 ≤ 16 ms (200 KB); lamp, explorer, palette, carousel and kanban drag p95 frame time ≤ 8.3 ms at 120 Hz (16.7 ms at 60 Hz; ≤ 17.5 ms in headless Chromium); no long task over 50 ms caused by motion; **0 frames after the 60 s idle grace**; CLS < 0.01; idle CPU per PERF-BUDGETS §3.1 (Mac < 0.5 % focused, 0 % occluded).
 
 ---
 
