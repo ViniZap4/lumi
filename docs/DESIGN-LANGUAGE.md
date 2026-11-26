@@ -307,7 +307,7 @@ Engine: `Spring` (semi-implicit Euler, ≤ 4 ms sub-steps, frame-rate independen
 4. **Reduce Motion** (the OS setting plus the app setting Movimento: reduzido → `data-motion="reduce"`): every animation and transition is off (a global kill-switch in `app.css`), JS helpers return early (`motionAllowed()`), View Transitions are skipped, and canvas inertia is off. State changes are instant and identical in meaning.
 5. **Hidden tab:** all CSS animations are paused.
 6. **Contrast:** §2.4 floors; focus is never shown by colour alone (ring and edge).
-7. **Budgets** (measured in headless Chromium, 1440 px, `scripts/perf/motion-perf.mjs`): explorer open, cursor, folder travel, note open, pane focus/zoom, palette, kanban drag and canvas pan hold p95 frame time ≤ 17.5 ms; CLS < 0.01; no new long task over 50 ms caused by motion; typing latency (keydown → next frame) unchanged.
+7. **Budgets** (normative numbers and gate policy: [`PERF-BUDGETS.md`](./PERF-BUDGETS.md), which wins on conflict; measured in headless Chromium, 1440 px, `scripts/perf/motion-perf.mjs`, nightly via `scripts/perf/nightly.mjs`): explorer open, cursor, folder travel, note open, pane focus/zoom, palette, kanban drag and canvas pan hold p95 frame time ≤ 17.5 ms; CLS < 0.01; no new long task over 50 ms caused by motion; typing latency (keydown → next frame) unchanged.
 8. **Motion level** (§6.1): `reduzido` is the old Reduce Motion; `suave` must keep every choreography readable with less travel.
 
 ---
