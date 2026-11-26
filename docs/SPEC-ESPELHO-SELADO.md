@@ -1,7 +1,7 @@
 # One-way mirrors and sealed (end-to-end encrypted) books
 
-- Status: M0 and M1 implemented in lumi-server (2026-11-24); M2, M3 and Part B are proposed design.
-- Date: 2026-11-24
+- Status: M0–M3 implemented in lumi-server (M0–M1 2026-11-24, M2–M3 2026-11-25); the web and Mac clients have the M2/M3 UI (federations panel, read-only live view, publish consent, per-note "Publicar", web `/p/:slug` reader). Part B is proposed design. Deviations from the design text are marked *As implemented* inline and listed in "Implementation notes" at the end.
+- Date: 2026-11-24 (updated 2026-11-25)
 - Scope: (A) one-way server-to-server mirrors of a book; (B) sealed books, where
   the server stores and relays only ciphertext; (C) phased plan and the
   decisions the owner must make.
@@ -9,7 +9,7 @@
   (books, feed, `seq`), `docs/CRDT-CLIENT-PROTOCOL.md` (CRDT rules, `crdt_epoch`),
   `docs/SPEC-PARTE2.md`, `server/docs/ADMIN.md`, and the server code under
   `server/internal/{federation,crdt,wsync,notes,feed,fswatch,vaults,auth}` and
-  `server/migrations/0001…0009`. Where this document and the CRDT protocol
+  `server/migrations/0001…0012`. Where this document and the CRDT protocol
   disagree about plaintext books, the CRDT protocol wins. Sealed books get their
   own protocol (§B7) and do not change the plaintext one.
 - Keywords MUST / MUST NOT / SHOULD / MAY follow RFC 2119.
@@ -103,7 +103,7 @@ Facts read from the code. File references are relative to `server/internal/feder
   drop these frames (§A4.3). For replica links this stays a documented
   operator-trust assumption (SPEC-V3 threat model).
 - **G4, no metrics endpoint.** Only the counters in `GET /admin/v1/status`
-  exist (§A14).
+  exist (§A14). Closed in M2: opt-in `LUMI_METRICS_ADDR`.
 
 ---
 
@@ -288,11 +288,17 @@ the incremental resume of §A7.2, and the control state.
    this).
 2. **Live socket.** `ws-ticket` requires `note.edit`, so it is refused. Mirror
    readers use REST and the feed, as read-only viewers already do (CRDT §2.3).
-   Phase M2 adds an optional **read-only live view**: `POST …/ws-ticket
-   {"mode":"read"}` requires only `note.read`. The hub marks the subscriber
-   read-only and closes it with `4403` on any non-empty Step2/Update. Clients
-   join empty, receive Step2 and live updates, and never send edits. This also
-   helps plain Viewers on any server.
+   Phase M2 adds an optional **read-only live view** (implemented):
+   `POST …/ws-ticket {"mode":"read"}` requires only `note.read` and answers
+   `201 {ticket, expires_at, crdt_epoch, mode:"read"}`. An edit ticket on a
+   mirror vault stays `403 mirror_read_only`. The hub marks the subscriber
+   read-only. A Step2/Update that would change the doc closes it with
+   `4403 "read_only"`; an echo of what the server already has (the `[0,0]`
+   Step2 of a fresh client) is accepted. Clients join empty, receive Step2
+   and live updates, and never send edits (CRDT protocol §2.3). A divergence
+   rebuild (§A9) closes the note's readers with `1012 "mirror_rebuild"`; they
+   reconnect under the same epoch. This also serves plain Viewers on any
+   server.
 3. **Disk.** The vault directory is not registered with fswatch. External
    edits to the mirror's files are never merged. The next mirror write
    overwrites them, and the nightly integrity pass (§A10) rewrites any file
@@ -323,11 +329,14 @@ mirror link. The mirror runs `ensureNote` for every entry, then sends Step1
 with an empty state vector **in a window of at most 32 notes in flight**.
 Each Step2 that arrives frees a slot. This bounds memory on both sides. Without
 the window, a 50 000-note book would queue 50 000 full states at once, up to
-the 1024-frame `sendBuffer` and then a dropped link. The mirror persists a
-`backfill_cursor` (the last note id fully applied, in manifest order). After a
-reconnect it skips notes that are already complete. The comparison is still
-done by state vector, so being wrong is only a cost, never a correctness
-problem. Progress (`notes_synced/notes_total`) is shown in the admin panel.
+the 1024-frame `sendBuffer` and then a dropped link. Progress
+(`backfill: {active, synced, total}`) is shown in the admin API and panel.
+
+*As implemented:* there is **no `backfill_cursor`** (the 0010 column exists
+and stays unused). After a reconnect the mirror sends its Step1s with its
+real state vectors, so a note that already completed costs a ~2-byte Step2.
+A cursor would only save those, and it could skip a note that changed after
+the interruption.
 
 ### A7.2 Incremental resume (M2)
 
@@ -336,15 +345,29 @@ The mirror stores `home_seq`, the highest home vault `seq` it has fully
 applied. It acknowledges this with `frameMirrorAck` (debounced 1 s) and stores
 it on home in a new column, `vault_federations.mirror_acked_seq`.
 
-On connect the mirror sends `frameResumeFrom(home_seq)` **before** the opening
-completes. Home then:
+Handshake (implemented):
 
-- if `home_seq >= vault_heads.tombstone_floor`: does not send the manifest.
-  Instead it walks `notes WHERE change_seq > home_seq` (announce + noteMeta2 +
-  Step1-from-mirror for each) and `note_tombstones WHERE seq > home_seq`
-  (delete), then sends `frameChangesEnd(head)`.
-- otherwise sends the full manifest (§A7.1). Deletion of absent notes covers the
-  tombstones that were pruned.
+1. The mirror advertises resume support with `&resume=1` on the relay WS URL
+   (home honours it only on a mirror link).
+2. The mirror's first frame is `frameResumeFrom(home_seq)` (`0` when it has
+   never completed a pass).
+3. Home holds its opening until that frame arrives, at most **10 s**
+   (`resumeWait`). A mirror that never sends it gets the full manifest.
+4. If `home_seq > 0`, the link is not a publish link, and home's change log
+   still covers `home_seq` (it is at or above the tombstone floor), home sends
+   **no manifest**. It walks the change log after `home_seq` in pages of 500,
+   merged by seq so a delete followed by a recreate of the same id arrives in
+   that order:
+   - a note whose `change_seq` moved: `announce` (+ `noteMeta2` on v2 peers);
+   - a tombstone: `delete`.
+
+   Then it sends the control state and `frameChangesEnd(head)`.
+5. Otherwise (`home_seq = 0`, below the floor so `/changes` would answer
+   `resync_required`, a publish link, or no change log wired) home sends the
+   full manifest (§A7.1). Deleting absent notes covers the pruned tombstones.
+6. The mirror fetches the announced notes with the same 32-wide Step1 window
+   as a backfill and acknowledges the head (`frameMirrorAck`) once they are
+   applied.
 
 Content edits bump `change_seq` through the coalescer, so changed content is
 covered too. The mirror sends Step1 for those notes and receives only the diff.
@@ -392,18 +415,33 @@ vector must be dominated by home's**. Two checks:
    not cover. If so, the mirror's copy has diverged (a bug, a restored
    foreign backup, or tampering). Home sends the diff as usual and also logs
    `federation.mirror_divergent{note}`.
-2. The mirror runs the same check locally against home's SV, which it receives
-   in a new optional trailing field of Step2. On divergence it **rebuilds the
-   note**. It drops the local doc under the same epoch and requests the full
-   state with an empty SV. Then it raises `lumi_mirror_divergent_total`.
+2. The mirror runs the same check locally against home's SV, which home
+   appends as an optional trailing field to **every** Step2 it sends on a
+   mirror link (`EncodeNoteSyncSV`; peers that predate it ignore trailing
+   bytes). The mirror checks after applying the Step2. On divergence it
+   **rebuilds the note**: `ResetNote` drops the local CRDT history while
+   keeping the same note row and the same epoch, the note's live readers are
+   closed with `1012 "mirror_rebuild"` (they rejoin empty), and the mirror
+   sends a fresh Step1 with an empty SV. Both sides raise
+   `lumi_mirror_divergent_total`; home audits
+   `federation.mirror_divergent{peer_url, note_id}` once per note per session.
+
+The admin `POST /federations/{id}/resync {"note_id"}` runs the same rebuild
+for one note on demand (`409` unless the link is connected).
 
 ## A10. Integrity pass
 
-Every 24 h, with jitter, the mirror sends Step1 for every note, rate-limited
-to 50 notes/s. This also re-verifies §A9. It then compares
+Every 24 h (±10 % jitter) the mirror sends Step1 for every note,
+rate-limited to 50 notes/s. This also re-verifies §A9. It then compares
 `sha256(file body)` with `sha256(CRDT text)` and rewrites the files that differ.
 For a backup, a full pass that completes is the proof that the copy is good.
-The time of the last good pass is shown in the panel.
+
+*As implemented:* the first pass of a session runs about 1 h (interval/24,
+jittered) after connect when no pass ever completed or the last one is
+overdue, otherwise 24 h after the last pass. A pass never overlaps an active
+backfill. Only a pass with no errors stamps `last_integrity_at` (shown in the
+panel and the federations API); rewrites are audited `mirror.integrity` and
+counted in `lumi_mirror_integrity_rewritten_total`.
 
 ## A11. Failure modes
 
@@ -412,9 +450,9 @@ The time of the last good pass is shown in the panel.
 | Home unreachable | The mirror keeps serving its last state. The link status in the admin panel is `reconnecting`, using the existing backoff. Readers see the book with sync state "Desatualizado desde <t>" (SPEC-LIVROS §4 states) after `> 5 min`. |
 | Mirror unreachable | Home is unaffected. The per-link `sendBuffer` overflow closes the session. `pending_deletes`/lag grow and surface on home. |
 | Link revoked by home | Signed notice (push or pull, existing). The mirror marks the link `severed`, then applies the **sever policy** agreed in the invite: `keep` (default for backup mirrors: the copy is frozen read-only; the clamp stays even after severance) or `purge` (default for publish mirrors: the mirror deletes the vault within 1 h and audits `mirror.purged`). The mirror's honesty about this cannot be enforced cryptographically. The UI says so. |
-| Mirror operator unlinks | The mirror sets `severed`, stops dialling, and keeps or deletes per the operator's choice. Home sees `revoked` on its next challenge (403 → status `unreachable`, then the operator revokes) or immediately, if the mirror sends the best-effort signed `unlinked` notice (new `POST /api/federation/unlinked`, mirror-signed, symmetric to `revoked`). |
+| Mirror operator unlinks | The mirror sets `severed`, stops dialling, and keeps or deletes per the operator's choice. Home sees `revoked` on its next challenge (403 → status `unreachable`, then the operator revokes) or immediately, if the mirror sends the best-effort signed `unlinked` notice (new `POST /api/federation/unlinked`, mirror-signed, symmetric to `revoked`). *Not implemented:* there is no `unlinked` endpoint; home learns on its next challenge. |
 | Mirror sends a content frame | Home closes the link (§A4.3) and logs `federation.mirror_violation`. After 3 violations in 1 h, home auto-revokes the link and notifies the home owner. |
-| Manifest larger than the caps | Home pages the manifest (protocol change: `frameManifest` may repeat; the mirror waits for `frameChangesEnd` before deleting absent notes). Required before the cap matters. |
+| Manifest larger than the caps | Home pages the manifest (protocol change: `frameManifest` may repeat; the mirror waits for `frameChangesEnd` before deleting absent notes). Required before the cap matters. *Not implemented:* the existing caps (32 MiB per message, 200 000 entries) hold; incremental resume keeps most reconnects off the manifest path. |
 | Disk full on the mirror | `WriteBodyFromCRDT` fails. The CRDT state is in Postgres, so the file is rewritten by the integrity pass once space returns. Alert. |
 | Clock skew | Irrelevant to content. Revocation already tolerates 5 min. |
 | Postgres restore of an old mirror backup | The mirror's SVs are behind home, so the next resume falls back to the full manifest (its `home_seq` is old) and catches up. Divergence is impossible unless the backup came from another vault. |
@@ -448,8 +486,9 @@ same, because the mirror adopted them.
 
 | Route | Change |
 |---|---|
-| `POST /api/vaults/:vault/federation-invites` | body `{mode, publish?, sever_policy?}` |
-| `GET /api/vaults/:vault/federations` | each item: `mode`, `publish`, `sever_policy`, `lag_seq`, `pending_deletes`, `oldest_pending_delete_at`, `last_contact_at` |
+| `POST /api/vaults/:vault/federation-invites` | body `{mode, server_url_hint?, publish?, sever_policy?}`. `publish` needs `vault.manage` as well as `vault.federate` (else `403 forbidden`); `publish` on a replica invite or a bad scope → `400 {"error":"validation","message"}`; `sever_policy` defaults to `purge` for publish invites. The response echoes `publish` and `sever_policy`. |
+| `GET /api/vaults/:vault/federations` (members) | each item: `id, vault_id, role, peer_url, status, mode, sever_policy, publish, paused, last_contact_at, jurisdiction?, revoked_at?`. Home side of a mirror adds `mirror_acked_seq, head_seq, lag_seq, pending_deletes, oldest_pending_delete_at` (RFC 3339 or null) and `erasure_lagging` (the oldest pending delete is older than the SLA, §A8). Mirror side adds `home_seq, promoted, last_integrity_at`. `publish` is `{"allowed":true,"scope","index"}` or `null`. |
+| `PATCH /api/vaults/:vault/notes/:id` | `{"publish": true\|false}` (needs `note.edit`) sets or removes `publish: true` in the frontmatter; on a canvas it is `400`. `GET …/content` exposes `frontmatter.publish`. |
 | `GET /api/vaults` | `federation.role` may be `"mirror"` (mirror server) |
 
 **Admin API** (`/admin/v1`, `server/docs/ADMIN.md`):
@@ -458,7 +497,7 @@ same, because the mirror adopted them.
 |---|---|
 | `GET /federations?mode=mirror&vault=` | list, with the fields above and the backfill progress |
 | `GET /federations/{id}` | detail: status, mode, peer, jurisdiction, `home_seq`/`mirror_acked_seq`, backfill `synced/total`, last integrity pass, divergent count, violations 24 h |
-| `POST /federations/{id}/resync` | mirror side: forget `home_seq` and run a full manifest pass. Body `{"note_id"?}` rebuilds a single note. Audited `admin.mirror.resync`. |
+| `POST /federations/{id}/resync` | mirror side: forget `home_seq` and run a full manifest pass. Body `{"note_id"?}` rebuilds a single note (§A9; `409` unless the link is connected). Audited `admin.mirror.resync`. |
 | `POST /federations/{id}/pause` / `resume` | stop or restart the dial loop without revoking. Audited. |
 | `DELETE /federations/{id}` | existing revoke |
 
@@ -470,7 +509,13 @@ lumi-server federation status <id> [--json]
 lumi-server federation resync <id> [--note <id>]
 lumi-server federation pause|resume <id>
 lumi-server mirror promote <vault> --confirm
+lumi-server publish enable <vault> --slug <s> [--robots noindex|index]   # §A15.1
+lumi-server publish disable <vault>
+lumi-server publish list [--json]
 ```
+
+`mirror list|status|resync|pause|resume` are aliases of the `federation`
+commands. Publishing is CLI-only: the admin HTTP API has no publish routes.
 
 **Clients:** a mirror book shows a fixed badge, "Espelho de <home host> ·
 somente leitura". The edit affordances are already hidden by `can_edit=false`.
@@ -480,10 +525,10 @@ refuses `$EDITOR` saves on it.
 
 ## A14. Metrics
 
-The server has no metrics endpoint today (G4). Proposal: an opt-in
-`LUMI_METRICS_ADDR` (default off, bound to loopback) serving Prometheus text
-format. It has no labels that carry note ids or user ids, only `vault_id` for
-mirrors, and only when `LUMI_METRICS_VAULT_LABELS=true`.
+Implemented in M2: an opt-in `LUMI_METRICS_ADDR` (default off; bind it to
+loopback) serving `GET /metrics` in Prometheus text format. It has no labels
+that carry note ids or user ids, only `vault` for mirrors, and only when
+`LUMI_METRICS_VAULT_LABELS=true` (otherwise the gauges sum all links).
 
 | Metric | Type |
 |---|---|
@@ -491,11 +536,12 @@ mirrors, and only when `LUMI_METRICS_VAULT_LABELS=true`.
 | `lumi_mirror_lag_seq{vault}` (home side: head − acked) | gauge |
 | `lumi_mirror_pending_deletes{vault}` / `lumi_mirror_oldest_pending_delete_seconds{vault}` | gauge |
 | `lumi_mirror_backfill_remaining{vault}` | gauge |
-| `lumi_mirror_violation_total`, `lumi_mirror_divergent_total`, `lumi_mirror_local_write_blocked_total` | counter |
+| `lumi_mirror_violation_total`, `lumi_mirror_divergent_total`, `lumi_mirror_local_write_blocked_total`, `lumi_mirror_integrity_rewritten_total` | counter |
 | `lumi_relay_frames_total{dir,type}`, `lumi_relay_bytes_total{dir}` | counter |
 | `lumi_publish_requests_total{status}` (publish mirrors) | counter |
 
-The same numbers appear in `GET /admin/v1/status` under `"mirrors"`.
+*Not implemented:* a `"mirrors"` block in `GET /admin/v1/status`. The same
+numbers are on `/metrics` and per link in `GET /admin/v1/federations/{id}`.
 
 ## A15. Publish variant (anonymous read)
 
@@ -519,19 +565,42 @@ pattern) and gives publication a separate kill switch.
   `delete` on that link. A note that enters gets `announce` + full state. Out-of-scope
   content never reaches the publishing server. This needs home to evaluate the
   scope on every metadata change. It reuses the `noteMeta2` trigger points (§A4.2).
+- **Per-note flag:** `PATCH /api/vaults/:vault/notes/:id {"publish": true|false}`
+  (needs `note.edit`) sets or removes the frontmatter key. The owner's
+  consent is given once, at link time; the flag only picks notes inside it.
 - The mirror operator also has to opt in: `LUMI_PUBLISH_ENABLED=true` and a
-  per-vault `lumi-server publish enable <vault> --base-path /p/<slug>`.
+  per-vault `lumi-server publish enable <vault> --slug <slug> [--robots noindex|index]`
+  (stored as `publish_settings.base_path = /p/<slug>`; slug
+  `^[a-z0-9][a-z0-9-]{0,62}$`). The older `--base-path /p/<slug>` spelling is
+  still accepted. `enable` refuses a vault that is not a publish mirror.
+  Audited `publish.enable` / `publish.disable`.
 
 ### A15.2 Surface
 
-- `GET /api/public/books/:slug`: `{name, notes:[{id,path,title,kind,updated_at}]}`.
-- `GET /api/public/books/:slug/notes/:id`: `{id,path,title,kind,body}` (raw markdown or canvas JSON).
-- Web client route `/p/:slug/*`: a static reader with no login, no editor and no feed.
-- Responses carry no cookies and `Cache-Control: public, max-age=60`. The CSP
-  is at least as strict as the app's, plus `sandbox` on the HTML. The
-  `X-Robots-Tag` is set per book (default `noindex`; the owner may allow
-  indexing at invite time). Attachment serving is out of v1.
-- Rate limit: 60 req/min per IP, 10 000 req/min per book. 429 with `Retry-After`.
+Anonymous: no auth headers, no cookies, no session.
+
+- `GET /api/public/books/:slug` → `{"name", "notes":[{"id","path","title","kind":"markdown"|"canvas","updated_at"}]}`, sorted by path, at most 5000 notes.
+- `GET /api/public/books/:slug/notes/:id` → `{"id","path","title","kind","updated_at","body"}`. `body` is the markdown without frontmatter, or the canvas JSON.
+- Refusals: every unknown, unpublished or out-of-scope slug or note is the
+  same `404 {"error":"not_found"}`. A revoked link whose copy is not yet
+  purged answers `410 {"error":"gone"}`. Over the limit:
+  `429 {"error":"rate_limited","retry_after":N}` with `Retry-After`.
+- Web client routes `/p/<slug>` and `/p/<slug>/n/<note>`: a reader mounted
+  instead of the app (no login, no editor, no feed); markdown goes through
+  the shared DOMPurify renderer, canvases open read-only.
+- Headers: `Cache-Control: public, max-age=60` (errors `no-store`),
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `Cross-Origin-Resource-Policy: cross-origin`, and no `Set-Cookie`.
+  `X-Robots-Tag: noindex, nofollow` unless **both** the owner (`publish.index`
+  at invite time) and the operator (`--robots index`) allow indexing.
+  Attachment serving is out of v1.
+- Rate limit: 60 req/min per IP, 10 000 req/min per book (fixed one-minute
+  windows, in memory). 429 with `Retry-After`.
+- **Known limitation:** the per-IP key is Fiber's `c.IP()`, with no
+  trusted-proxy setting yet. Behind the Tailscale sidecar (or any reverse
+  proxy) every client may share one IP, so the 60/min limit becomes a
+  limit for all anonymous readers together.
 - Anonymous reads are **not** audited per request (that would be a reader log).
   Only aggregate counters are kept.
 - **Unpublish:**
@@ -541,7 +610,26 @@ pattern) and gives publication a separate kill switch.
   - The public endpoints answer `410 Gone` for a severed book until it is
     purged.
 
-### A15.3 Rejected alternative
+### A15.3 Publish link rules (home, as implemented)
+
+- Home filters **every** outbound frame through the link's published set:
+  the manifest lists only in-scope notes; a Step1 for an id outside the set
+  gets no answer (not even "it exists"); live updates, moves and deletes go
+  out only for ids in the set; a note entering the scope gets announce +
+  `noteMeta2` + full state, one leaving it gets a delete.
+- A publish link gets **no incremental resume** (§A7.2): the change log
+  would name out-of-scope ids in its tombstones. Every reconnect is a full
+  (filtered) manifest.
+- The control state is a **minimised copy re-signed by home**: the vault
+  name, the roles and only the members of the publish server itself. It is
+  never the full member list.
+- **Fail closed:** a link row whose publish policy cannot be read is refused
+  at the relay upgrade rather than served as a full mirror, and a note whose
+  frontmatter cannot be read counts as out of scope.
+- The mirror **re-checks the scope** on every public request (defence in
+  depth) before serving a note.
+
+### A15.4 Rejected alternative
 
 **Public links on home** (`GET /p/<token>`). This is simpler, but it puts
 anonymous traffic on the authoring server, and the whole book is already
@@ -558,7 +646,7 @@ this spec.
 | Mirror ignores revocation or purge | Cannot be enforced. It is documented to the home owner at invite time. Signed notices give an audit trail. |
 | Publishing leaks out-of-scope notes | Home-side filtering. The mirror never receives them. Test: a note without `publish: true` never appears in any frame on a publish link. |
 | Path traversal from home's metadata | Existing `validateRelPath` + `fs.SafeJoin`. A mirror applies the same checks to a home it cannot fully trust. |
-| Resource exhaustion through backfill | Window of 32 notes in flight, existing frame caps, manifest paging. |
+| Resource exhaustion through backfill | Window of 32 notes in flight and the existing frame caps (manifest paging is not implemented, §A11). |
 | Mirror readers escalating | The resolver clamp is the single choke point, plus the route-table test (§A6). |
 
 ## A17. LGPD (mirror)
@@ -579,7 +667,13 @@ this spec.
   dialog is explicit. The default scope is opt-in per note. Unpublishing has a
   defined propagation (§A15.2).
 
-## A18. Migration `0010_mirror`
+## A18. Migrations `0010_mirror` and `0012_publish`
+
+As shipped, `publish_settings` moved out of 0010 into `0012_publish` (0011
+is `device_links`, SPEC-LIVROS §8.4), with a `CHECK (base_path ~
+'^/p/[a-z0-9][a-z0-9-]{0,62}$')` and `CHECK (robots IN ('noindex','index'))`.
+0010 also added `paused_at`, `resync_requested_at` and `promoted_at`, and
+`backfill_cursor` is unused (§A7.1). The design SQL follows.
 
 ```sql
 ALTER TABLE federation_invites
@@ -602,6 +696,7 @@ ALTER TABLE vault_federations
 CREATE UNIQUE INDEX vault_federations_one_follower
   ON vault_federations (vault_id) WHERE role = 'follower' AND status = 'active';
 
+-- 0012_publish:
 CREATE TABLE publish_settings (                           -- mirror side, operator opt-in
   vault_id   UUID PRIMARY KEY REFERENCES vaults(id) ON DELETE CASCADE,
   base_path  TEXT NOT NULL UNIQUE,
@@ -1590,7 +1685,10 @@ The dialog states all of this.
 
 ## B16. Database migrations (sealed)
 
-`0011_user_keys`:
+Numbered after the shipped migrations (0011 `device_links`, 0012
+`publish`); renumber again if another migration lands first.
+
+`0013_user_keys`:
 
 ```sql
 CREATE TABLE user_keys (
@@ -1637,7 +1735,7 @@ CREATE TABLE sealed_user_keys (                     -- federated members' UK pub
 );
 ```
 
-`0012_sealed_books`:
+`0014_sealed_books`:
 
 ```sql
 ALTER TABLE vaults
@@ -1782,17 +1880,17 @@ and they give sealed books their backup story.
 
 | Phase | Server | Web | Apple | TUI |
 |---|---|---|---|---|
-| **M0: prerequisite fixes** | `frameNoteMeta2` (G1). Manifest semantics for followers: a replica stops resurrecting notes home deleted while the link was down (it compares against home's tombstones once §A7.2 lands; until then it logs). Route-table test harness. | — | — | — |
-| **M1: core mirror** | migration `0010`; invite `mode`; accept v2; home-side send-only filter; mirror resolver clamp + `mirror_read_only`; fswatch/lazy-init off; delete of absent notes; `federation.role="mirror"`; CLI `federation list/status`; two-server tests A19 #1–4, 6, 7, 11 | mirror badge; invite dialog with a mode selector and consent text; read-only copy | mirror badge; read-only | `books.yaml` `read_only`; clone of a mirror |
-| **M2: operations** | windowed backfill; `mirrorAck`/`resumeFrom`/`changesEnd`; `pending_deletes` + SLA alert; divergence detection; integrity pass; admin API + CLI resync/pause/resume; `mirror promote`; read-only live WS (`ws-ticket mode=read`); opt-in Prometheus | federations panel: lag, pending deletes; Viewer live read | same | — |
-| **M3: publish** | publish scope filter at home; `publish_settings`; public endpoints; rate limits; sever `purge` | `/p/:slug` reader; publish consent dialog | consent dialog | — |
+| **M0: prerequisite fixes** (done) | `frameNoteMeta2` (G1). Manifest semantics for followers: a replica stops resurrecting notes home deleted while the link was down (it compares against home's tombstones once §A7.2 lands; until then it logs). Route-table test harness. | — | — | — |
+| **M1: core mirror** (done) | migration `0010`; invite `mode`; accept v2; home-side send-only filter; mirror resolver clamp + `mirror_read_only`; fswatch/lazy-init off; delete of absent notes; `federation.role="mirror"`; CLI `federation list/status`; two-server tests A19 #1–4, 6, 7, 11 | mirror badge; invite dialog with a mode selector and consent text; read-only copy | mirror badge; read-only | `books.yaml` `read_only`; clone of a mirror |
+| **M2: operations** (done 2026-11-25) | windowed backfill; `mirrorAck`/`resumeFrom`/`changesEnd`; `pending_deletes` + SLA alert; divergence detection; integrity pass; admin API + CLI resync/pause/resume; `mirror promote`; read-only live WS (`ws-ticket mode=read`); opt-in Prometheus | federations panel: lag, pending deletes; Viewer live read | same | — |
+| **M3: publish** (done 2026-11-25) | publish scope filter at home; `publish_settings`; public endpoints; rate limits; sever `purge` | `/p/:slug` reader; publish consent dialog | consent dialog | — |
 
 ### Sealed books
 
 | Phase | Server | Web | Apple | TUI |
 |---|---|---|---|---|
 | **S0: crypto core + spikes** | `internal/sealed/ls1` reference implementation; vectors T1–T11 | `lib/sealed/ls1.ts` passes the vectors; spike: `@hpke/core` + WebCrypto X25519/Ed25519 non-extractable in the 3 browsers | `LumiKit/Sealed` passes the vectors; spike: CryptoKit HPKE + SE wrapping | spike: yrs → wasm32-wasip1 under wazero (size, speed) |
-| **S1: keys & storage** | `0011`, `0012`; user/device/unlock routes; device requests + feed `device.request`; sealed vault create; keyring routes; audit actions | UK setup + recovery key UX; device approval (SAS); unlock | same, Keychain/SE | locked listing (D2-a) |
+| **S1: keys & storage** | `0013`, `0014`; user/device/unlock routes; device requests + feed `device.request`; sealed vault create; keyring routes; audit actions | UK setup + recovery key UX; device approval (SAS); unlock | same, Keychain/SE | locked listing (D2-a) |
 | **S2: single-user live sealed** | sealed WS endpoint (log, fan-out, ack, awareness relay, PeerLeft); REST log/snapshot; compaction leases; history retention job; `409 sealed` on plaintext routes; fswatch/mirror off | `SealedProvider`; encrypted replicas; local search index; compaction; meta envelopes (create/move/rename) | `SealedSyncClient` with yswift; encrypted replicas | — |
 | **S3: multi-user** | invites with `sealed_wrap`; pending members; rotate endpoint (CAS + wrap-set check, atomic removal); `rotation_due`; snapshot disputes | link-key invites; pending-member wrapping with fingerprints; removal → rotation; key-change warnings | same | — |
 | **S4: lifecycle & migration** | conversion `seal/begin|commit|abort`; device revoke; key reset; LGPD export of ciphertext | conversion wizard; "Exportar decifrado"; "Copiar livro…"; passkey PRF (optional); "Girar tudo" | conversion; export; Face ID gate | — |
@@ -1900,7 +1998,9 @@ Each question lists the **recommended option first**.
       books also land in S5).**
     - (b) Ship federation together with S3.
 
-## Implementation notes (server, M0–M1)
+## Implementation notes (server, M0–M3)
+
+### M0–M1
 - G3 is closed for replica links too, not only mirrors. Home enforces a per-link capability ceiling: the union of the roles its control state grants to `user@<follower>`. Refused frames are dropped and audited as `federation.peer_denied`.
 - G2:
   - Tombstones carry `crdt_epoch` (migration 0010).
@@ -1913,11 +2013,17 @@ Each question lists the **recommended option first**.
   - `publish_settings` moves to the M3 migration.
 - Clients: `GET /api/vaults` reports `federation.role = "mirror"`, `federation.mode` and `"mirror": true`.
 - Done ahead of M2: windowed backfill, mirrorAck/changesEnd, lag and pending_deletes, admin pause/resume/resync, and CLI promote.
-- Still M2:
-  - resumeFrom, backfill_cursor;
-  - divergence detection, the integrity pass;
-  - a read-only live WS, metrics, the erasure SLA alert;
-  - `/api/federation/unlinked`, manifest paging, single-note resync.
+
+### M2–M3 (2026-11-25)
+- Done: incremental resume (`resume=1`, §A7.2), the Step2 trailing state vector and divergence rebuild (§A9), the integrity pass (§A10), single-note resync, read-only live sockets (`ws-ticket {"mode":"read"}`, close `4403 read_only`, `1012 mirror_rebuild`), opt-in Prometheus metrics (§A14), the erasure SLA (`LUMI_MIRROR_ERASURE_SLA`, default `24h`: `erasure_lagging` on the link and `federation.erasure_lagging` audited at most once per link per day), the federations panel API (§A13), publish consent and the per-note flag, home-side publish filtering (§A15.3), `publish_settings` (0012), the public endpoints and the CLI `publish enable|disable|list`.
+- Deliberately not done:
+  - `backfill_cursor`: state-vector Step1s make completed notes ~2-byte Step2s, and a cursor could miss changes made after the interruption (§A7.1).
+  - Manifest paging: the existing caps hold (§A11).
+  - `POST /api/federation/unlinked` (§A11).
+  - A `"mirrors"` block in `GET /admin/v1/status`: the numbers are on `/metrics` and in the federation detail (§A14).
+  - Publish through the admin HTTP API: CLI only (§A13).
+- Known limitation: the publish per-IP rate limit keys on `c.IP()`; behind the Tailscale sidecar all clients may share one IP (no trusted-proxy setting yet, §A15.2).
+- Lockout (shipped alongside): a locked account that gives the right password gets `423 {"error":"account_locked","retry_after"}` (SPEC.md "Auth & sessions").
 
 ## Owner decisions (2026-11-24)
 

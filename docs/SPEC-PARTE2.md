@@ -158,6 +158,7 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
   - It returns a short-lived admin session token (`lps_…`, stored hashed, TTL ≤ 12 h, revocable, listed with tokens).
 - The BFF still holds the token server-side; the browser gets only the `__Host-` cookie.
 - Rate limiting and lockout apply per IP and per user. Generic errors never reveal whether the user exists.
+- A locked account answers `423 {"error":"account_locked","retry_after"}` with `Retry-After` only to a server admin who gave the right password. Everyone else (wrong password during the lock, non-admin, disabled, unknown) gets `401 invalid_credentials` (SPEC.md "Auth & sessions").
 
 ## 11. Later in part 2 (not in the first batch)
 

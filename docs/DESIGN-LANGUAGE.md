@@ -176,6 +176,18 @@ Every response uses one of five named springs (mass 1). v1's springs were critic
 
 Exact equivalent: SwiftUI `.interpolatingSpring(mass: 1, stiffness: k, damping: c)`. TUI (harmonica): `NewSpring(FPS(60), ω0, ζ)` with the ω0 and ζ above.
 
+**Open mismatch (2026-11-25, unresolved).** The web (`lib/motion.ts` `SPRING`) and the TUI (`ui/motion.go` `springParams`, ω0/ζ) use the table above. The Mac's `LumiSpring` (`Sources/LumiUI/Design/LumiSpring.swift`) uses different, stiffer constants for all five springs, although its doc comment claims the same numbers:
+
+| name | doc / web (k / c) | Mac today (k / c, ζ) |
+|---|---|---|
+| snappy | 700 / 38 | 820 / 50 (ζ 0.87) |
+| glide | 380 / 26 | 600 / 40 (ζ 0.82) |
+| gentle | 260 / 28 | 420 / 36 (ζ 0.88) |
+| bouncy | 400 / 20 | 620 / 30 (ζ 0.60) |
+| soft | 150 / 22 | 220 / 28 (ζ 0.94) |
+
+The Mac's springs are faster and less bouncy than the table (glide overshoots about 1 % instead of 5.8 %). Until the owner picks one set, this table is the reference and the Mac is the outlier.
+
 **Motion level** ("Movimento", Settings → Appearance; palette "Movimento: …"):
 
 | level | meaning |
@@ -243,6 +255,7 @@ All ambient effects are cheap, pause while the window is hidden (`:root[data-hid
 
 - **Avatars.** A 22 px disc in the collaborator's colour, with a lit highlight and a 2 px ring in their colour. A live dot breathes beside it. Avatars pop in on bouncy and lift on hover.
 - **Remote cursors.** A 2 px caret in the collaborator's colour with a head dot. A name tag pops in (bouncy) on every move, holds about 2.2 s, then fades. A caret that stays idle dims to 45 % over 12 s. Hovering a caret shows the name again.
+- **Remote caret glide** (web and Mac). When a peer *moves* their caret (an awareness move), the caret springs from where it was drawn to its new position on the **glide** spring, and the name tag follows. It never takes longer than **220 ms**: the web lands on its first pass through the target (after ≥ 100 ms of rise) or at 220 ms, whichever comes first, and the Mac caps the `CASpringAnimation` at 220 ms. A glide interrupted by another move starts from the caret's current on-screen position (the web also keeps its velocity). Document changes (local typing, remote edits) shift carets instantly and never animate, so the typing path stays untouched. Off under Reduce Motion / Movimento: reduzido; on the Mac, suave uses the gentled glide. Web: `lib/remote-caret-glide.ts`; Mac: `LumiUI/Editor/RemoteCaretsOverlay.swift`, which uses the Mac's glide constants (see the mismatch in §6.1).
 - **Remote edits.** The changed range flashes the accent once (700 ms) and the sync dot pings.
 
 ### 6.7 Mode changes (vim)
@@ -322,7 +335,7 @@ v1 table. Where a row overlaps §6.10, §6.10 (motion v2) wins; the token names 
 | 15 | Hover | lift 0.5–2 px + tint; `.glow` light | snappy · tap | `.onHover` + spring | none (no pointer) |
 | 16 | Vim mode change | edge + bar line colour, pill width | fade 140 · glide | edge `Rectangle` colour animation | gutter/edge colour = mode colour |
 | 17 | Caret move / blink | 80 ms glide; eased blink | ease | TextKit caret glide | terminal caret |
-| 18 | Remote cursor | caret + name tag (pop, hold 2.2 s, fade); idle dim 12 s | bouncy · linear | overlay label with timer | coloured block cursor + name in status line |
+| 18 | Remote cursor | caret + name tag (pop, hold 2.2 s, fade); idle dim 12 s; a moved caret glides (≤ 220 ms, §6.6) | bouncy · glide · linear | caret/tag overlay with `CASpringAnimation` glide (≤ 220 ms) and timers | coloured block cursor + name in status line |
 | 19 | Remote edit | range flash 700 ms; sync ping | flash | background highlight fade | changed lines get an accent gutter mark for 700 ms |
 | 20 | Presence arrives / leaves | avatar pop / fade; live dot breathes | bouncy · breath | scale/opacity; repeatForever breathing | "● Maya" in status line, dot pulses ● ◦ every 1.2 s |
 | 21 | Sync in progress | dot breathes 1.6 s | breath | repeatForever opacity | spinner frames ⠋⠙⠹ at 80 ms |
@@ -356,3 +369,11 @@ v1 table. Where a row overlaps §6.10, §6.10 (motion v2) wins; the token names 
 - Remote edits map to an accent gutter mark for 700 ms.
 - Ambient effects and hover do not port.
 - `--reduce-motion` or the setting disables every tick.
+
+TUI port status (2026-11-25, `ui/motion.go`):
+
+- The five named springs run through harmonica with §6.1's ω0 and ζ at 60 Hz; every animated value rides one (overlay, toast, pill, hover and pulse on bouncy; split and zoom on glide; rows on gentle).
+- Mode colour (normal primary, insert accent, visual secondary, replace error) on the mode pill and on the focused editor's cursor line: a `▎` mark plus its line number.
+- Pane focus: the divider beside the focused pane is lit (`┃`, accent); the others rest thin (`│`). The focused pane's header underline is accent.
+- A note opened from the explorer flashes its title accent once; the sync spinner steps at 80 ms (row 21).
+- `lumi --reduce-motion` (also `REDUCE_MOTION` or the setting): no frames. Frames tick only while something moves; idle schedules nothing.

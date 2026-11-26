@@ -4,7 +4,9 @@ Status: normative for the web, Apple and TUI clients. The server requirements
 in §10 were **implemented in waves 1b and 3** (deployed 2026-11-22); see the
 status table at the top of §10. §12 (CRDT lineage / `crdt_epoch`, offline
 replica acks, the `/state-vector` endpoint) was added with server migration
-0008. Passages below that say "today"/"proposed"
+0008. Read sockets and ticket modes (§2.3–2.4, close codes `4403 read_only`
+and `1012 mirror_rebuild` in §5) and the JSON-in-text canvas rules (§13.1)
+were added on 2026-11-25 with server mirrors M2. Passages below that say "today"/"proposed"
 describe the pre-wave-1b server and are kept for history.
 Source of truth read for this spec: `server/internal/crdt/{crdt.go,registry.go}`,
 `server/internal/wsync/{handler.go,hub.go,protocol.go}`,
@@ -103,9 +105,41 @@ Keywords MUST / MUST NOT / SHOULD follow RFC 2119.
 
 ### 2.3 Read-only viewers
 
-Clients without `note.edit` cannot upgrade. They render `/content` or
-`/snapshot` text only and poll or refresh. They MUST NOT build a Y.Doc from
-that text.
+Clients without `note.edit` (Viewers, and every member of a mirror book) MAY
+open a **read socket** (§2.4, `mode: "read"`, server M2). A read socket:
+
+- joins empty, exactly like §2.2: Step1 → Step2 → live updates. It MUST NOT
+  build a Y.Doc from REST text.
+- MUST NOT send any update that changes the doc: no local edits, no offline
+  replica merge, no Step2 with content. Answering the server's Step1 with
+  the empty `[0,0]` Step2 is allowed (the server accepts an echo of what it
+  already has). Clients SHOULD also send no awareness/presence state.
+- binds the editor read-only: remote deltas are applied, local changes are
+  dropped.
+- does not persist an offline replica as an editable one.
+
+Any doc-changing update on a read socket closes it with `4403 "read_only"`
+(§5). Servers without read tickets (no `mode` in the ticket response), or a
+`403` on the read ticket, fall back to the old rule: render `/content` or
+`/snapshot` text only and refresh on the feed.
+
+### 2.4 WS tickets and socket modes
+
+`POST /api/vaults/:vault/notes/:id/ws-ticket`, optional body
+`{"mode": "edit" | "read"}`:
+
+| mode | capability | notes |
+|---|---|---|
+| `"edit"` (default, also for an empty body) | `note.edit` | an edit ticket on a mirror vault is `403 {"error":"mirror_read_only"}`; a Viewer gets `403 {"error":"forbidden"}` |
+| `"read"` | `note.read` | the socket is read-only (§2.3) |
+
+- `201 {ticket, expires_at, crdt_epoch, mode}`. The response **always**
+  carries `mode`; servers that predate modes omit it, and clients MUST treat
+  a missing `mode` as `"edit"`.
+- An unknown mode is `400 {"error":"validation_failed"}`. It is gated as an
+  edit ticket first, so a mirror vault still answers `mirror_read_only`.
+- The ticket is single-use, valid 30 s, bound to the epoch it reported
+  (§12.3), and goes in the WS URL as `?ticket=`. `?token=` is deprecated.
 
 ---
 
@@ -200,13 +234,22 @@ lastServerSV)), origin}`. After a 2xx it sets `lastServerSV` to the returned
 - **Fatal closes**: stop reconnecting (provider `disconnect()`) on:
   - `4401`: auth invalid or expired. Clear the session and route to login.
   - `4403`: capability missing. Show a read-only state.
-    On a mirror vault every write and ws-ticket answers 403 `{"error":"mirror_read_only"}`, and the vault reports `"mirror": true`. Show "Espelho de <home> · somente leitura" and read through REST and the feed.
+    On a mirror vault every write and edit ticket answers 403 `{"error":"mirror_read_only"}`, and the vault reports `"mirror": true`. Show "Espelho de <home> · somente leitura" and read through a read socket (§2.3) or REST and the feed.
+    `4403` with reason `read_only` on a read socket means the client sent a
+    doc-changing update. It is **terminal**: no reconnect loop; show the
+    note read-only and let the user reload it.
   - `4404`: note deleted.
   - `1008`: policy, the per-user concurrent-socket cap (10).
   - `4409`: **client-side only**, never sent by the server. The client
     closes its own socket with it when it detects that its replica belongs
     to another CRDT lineage than the server's note (§12). Do not reconnect
     with that replica.
+
+  **Non-fatal:** `1012` with reason `mirror_rebuild` (read sockets on a
+  mirror). The mirror rebuilt the note's history after a divergence, under
+  the **same** `crdt_epoch`. Drop the doc, rejoin empty with a fresh read
+  ticket, and do not treat it as a lineage change (no `4409`, no conflict
+  copy).
 
   `4401` with reason `ticket_stale` means the note's lineage changed
   between minting the ws-ticket and the upgrade: mint a fresh ticket once
@@ -364,6 +407,16 @@ V11, V16 and the legacy-empty case in `src/lib/editor-session.test.ts` and
 | L4 note delete drops the live room: sockets close `4404`, pending mirror discarded, a recreate never reuses the old doc | done | `feat/crdt-epoch` |
 | L5 federation propagates the epoch on note creation (optional trailing frame data) | done | `feat/crdt-epoch` |
 | L6 clients: epoch-first lineage check, client close `4409`, deferred-Step1 / probe acks (§12.5–12.6) | done (web `feat/web-epoch`, Apple `feat/apple-epoch`) | clients |
+| R1 read tickets (`ws-ticket {"mode":"read"}`, `note.read`), read sockets closed `4403 read_only` on a doc-changing update; mirror divergence rebuild closes readers `1012 mirror_rebuild` (§2.3, §2.4, §5) | done | server `feat/mirror-m2-m3-lockout` |
+| C1 empty canvases created as the multi-line `{\n\t"nodes":[],\n\t"edges":[]\n}` (§13.1) | done | server `feat/mirror-m2-m3-lockout` |
+
+**Client status (2026-11-25)** for the rules added after wave 3:
+
+| Rule | Web | Apple | TUI |
+|---|---|---|---|
+| Read sockets (§2.3–2.4): read ticket, join empty, never send, `4403 read_only` terminal, `1012 mirror_rebuild` rejoin | done | done | n/a (REST only) |
+| Canvas multi-hunk commits (§13.1) | done | done | n/a (canvas is read-only in the TUI; Source edits go through the server's 3-way `/diff`, which is Myers multi-hunk) |
+| Canvas missing-comma tolerant read (§13.1) | done | done | done (`canvas.HealMissingCommas`, tried only when strict parse fails; `a name.canvas` creates the multi-line empty canvas) |
 
 The original requirement text follows.
 
@@ -505,7 +558,7 @@ adopts the server's value.
 | `GET /api/vaults/:vault/changes` → `notes[]` | `crdt_epoch`. Rows untouched since 0008 keep their old `change_seq`, so an incremental pull does not re-deliver them. Use the other sources. |
 | `GET …/notes/:id/snapshot` | `crdt_epoch` (describes `state` / `vector_clock`) |
 | `POST …/notes/:id/diff` (success) | `crdt_epoch` |
-| `POST …/notes/:id/ws-ticket` → 201 | `{ticket, expires_at, crdt_epoch}` |
+| `POST …/notes/:id/ws-ticket` → 201 | `{ticket, expires_at, crdt_epoch, mode}` (§2.4) |
 | `GET …/notes/:id/state-vector` | `{id, crdt_epoch, state_vector}` (§12.4) |
 
 Servers predating 0008 omit the field everywhere. Clients MUST decode it as
@@ -621,9 +674,50 @@ Tombstones record the epoch they ended. On reconnect, home refuses to recreate a
 
 Books may hold JSON Canvas 1.0 files (`.canvas`) next to markdown (SPEC-PARTE2 §6).
 
-- **Kind.** A note's kind is derived from its path: `.canvas` → `"canvas"`, otherwise `"markdown"`. Every note DTO (list, get, create, PATCH), every `/changes` entry and `/content` carry `"kind"`. Create a canvas with `POST /api/vaults/:vault/notes {"title","kind":"canvas","body"?}`; an empty body becomes `{"nodes":[],"edges":[]}\n`.
+- **Kind.** A note's kind is derived from its path: `.canvas` → `"canvas"`, otherwise `"markdown"`. Every note DTO (list, get, create, PATCH), every `/changes` entry and `/content` carry `"kind"`. Create a canvas with `POST /api/vaults/:vault/notes {"title","kind":"canvas","body"?}`; an empty body becomes the multi-line empty canvas of §13.1.
 - **Id rule.** Markdown: id = slug of the title (`[a-z0-9-]`, `-2`, `-3`… on collision), path `<id>.md`. Canvas: id = `<slug>.canvas`, path the same. Slugs never contain a dot, so the id spaces are disjoint: `a.md` and `a.canvas` are the notes `a` and `a.canvas`. Ids never change; a move changes only the path. A create also skips a slug whose path is already taken.
 - **No frontmatter.** The file is the raw JSON, and the CRDT `Y.Text` `content` holds that same JSON. `/content` returns `frontmatter: {}` and the JSON as `body`. The debounced mirror writes the text verbatim; the FS watcher diff-merges external edits of the file the same way as markdown.
 - **Validation.** JSON validity is checked only on create. Live edits, `/diff`, `/update` and PATCH body are not checked, because a client may be mid-edit; renderers MUST tolerate invalid JSON (keep the last good parse). Every note body must be valid UTF-8 and at most 4 MiB; the FS watcher skips files that are not.
 - **Title and moves.** A canvas title is its file name without `.canvas`. PATCH `title`/`tags` on a canvas is 400; rename by moving (`PATCH {"path":"dir/New name.canvas"}`). A move may not change the kind (`.md` ↔ `.canvas` is 400), including federation moves.
-- **Edits.** §3 applies unchanged: rewrite only the changed JSON span, or the minimal common-prefix/suffix range; never delete-all + insert-all.
+- **Edits.** §3 applies, with the stricter rule of §13.1 for canvases; never delete-all + insert-all.
+
+### 13.1 JSON in text (canvas): commits and tolerant reads
+
+A canvas is JSON held in a `Y.Text`. Concurrent edits merge as text, so the
+merged result is valid JSON only if each replica touches as little as
+possible. Normative for every client that edits a canvas (or any other
+JSON-in-text note):
+
+- **Multi-hunk line diffs.** A commit (re-serialising the canvas model after
+  a move, edit, add or delete) MUST be applied as a line diff (Myers) from
+  the current text to the new text, with **each hunk trimmed to its own
+  common prefix/suffix**, all hunks in one transaction. A client MUST NOT
+  write one prefix/suffix span across the whole document: moving two distant
+  nodes would delete and re-insert every node between them, and a peer's
+  concurrent edit of one of those survives as an orphan fragment next to the
+  re-inserted copy.
+- **Empty layout.** Empty canvases are created multi-line, one array per
+  line (server and clients alike):
+
+  ```
+  {
+  	"nodes":[],
+  	"edges":[]
+  }
+  ```
+
+  i.e. the string `"{\n\t\"nodes\":[],\n\t\"edges\":[]\n}"` (tabs, no
+  trailing newline), so two first cards land as separate whole lines rather than interleaving
+  inside `[]`. (The pre-2026-11-25 single-line `{"nodes":[],"edges":[]}\n`
+  is still read.)
+- **The one tolerated corruption.** Two replicas adding the first element
+  to the same array at the same time merge with **no comma** between the
+  two objects. Readers MUST accept exactly that case: `}` whitespace `{`
+  between two elements of an array, outside strings, read as two elements.
+  Nothing broader is accepted (no top-level concatenation, no other missing
+  punctuation); anything else is invalid JSON and gets the "JSON inválido"
+  banner with the last good parse kept.
+- **Never auto-write the comma.** Reading MUST NOT write the healed text
+  back: two replicas healing concurrently would merge into `,,`. The next
+  ordinary local commit re-serialises valid JSON (commas only between
+  elements) through the multi-hunk diff, which heals the text.

@@ -372,6 +372,12 @@ Per-note: a single compacted snapshot in `note_yjs_snapshots` plus an append-onl
 ### Auth & sessions
 
 - Login: `POST /api/auth/login { username, password }` → `{ token, user, expires_at }`. `bcrypt.CompareHashAndPassword`; constant-time at every layer.
+- Login refusals (as implemented, 2026-11-25). After 10 consecutive wrong passwords an account locks for 2^(n−10) s, up to 15 min (`failed_logins`, `locked_until`).
+  - Unknown user, wrong password and disabled account: always `401 {"error":"invalid_credentials"}`, after the same bcrypt cost.
+  - Locked account, **right** password: `423 {"error":"account_locked","retry_after":<seconds>}` plus a `Retry-After` header; no session is issued. Only someone who proved the password learns about the lock.
+  - Locked account, wrong password: still `401 invalid_credentials`. The attempt neither reveals the lock nor extends it.
+  - Rate limit: `429 {"error":"rate_limited", …}` with `Retry-After`.
+  - Admin panel login (`POST /admin/v1/session`): the same rules, but the `423` goes only to a **server admin** with the right password; a locked non-admin gets the generic `401`.
 - Session token: 32 bytes random, hex-encoded, stored in Postgres. TTL: 30 days, sliding (`last_used_at` extends).
 - Logout: `POST /api/auth/logout` deletes the session row.
 - Server-admin bootstrap: first run prompts for admin username/password (interactive on TTY, or via env `LUMI_ADMIN_USERNAME` + `LUMI_ADMIN_PASSWORD` in non-interactive mode). Creates user, creates `personal` vault, migrates existing v1 notes if present.

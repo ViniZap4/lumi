@@ -11,7 +11,7 @@ Five components live in this monorepo as git submodules: a Go server (Fiber + Po
 Specs and contracts (read before touching sync or books):
 - [`SPEC.md`](./SPEC.md): v2 vault model, data model, capabilities, API surface.
 - [`docs/CRDT-CLIENT-PROTOCOL.md`](./docs/CRDT-CLIENT-PROTOCOL.md): **normative** client protocol. It covers the join rules (never seed locally, join empty and wait for SyncStep2), ranged ops only, the 3-way `/diff` with `base_state`, WS tickets, offline replicas, `crdt_epoch` lineage (§12) and the conformance vectors. Its status table tracks what each server and client implements.
-- [`docs/SPEC-ESPELHO-SELADO.md`](./docs/SPEC-ESPELHO-SELADO.md): one-way mirrors (M0–M1 shipped) and sealed E2E books (design, owner decisions at the end).
+- [`docs/SPEC-ESPELHO-SELADO.md`](./docs/SPEC-ESPELHO-SELADO.md): one-way mirrors (M0–M3 shipped: operations, read-only live view, publish mirrors) and sealed E2E books (design, owner decisions at the end).
 - [`docs/DESIGN-LANGUAGE.md`](./docs/DESIGN-LANGUAGE.md): visual and motion language (named springs, choreography, the event→motion porting table for web/Mac/TUI).
 - [`docs/SPEC-PARTE2.md`](./docs/SPEC-PARTE2.md): part 2 UX and format contract (floating explorer, note splits, hover preview, Kanban, JSON Canvas, `lumi://` + `lumi open`, admin user login).
 - [`docs/SPEC-LIVROS.md`](./docs/SPEC-LIVROS.md): the books model. It covers the account key `(server_url, username)`, the shared `~/.config/lumi/books.yaml` (byte-identical between Apple and TUI), the SSE feed `GET /api/events`, `GET /api/vaults/:id/changes?after=N` and the 7-state sync status. It ends with the owner's decisions.
@@ -41,6 +41,7 @@ go run ./cmd/lumi-server token create <name> [--ttl 90d]   # admin lpa_ token (C
 go run ./cmd/lumi-server token revoke <id>
 go run ./cmd/lumi-server mirror list|status|resync|pause|resume <id>   # one-way mirrors (docs/SPEC-ESPELHO-SELADO.md)
 go run ./cmd/lumi-server mirror promote <vault> --confirm               # CLI only
+go run ./cmd/lumi-server publish enable <vault> --slug s [--robots noindex|index] | disable <vault> | list [--json]   # publish mirror, CLI only (needs LUMI_PUBLISH_ENABLED=true)
 go run ./cmd/lumi-server admin grant|revoke|list <user>   # server_admin flag: panel username+password login (lps_ sessions, 12 h)
 ```
 
@@ -110,7 +111,8 @@ cd site && npm install && npm run dev
 - **Accounts and books:** a client holds many accounts (one per `server_url` + `username`), each with many books. A federated book binds to its home server by default. Renaming a bound book renames it for everyone (needs `vault.manage`).
 - **Feed:** each account opens `GET /api/events` (SSE, Bearer only). Events are `hello`, `vault.head`, `vault.access`, `vault.updated`, `vault.revoked`, `session.ended` and `reconnect`, with a ping every 25 s. On a head change the client catches up with `/changes?after=N`; a `410 resync_required` means a full resync.
 - **Live editing (web, Apple):**
-  - `POST /api/vaults/:vault/notes/:id/ws-ticket` returns `{ticket, expires_at, crdt_epoch}`. The ticket is single-use, valid 30 s, and goes in the WS URL as `?ticket=`. `?token=` on the WS is deprecated.
+  - `POST /api/vaults/:vault/notes/:id/ws-ticket` (body `{"mode":"edit"|"read"}`, default edit) returns `{ticket, expires_at, crdt_epoch, mode}`. The ticket is single-use, valid 30 s, and goes in the WS URL as `?ticket=`. `?token=` on the WS is deprecated.
+  - A read ticket needs only `note.read` (Viewers, mirror books): the socket joins empty and never sends a doc-changing update. The server closes it with `4403 read_only` (terminal, no reconnect loop) if it does, and with `1012 mirror_rebuild` (rejoin, same epoch) when a mirror rebuilds the note.
   - Every edit reaches Yjs as minimal ranged ops, never replace-all. Undo only reverts the user's own edits.
 - **Offline (web, Apple):**
   - After the first SyncStep2, each note keeps a persisted replica: IndexedDB `lumi-offline` on the web, `Application Support/lumi/replicas/` on Apple. Replicas are keyed by server, account, vault and note.
@@ -128,6 +130,7 @@ cd site && npm install && npm run dev
 - **Shared login on a Mac:** the Lumi app and the TUI share `~/.config/lumi/accounts.yaml` v3, which holds no secrets. Each client keeps its own session: the app in the Keychain, the TUI in `tokens.yaml` (0600). They link through one-time PKCE device links (`POST /api/auth/device-links`, `/redeem`), and the app always asks before approving. `logout {"scope":"device"}` signs out the whole Mac (SPEC-LIVROS §8).
 - Sessions: `POST /api/auth/login` issues a session token. REST sends `X-Lumi-Token` (or Bearer). Sessions are stored hashed in Postgres, with bcrypt cost 12 and a 30-day TTL.
 - An account locks after 10 wrong passwords (`failed_logins`, `locked_until`). Admins can disable or unlock it.
+  - Only the right password during a lock gets `423 {"error":"account_locked","retry_after"}` + `Retry-After` (on the admin panel, only for server admins). A wrong password while locked stays `401 invalid_credentials` and doesn't extend the lock; disabled is always `401`.
 - First-boot bootstrap uses `LUMI_ADMIN_USERNAME` + `LUMI_ADMIN_PASSWORD` and only runs while the users table is empty. In production these are created for the first deploy and then deleted from the Gitea org secrets. After that, signup is by invite link.
 - Per-vault custom roles gate every mutation. Seed roles: Admin / Editor / Viewer / Commenter.
 - **Admin API:**
@@ -144,11 +147,15 @@ cd site && npm install && npm run dev
 - `internal/federation`: server↔server relay.
   - Manifests and announces carry the epoch, and frontmatter travels in `noteMeta2`.
   - Home enforces a per-link capability ceiling on everything a follower sends.
-  - One-way mirrors: the mirror is read-only and home only sends.
+  - One-way mirrors: the mirror is read-only and home only sends. Reconnects resume from `home_seq`, divergent notes are rebuilt, and a daily integrity pass rewrites drifted files.
+  - Publish mirrors: home filters every frame by the owner's scope; the notes are served anonymously from the mirror.
+- `internal/publish`: anonymous `GET /api/public/books/:slug[/notes/:id]` for publish mirrors (rate-limited, cookie-less).
+- `internal/metrics`: opt-in Prometheus `/metrics`.
 - `internal/fswatch`: fsnotify, diff-merges external edits into the CRDT.
 - `internal/admin`: admin API.
 - `internal/storage/{fs,pg}` and `internal/domain`.
-- `migrations/`: up to `0011_device_links` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login).
+- `migrations/`: up to `0012_publish` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`). Sealed books will start at 0013.
+- Opt-in env: `LUMI_PUBLISH_ENABLED` (serve publish mirrors), `LUMI_METRICS_ADDR` (Prometheus listener; keep it on loopback), `LUMI_METRICS_VAULT_LABELS` (per-vault labels), `LUMI_MIRROR_ERASURE_SLA` (default `24h`; older pending deletes flag `erasure_lagging`).
 - `third_party/y-crdt/`: submodule, yrs v0.26.0.
 
 ### Web client (`web-client/src`)
@@ -163,10 +170,13 @@ cd site && npm install && npm run dev
   - `yank-flash.ts`, `editor-keys.ts`: yank highlight and editor key bindings.
   - `link-helper.ts`: link helper.
 - **Offline:** `replica.ts`, `offline-store.ts`, `lineage.ts`, `ws-ticket.ts`.
+- **Read-only and federation:** `read-only-sync.ts` (read sockets), `federation*.ts` (mirrors panel), `publish.ts` (publish consent, per-note "Publicar").
+- **Public reader:** `src/public/` mounts instead of the app on `/p/<slug>` and `/p/<slug>/n/<note>`. It is anonymous: no token, no cookies, no Referer.
 - **Navigation:**
   - `components/FloatingExplorer.svelte`, `shell-keymap.ts`, `notetree.ts`, `fileops.ts`, `book-home.ts`: floating explorer (the only navigation) and the book home.
   - `pane-tree.ts`, `link-open.ts`, `hover-preview.ts`, `session-pool.ts`, `note-views.ts`, `deeplink.ts`: splits, link routing, hover card, shared sessions, view registry, deep links.
-  - `kanban/`, `canvas/`, `text-diff.ts`, `live-text*.ts`: Kanban and JSON Canvas views over minimal ranged edits.
+  - `kanban/`, `canvas/`, `text-diff.ts`, `live-text*.ts`: Kanban and JSON Canvas views over minimal ranged edits. Canvases commit as multi-hunk line diffs and tolerate exactly one missing comma between array objects (CRDT protocol §13.1).
+  - `remote-caret-glide.ts`: collaborator carets glide on the glide spring (≤ 220 ms).
   - `motion.ts`, `remote-flash.ts`: spring motion and the remote-edit flash.
   - `pane-nav.ts`, `preview-keys.ts`: Ctrl-hjkl panes and keyboard reading of the split preview.
   - `legend.ts`, `hints.ts`, `palette.ts`, `context-actions.ts`: legend, hint mode, palette, context menu.
