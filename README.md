@@ -60,7 +60,7 @@ Each component is a separate repo, linked here as a git submodule:
 
 | Component | Path | Repo | Stack |
 |-----------|------|------|-------|
-| Server | `server/` | [ViniZap4/lumi-server](https://github.com/ViniZap4/lumi-server) | Go 1.25, Fiber v2, pgx/v5, yrs (cgo) |
+| Server | `server/` | [ViniZap4/lumi-server](https://github.com/ViniZap4/lumi-server) | Go 1.26, Fiber v2, pgx/v5, yrs (cgo) |
 | Web client | `web-client/` | [ViniZap4/lumi-web](https://github.com/ViniZap4/lumi-web) | Svelte 5, Vite 7, CodeMirror 6, Yjs |
 | TUI client | `tui-client/` | [ViniZap4/lumi-tui](https://github.com/ViniZap4/lumi-tui) | Go 1.23+, Bubbletea |
 | Apple client | `apple-client/` | [ViniZap4/lumi-apple](https://github.com/ViniZap4/lumi-apple) | SwiftUI, yswift (iOS / iPadOS / macOS / visionOS) |
@@ -85,7 +85,7 @@ The server depends on `third_party/y-crdt` (a submodule of `lumi-server`); the r
 | Dependency | Required by | Install |
 |------------|-------------|---------|
 | Docker + Compose | Full-stack deployment | [docker.com](https://www.docker.com/) |
-| Go 1.25 | Server (standalone) | [go.dev/dl](https://go.dev/dl/) |
+| Go 1.26 | Server (standalone) | [go.dev/dl](https://go.dev/dl/) |
 | Rust (stable) | Server (cgo yrs build) | [rustup.rs](https://rustup.rs/) |
 | Postgres 16 | Server (standalone) | bundled in compose |
 | Go 1.23+ | TUI client | [go.dev/dl](https://go.dev/dl/) |

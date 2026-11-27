@@ -32,13 +32,13 @@ docker compose up -d
 # Web UI: http://localhost:3000   API: http://localhost:8080
 ```
 
-### Server (Go 1.25, cgo yrs)
+### Server (Go 1.26, cgo yrs)
 ```bash
 cd server
-make libyrs                                 # cargo build yffi static lib → internal/crdt/{lib,include} (gitignored)
+make libyrs                                 # cargo build yffi static lib (bitcode stripped) → internal/crdt/{lib,include} (gitignored)
 docker compose up -d postgres
 make migrate && make run                    # http://localhost:8080
-GOTOOLCHAIN=go1.25.5 go test ./...          # see "Local tooling" — newer Go can't link libyrs
+GOTOOLCHAIN=go1.26.11 go test ./...         # matches CI; see "Local tooling" for the libyrs bitcode strip
 make test-integration                       # testcontainers (two-server federation suite), needs Docker
 go run ./cmd/lumi-server migrate up|down N|status
 go run ./cmd/lumi-server token create <name> [--ttl 90d]   # admin lpa_ token (CLI only)
@@ -244,7 +244,7 @@ The clients are keyboard-first but mouse-friendly, with the same keymap everywhe
 - **Disk space is low:**
   - Always delete DerivedData, `.build`, `.swiftpm`, generated xcodeproj and temp worktrees after use.
   - Don't install toolchains on the Mac itself; use Docker (colima) for anything heavy, then clean up.
-- **Server cgo tests:** use `GOTOOLCHAIN=go1.25.5`. Newer local Go fails to link `libyrs.a` (LTO bitcode). Worktrees need `internal/crdt/lib` and `include` copied from the main checkout.
+- **Server cgo tests:** use `GOTOOLCHAIN=go1.26.11` (go.mod's toolchain, same as CI). Since Go 1.26.x, cmd/go rejects archives in `#cgo LDFLAGS` with LLVM bitcode sections, and the Rust std objects inside `libyrs.a` embed it, so `make libyrs` (and the Dockerfile/CI) run `scripts/strip-lto.sh` (llvm-objcopy from rustup `llvm-tools`). An unstripped `libyrs.a` fails with `disallowed LTO section __LLVM,__bitcode`; without cargo locally, strip it with llvm-objcopy in a `rust:1.100.0-bookworm` container. Worktrees need `internal/crdt/lib` and `include` copied from the main checkout.
 - **Docker:**
   - Run colima with a temp `DOCKER_CONFIG` holding `{}`, plus `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock`. The user's `~/.docker/config.json` has a stale `credsStore`.
   - Cleanup: `docker system prune -af --volumes`, `colima delete -f`, and `rm -rf ~/.colima/_lima/_disks ~/Library/Caches/{colima,lima}`.

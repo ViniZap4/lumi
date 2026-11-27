@@ -127,7 +127,7 @@ Any WP may add `src/**/*.bench.ts`; the gate reports new benchmarks and never bl
 
 ### Server (`server`)
 
-- `GOTOOLCHAIN=go1.25.5 go test -run '^$' -bench . -benchmem ./internal/crdt ./internal/wsync ./internal/notes`
+- `GOTOOLCHAIN=go1.26.11 go test -run '^$' -bench . -benchmem ./internal/crdt ./internal/wsync ./internal/notes`
 - Benchmarks: `DocApplyUpdate`, `DocTextAndStateVector`, `ApplyTextDiff` (char/paragraph), `ThreeWayUpdate`, `DiffHunks` (20/200 KB); `RoomCommitLive` and `HubApplyText` with `repo-calls/op`; `ListNotes` (200 rows) and `Changes` (1000 rows).
 - Gate: `scripts/bench-gate.sh [base-ref]`, run by CI on pull requests with a pinned `benchstat`.
 
