@@ -289,5 +289,6 @@ Plain markdown files (no frontmatter) are accepted. Saving preserves the on-disk
 | `tui-client/` | `ViniZap4/lumi-tui` |
 | `apple-client/` | `ViniZap4/lumi-apple` |
 | `site/` | `ViniZap4/lumi-site` |
+| `spec/` | `ViniZap4/lumi-spec` (conformance vectors, `lumi-ops/1` registry, reference Go planners) |
 
 All components track `main`. Clone with `git clone --recurse-submodules`. The server has its own nested submodule (`third_party/y-crdt`) that cgo needs.

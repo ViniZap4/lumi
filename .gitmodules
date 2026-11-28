@@ -13,3 +13,6 @@
 [submodule "apple-client"]
 	path = apple-client
 	url = https://github.com/ViniZap4/lumi-apple.git
+[submodule "spec"]
+	path = spec
+	url = https://github.com/ViniZap4/lumi-spec.git
