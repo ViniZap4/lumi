@@ -93,9 +93,9 @@ Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit 
 - **Reading is the default** when a note opens.
   - It is read-only: you can navigate, pan/zoom, scroll, follow links (`Enter`/`gf`, `Ctrl-w f`), use `K` hover cards and hint mode `f`, and focus cards/nodes with `Tab`/`j/k`. On a canvas with a node focused, `hjkl` move spatial focus to the nearest node in that direction; with nothing focused they pan (arrows always pan). There is no drag, no move, no delete.
   - Kanban task checkboxes are not toggled in Reading (consistent with "nothing changes by accident").
-- **Edit** is today's interactive Board / Canvas. Enter it with `i`/`e`, ⌘/Ctrl-E or the switch; `Esc`/`q` (with nothing selected) returns to Reading.
+- **Edit** is today's interactive Board / Canvas. Enter it with `i`/`e`, ⌘/Ctrl-E or the switch (on a canvas the user may write, also a double-click on empty space, the gesture that creates a card in Edit); `Esc`/`q` (with nothing selected) returns to Reading.
 - **Source** is the raw markdown/JSON in the vim editor.
-- The mode switch uses the same segmented control and keys as markdown (Reading | Live | Source ↔ Reading | Edit | Source). The last mode per note kind is remembered per device, but opening always starts in Reading unless the user changed the "open notes in" setting.
+- The mode switch uses the same segmented control and keys as markdown (Reading | Live | Source ↔ Reading | Edit | Source). The last mode per note kind is remembered per device, but opening always starts in Reading unless the user changed the "open notes in" setting. A note just created from the explorer (`a name.canvas`) opens in Edit (owner report, 2026-12-01): an empty canvas has nothing to read.
 
 ## 5. Kanban (Obsidian Kanban compatible)
 
@@ -122,6 +122,8 @@ Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit 
 - **View (web, macOS):**
   - Infinite board with pan (drag, space+drag, arrows, or `hjkl` with nothing selected) and zoom (pinch, Ctrl/Cmd+wheel, `+`/`=`/`zi`, `_`/`zo`, `0`/`zf` fit; `-` always opens the explorer, §5b). Nodes render as cards: text nodes get the shared prose renderer, file nodes embed the note preview, link nodes show a URL card, groups are labelled frames. Edges are curved with arrows and labels.
   - Edit: move/resize nodes, add nodes with the `a` prefix (`at` text, `af` file, `al` link, `ag` group) or a double-click on empty space, add a file node from the floating explorer, connect edges by dragging from a side handle, `dd` deletes and `x` cuts the selected node (Backspace/Delete delete at once; `u` restores), edit text inline, colors via `c1`–`c6`/`c0` or a palette.
+  - Empty canvas (no node, valid JSON): a calm centred message, pt-BR, same copy on web and macOS. Reading on a canvas the user may write: **Canvas vazio** · *Aperte `e` ou dê um duplo clique para editar* and an **Editar** button. Edit: **Canvas vazio** · *`a` ou duplo clique cria um cartão · `f` adiciona uma nota*. Read-only (Viewer, mirror, not live yet): **Canvas vazio** only. Only the button takes the pointer.
+  - Legend: in Reading the line starts with `e` edit; in Edit with `a` new card.
   - Keys: `Tab`/`Shift-Tab` cycle nodes, `hjkl` move spatial focus while a node is selected, `H/J/K/L` or Shift-arrows nudge it, `Enter` edit or open, `gf` opens a file node, `Ctrl-w f` opens it in a split, `f` is hint mode.
 - **TUI:** read-only canvas outline (groups → nodes, edges listed), with `Enter` on a file node opening the note. Full graphical canvas is out of scope for the terminal.
 
