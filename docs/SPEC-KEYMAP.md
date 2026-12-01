@@ -358,6 +358,10 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `:sync` | Sincronização e atividade | `sync.details` |
 | `:keys` | Teclas | `help.open` (searchable keymap) |
 | `:ai <instrução>` (with ranges) | IA: … (hidden when AI is off) | `ai.operator` |
+| `:imgsize <400\|640x360\|50%\|s\|m\|l\|full\|orig>` (vim ex, editor only) | — | resize the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|size` field |
+| `:imgalign <left\|center\|right\|none>` (vim ex, editor only) | — | align the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|align` field |
+
+The two embed commands add no key: the pointer path is the embed toolbar and resize handle (hover, reachable by hint mode `f`), so neither `bindings.json` nor the keymap cases change.
 
 ## 5. Deliberate exceptions
 

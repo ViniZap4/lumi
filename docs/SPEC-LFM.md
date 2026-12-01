@@ -336,11 +336,11 @@ Each client maps **its real renderer output** (not a parallel parser) onto the t
 
 A vector a client knowingly fails because it encodes an intended change is listed in that client's **XFAIL** table with a reason and runs as an expected failure, so fixing it forces the entry's removal. XFAIL entries are a migration aid, not a waiver: wave-1 exit requires each table to be empty or owner-approved.
 
-### 7.3 Status (2026-11-26)
+### 7.3 Status (2026-11-26, web updated 2026-12-01)
 
 | Client | Passing | XFAIL | Notes |
 |---|---|---|---|
-| Web | 279 / 308 | 29 | wikilinks/embeds (16), tags (3), `$` math (2), BOM (2), frontmatter split (2), empty task, `===`, fenced YouTube, image alt |
+| Web | 334 / 357 (2026-12-01) | 23 | plain wikilinks (12 + `es-plain-wikilink`), tags (3), `$` math (2), BOM (2), frontmatter split (2), empty task, `===`. `![[…]]` embeds, LFM 1.1 sizes/kinds, the fenced YouTube line and plain-text alt pass since 1.1. |
 | Apple | not run | — | expected gaps by inspection: soft breaks, wikilink heading/escape/image embeds, `$` pairing, tags `(`, frontmatter edge cases (§8) |
 | TUI | not run | — | expected gaps by inspection: breaks (soft and hard), mark, tags, wikilinks, footnote numbering, nested/list callouts (§8) |
 
