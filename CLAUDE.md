@@ -179,6 +179,7 @@ cd site && npm install && npm run dev
 - **Navigation:**
   - `components/FloatingExplorer.svelte`, `shell-keymap.ts`, `notetree.ts`, `fileops.ts`, `book-home.ts`: floating explorer (the only navigation) and the book home.
   - `pane-tree.ts`, `link-open.ts`, `hover-preview.ts`, `session-pool.ts`, `note-views.ts`, `deeplink.ts`: splits, link routing, hover card, shared sessions, view registry, deep links.
+  - `table-ops.ts`, `table-commands.ts`, `table-editor.ts`, `table-grid.ts`, `table-reader.ts`: GFM table editor (Tab/Enter re-align, `Space |` row/column/align/sort commands, editable grid in Live and Reading; SPEC-KEYMAP §4.2). Every gesture is one minimal multi-hunk edit and one undo unit (`undo-unit.ts`); tables in lists/quotes are left alone.
   - `kanban/`, `canvas/`, `text-diff.ts`, `live-text*.ts`: Kanban and JSON Canvas views over minimal ranged edits. Canvases commit as multi-hunk line diffs and tolerate exactly one missing comma between array objects (CRDT protocol §13.1).
   - `remote-caret-glide.ts`: collaborator carets glide on the glide spring (≤ 220 ms).
   - `motion.ts`, `remote-flash.ts`: spring motion and the remote-edit flash.
