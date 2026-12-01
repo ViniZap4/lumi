@@ -172,7 +172,7 @@ Weights 450 / 560 / 680. Mono only for keys (`kbd`), paths in tooltips and code.
 
 ### 6.1 Springs (v3, canonical on all clients)
 
-**One table for web, Mac and TUI** (Q6 accepted). It closes the 2026-11-25 mismatch: the Mac's stiffer `LumiSpring` constants (820/50, 600/40, 420/36, 620/30, 220/28) are replaced by these. Overshoot is **≤ 8 %** on every spring. Mass is 1. The machine-readable copy is `spec/vectors/motion/springs.json`; `motion.ts` `SPRING`, `LumiSpring.swift` and the TUI `springParams` each assert it in a unit test.
+**One table for web, Mac and TUI** (Q6 accepted). It closes the 2026-11-25 mismatch: the Mac's stiffer `LumiSpring` constants (820/50, 600/40, 420/36, 620/30, 220/28) are replaced by these. Overshoot is **≤ 8 %** on every spring. Mass is 1. The machine-readable copy is `spec/vectors/motion/springs.json`; `motion.ts` `SPRING` (`motion.springs.test.ts`, which also checks the CSS durations), `LumiSpring.swift` (`MotionTokensTests`) and the TUI `springParams` (`design_port_test.go`) each assert it in a unit test. **Implemented on all three clients on 2026-12-01:** the mismatch is closed. CSS durations are `settle_ms` rounded up to 10 ms (snappy 320, glide 480, gentle 430, bouncy 510, soft 690); the Mac's AppKit approximations use the same numbers (`LumiSpring.settleDuration`).
 
 | name | stiffness k | damping c | ζ | ω0 | 90 % rise | settle (±0.1 %) | overshoot | SwiftUI `.spring(response:, dampingFraction:)` | use |
 |---|---|---|---|---|---|---|---|---|---|
@@ -582,7 +582,7 @@ Nothing is removed.
 
 | area | v2 | v3 |
 |---|---|---|
-| springs | web/TUI 700/38, 380/26, 260/28, 400/20, 150/22; Mac 820/50, 600/40, 420/36, 620/30, 220/28 (mismatch) | one table, §6.1; overshoot ≤ 8 % |
+| springs | web/TUI 700/38, 380/26, 260/28, 400/20, 150/22; Mac 820/50, 600/40, 420/36, 620/30, 220/28 (mismatch) | one table, §6.1; overshoot ≤ 8 %; shipped on web, Mac and TUI 2026-12-01 |
 | theatrical moments | book cover swing (−24°), pointer-parallax blooms, double sync ring, working-view wordmark rotation | **removed** (Q6) |
 | Reduce Motion | everything off | no transforms; ≤ 100 ms dissolves keep feedback (C14) |
 | chrome | 98 px (130 with splits), location ×3, sync ×3 | 28 px margin line + corner dock (50 with splits) |
