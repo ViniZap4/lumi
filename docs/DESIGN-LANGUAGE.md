@@ -225,7 +225,7 @@ Focus is shown by the **lamp's edge shape** (§8.4) on the focused pane's top ed
 
 ### 6.4 Ambient life
 
-Exactly **one** ambient element may animate, and only on the home or an empty pane: the **page glow**, one radial bloom behind the measure, transform-only, breathing at 0.6 Hz for 30 s after arrival, then still. It also plays for the first 30 s of the idle rest state (§8.3), then stops: idle CPU is 0 %.
+Exactly **one** ambient element may animate, and only on the home or an empty pane: the **page glow**, one radial bloom behind the measure, transform-only, breathing at 0.6 Hz for 30 s after arrival, then still. Arrival is the event it answers. It never plays in the idle rest state (§8.3; owner decision 2026-12-01): idle renders 0 frames from the moment it begins.
 
 Cut from v2: the three drifting blooms with pointer parallax, the grain overlay, the 60 s turning wordmark outside home and login (the wordmark keeps its turning light on the home and login screens only, where it is the ambient element), and breathing on the focused pane edge and presence dots. Every ambient effect pauses while the window is hidden (`:root[data-hidden]`) and stops under reduzido.
 
@@ -387,9 +387,9 @@ One state machine on every client (`rest.ts` / `RestState.swift` / `rest.go`), p
 |---|---|---|---|
 | **awake** | start; any pointer move, navigation key, Esc, overlay open, window focus or becoming visible | chrome at full ink, legend visible, the page glow may run where it exists | ≥ 3 inserting keys within 1.2 s → writing; 60 s focused without input → idle |
 | **writing** | the 3rd **inserting** keystroke inside a sliding window `(t − 1200 ms, t]`, in insert mode or Live, with "Esconder interface ao escrever" on | margin line to `ink-4`, legend and dock hidden, the lamp shrinks to the caret line, non-focused panes veil to 28 %, ambient stops. **Out: soft, 520 ms. In: instant.** Slow typing never leaves writing | any pointer move, Esc, navigation key or overlay open: awake in **0 ms** (no fade-in on the way back); the insert window is cleared |
-| **idle** | 60 s of **focused, visible** time without input | every animation pauses, breathing included; chrome keeps the level it had (nothing comes back on its own); the page glow plays for 30 s, then stops: **0 % CPU** | any input → awake (an inserting key also starts a new writing window) |
+| **idle** | 60 s of **focused, visible** time without input | every animation stops at once, breathing and the page glow included; chrome keeps the level it had (nothing comes back on its own): **0 frames, 0 % CPU** | any input → awake (an inserting key also starts a new writing window) |
 
-- Constants: 3 keys, 1200 ms window, 60 000 ms idle, 30 000 ms idle glow. Exactly 1200 ms apart is outside the window.
+- Constants: 3 keys, 1200 ms window, 60 000 ms idle. Exactly 1200 ms apart is outside the window. There is no idle glow (owner decision 2026-12-01: life is response, so nothing animates once idle begins).
 - Inserting keys = keys that insert or delete text in insert mode or Live (not motions, not commands). Navigation keys and Esc never count.
 - Window blur freezes the idle clock; focus is a wake event. A hidden window/tab sets `paused` (no frames at all) and its time never counts; becoming visible wakes.
 - "Esconder interface ao escrever" off: writing is never entered.

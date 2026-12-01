@@ -41,7 +41,7 @@ Tier: **block** = CI fails the PR; **warn** = CI/nightly reports, becomes block 
 | Keystroke to paint, 200 KB note | **p99 ≤ 16 ms** | web, Mac | same | same |
 | Live Preview work per transaction | O(changed lines + viewport), never O(document) | web, Mac | block via microbench | `live-preview.bench.ts`, `testLivePreviewScanAndPlan200KB` |
 | Motion frames | p95 ≤ 8.3 ms at 120 Hz (Mac), ≤ 16.7 ms at 60 Hz; headless Chromium ≤ 17.5 ms (DESIGN-LANGUAGE §7.8); 0 long tasks > 50 ms caused by motion | all | warn | `motion-perf.mjs` (nightly, 1× and 4×) |
-| Idle | **0 frames after 60 s idle** (no compositor work, no rAF, no CA transaction); web < 1 % of one core, Mac < 0.5 %, TUI 0 wakeups/s | all | release (idle-frame e2e lands with WP 1.3) | nightly `canvas-perf.mjs` idle windows; `xctrace`; TUI tick scheduler |
+| Idle | **0 frames once idle begins** (60 s without input; no idle glow, DESIGN-LANGUAGE §8.3) (no compositor work, no rAF, no CA transaction); web < 1 % of one core, Mac < 0.5 %, TUI 0 wakeups/s | all | release (idle-frame e2e lands with WP 1.3) | nightly `canvas-perf.mjs` idle windows; `xctrace`; TUI tick scheduler |
 | Reduce Motion | 0 transforms; opacity dissolves ≤ 100 ms only | all | block in the motion tests | DESIGN-LANGUAGE v3 |
 
 ### 3.2 Open and navigate
