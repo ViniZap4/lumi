@@ -180,6 +180,11 @@ jobs:
             docker compose logs --tail 80 migrate vaults-init server || true
             exit 1
           fi
+          # server/web/admin share their Tailscale sidecar's network namespace
+          # (network_mode: service:ts-*). After a host or Docker restart they can
+          # come back attached to a dead namespace (no DNS, no inbound), and an
+          # unchanged image means `up -d` leaves them alone. Always recreate them.
+          docker compose up -d --no-deps --force-recreate server web admin
           wait_for ts-api http://127.0.0.1:8080/readyz
           # Listener de administração (LUMI_ADMIN_ADDR), sem token.
           wait_for ts-api http://127.0.0.1:8081/admin/healthz
