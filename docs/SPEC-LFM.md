@@ -212,6 +212,21 @@ Order of operations for `![[…]]`: split the fields, take the parameter run, th
 - The TUI MAY ignore sizes; it SHOULD keep the alignment of the placeholder line when it draws one.
 - Editors that offer resize/align controls MUST write **only the parameter run** as a minimal ranged edit (CRDT protocol: ranged ops, never replace-all), one transaction per gesture, so one undo reverts it. Removing every parameter removes the run's `|` separators with it. They write the canonical order `|size|align`, and never touch the target, alias, alt or destination.
 
+### 3.15 Table formatting (editors, 2026-12-01)
+
+Rendering does not depend on padding; this section pins what the table **editors** write (web `table-ops.ts`, Apple `TableOps.swift`, SPEC-KEYMAP §4.2), so two clients never re-format each other's tables. Vectors: `spec/vectors/tables`.
+
+- **Canonical lines.** Every line is `| ` + cells joined by ` | ` + ` |`: outer pipes always, no indent (a pipe-less or indented table is normalised the first time an editor formats it).
+- **Widths.** A column is as wide as its widest cell's source text in display columns, minimum 3. Display width: East Asian wide/fullwidth ranges (`1100–115F 2E80–303E 3041–33FF 3400–4DBF 4E00–9FFF A000–A4CF AC00–D7A3 F900–FAFF FE30–FE4F FF00–FF60 FFE0–FFE6 1F300–1F64F 1F900–1F9FF 20000–2FFFD 30000–3FFFD`) and any grapheme with an `Emoji_Presentation` scalar or a VS16 count 2; nonspacing/enclosing marks and U+200B count 0; everything else 1 per grapheme cluster.
+- **Padding always trails** the cell text, whatever the column's alignment (no right-aligned or centred padding), so an alignment change never moves other cells.
+- **Delimiter cells** fill the column width: `---` none, `:--` left, `--:` right, `:-:` centre (`:` + dashes + `:`).
+- **Ragged rows**: short rows get empty cells; cells beyond the header are kept verbatim after the columns, unpadded.
+- **Source kept byte for byte**: cell text (escaped `\|`, code spans, markup) is never rewritten; only padding, pipes and delimiter dashes move.
+- **What formats.** Tab / Shift-Tab / Enter moves, `table.format` and every row/column/sort operation output the canonical table. `table.align` rewrites **only** that column's delimiter cell (same length, at least 3) and re-pads nothing.
+- **Sort.** Stable; header stays; empty cells last in both orders. Two cells that both read as numbers compare numerically, otherwise pt-BR collation (case- and accent-insensitive, digit runs numeric). A cell is a number when its trimmed source matches, in this order: `^[+-]?\d{1,3}(\.\d{3})+(,\d+)?$` (pt-BR thousands: `1.500` = 1500), `^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$` (English thousands), `^[+-]?\d+(,\d+)?$` (`3,14`), `^[+-]?\d*\.\d+$|^[+-]?\d+$` (`3.14`). No currency, `%` or markup stripping.
+- **Rows** end at a blank line or a line without a pipe; such a line is not a table row.
+- **Edits.** Writing the canonical table is still minimal ranged edits (CRDT protocol §3.2): lines that come out equal are not touched, and inside a changed line only the changed cells or padding runs are.
+
 ---
 
 ## 4. Reserved syntax (later waves)
