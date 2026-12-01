@@ -176,3 +176,43 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
 - One-way mirror between servers (follow a book read-only for backup/publishing).
 - Sealed (end-to-end encrypted) books.
 - Apple: auto-logout on 4401/expired session; remote cursors (yswift relative positions).
+
+## 13. Sugestões no editor (Phase 3, owner 2026-12-01)
+
+"Intellisense" in the note editor: a small popup of completions while typing. Web first; the Mac mirrors this contract. The TUI edits in `$EDITOR` and has no equivalent.
+
+**When it opens.** Only while text is being typed: vim INSERT (or vim off), in Source or Live, on an editable session. Never on a read-only session (Viewer, mirror), never from NORMAL/VISUAL keys, never inside fenced or inline code (except the fence's own info string). Two per-device settings gate it, both on by default: **"Sugestões no Source"** and **"Sugestões no Live"**; the one for the current mode applies. With the setting off nothing opens by itself, but an explicit request (⌘K / `:link`, `Ctrl-Space`) still opens the link picker.
+
+**Providers.** Each is a pure function `(text before/after the cursor on the line, a few structural flags, book index) → {from, to, items}`; `from…to` is the span the item replaces.
+
+| Trigger (text before the cursor) | Items | Accepting inserts |
+|---|---|---|
+| `[[query` (no `]`, `#`, `\|` in the query) | notes of the book, fuzzy on title and path; with an empty query the most recently updated first | the canonical relative markdown link `[Title](path.md)` over `[[query` (and a `]]` right after it), as today (LFM §3.7: `[[` is a trigger) |
+| `[label](query` | notes | the relative destination + `)` (unchanged) |
+| `[[target#query` | headings of `target` (resolved like a followed wikilink: path, title, file name) | the heading text, then `]]` unless already there. The link stays a wikilink: a heading anchor has no markdown-link form in LFM |
+| `[[target#^query` | block ids (`^id` at the end of a line) of `target`, if any | the id, then `]]` |
+| `![[query` | notes and media files (images, video, audio, PDF) known in the book | the target as written (`name` for notes, `path/file.ext` for media), then `]]` unless already there. Embeds stay wikilinks |
+| `#query` (≥ 1 character) at an LFM §3.8 tag boundary: line start, after whitespace or `(` | tags used in the book, with the number of notes using each | the tag name |
+| `> [!query` (any quote depth) as the first marker of the quote line | the 11 callout kinds, pt-BR label + canonical keyword (`Dica · tip`); matches the label, the keyword and the aliases; the section header hints `]+` / `]-` (dobrável) | the canonical keyword + `]` (an existing `]` is reused) |
+| ```` ```query ```` or `~~~query` (≥ 1 character) on an opening fence | languages the renderer highlights, plus `mermaid` and `math` | the language name |
+| inside the leading `---` frontmatter, a key at column 0 | keys used across the book (always `title`, `tags`, `aliases`) with counts | `key: ` (the `: ` only when no colon follows) |
+| frontmatter `tags:` list item (`- query`) or inline list (`tags: [a, query`) | the book's tags | the tag name |
+
+Emoji shortcodes (`:sm`) are **not** provided: a shortcode table costs tens of KB in the editor path for little gain.
+
+**Book index.** Tags, frontmatter keys, headings, block ids and media targets come from an in-memory index per book: the open note's text (re-scanned off the typing path) plus the other notes' bodies, fetched in the background at idle priority (one at a time, skipped when their `updated_at` has not changed, capped at 500 notes) and refreshed from the notes list the feed already keeps. The index never touches disk and is dropped when the book closes (LGPD: nothing new is persisted). Building it never runs on a keystroke.
+
+**UI.** One popup at the caret, theme tokens, at most 8 rows visible: a kind icon, the label, a dim detail (folder, count, keyword).
+
+| Key (popup open) | Action |
+|---|---|
+| `Ctrl-n` / `↓` | next item |
+| `Ctrl-p` / `↑` | previous item |
+| `Tab` / `Enter` | accept |
+| `Esc` | close the popup and **stay in INSERT**; a second `Esc` leaves INSERT |
+
+With the popup closed none of these keys is touched (vim's own `Ctrl-n`/`Ctrl-p`, `Tab` indent and `Esc` behave as usual). A query still being computed never swallows `Esc`.
+
+**Edits.** Accepting is ONE ranged change over the smallest span that differs (common prefix and suffix with the replaced text trimmed), so the CRDT sees a minimal Y.Text delete+insert and undo reverts it in one step. The editor never replaces the line or the document.
+
+**Performance.** The query is debounced ≤ 30 ms; the trigger test is a regex over the current line. Providers live in a lazily imported chunk loaded at the first trigger, so the editor chunk only grows by the glue. Keystroke → paint stays within PERF-BUDGETS.
