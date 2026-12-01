@@ -59,6 +59,7 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
 | `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2 |
 | `Space t t` / `t l` | toggle task / list open tasks of the book | |
+| `Space \|` … | table: rows, columns, alignment, sort, format | only while the cursor is inside a GFM table (§4.2); owner 2026-12-01 |
 | `Space w …` | aliases of `<C-w> …` | |
 | `Space a a` / `a s` / `a d` / `a c` / `a k` / `a r` | AI: ask / summarize / document / canvas from selection / cards from selection / review | wave 3; hidden when AI is off |
 | `Space s` | sync and share (opens `gs`) | |
@@ -358,6 +359,44 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `:sync` | Sincronização e atividade | `sync.details` |
 | `:keys` | Teclas | `help.open` (searchable keymap) |
 | `:ai <instrução>` (with ranges) | IA: … (hidden when AI is off) | `ai.operator` |
+
+### 4.2 Tables (owner decision, 2026-12-01)
+
+The table group lives under **`Space |`**: the pipe is the table glyph (as in the `i|`/`a|` text objects), and `Space t` stays tasks. It exists only in `editor.normal` while the cursor is inside a GFM table (`state: {"table": true}` in the vectors); outside a table the group is empty, so `Space |` followed by any key does nothing. The keys reuse vim meanings: `o`/`O` open a row below/above, `d` deletes, `y` duplicates, `j`/`k` and `h`/`l` move, `a`/`i` add a column after/before, `<`/`=`/`>` align, `s`/`S` sort.
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `Space` `\|` `o` | N (table) | `table.row.add` where=below | linha abaixo | web, apple | Q7 |
+| `Space` `\|` `O` | N (table) | `table.row.add` where=above | linha acima | web, apple | Q7 |
+| `Space` `\|` `d` | N (table) | `table.row.delete` | apagar linha | web, apple | Q7 |
+| `Space` `\|` `y` | N (table) | `table.row.duplicate` | duplicar linha | web, apple | Q7 |
+| `Space` `\|` `j` | N (table) | `table.row.move` dir=down | mover linha | web, apple | Q7 |
+| `Space` `\|` `k` | N (table) | `table.row.move` dir=up | mover linha | web, apple | Q7 |
+| `Space` `\|` `a` | N (table) | `table.col.add` where=right | coluna à direita | web, apple | Q7 |
+| `Space` `\|` `i` | N (table) | `table.col.add` where=left | coluna à esquerda | web, apple | Q7 |
+| `Space` `\|` `D` | N (table) | `table.col.delete` | apagar coluna | web, apple | Q7 |
+| `Space` `\|` `l` | N (table) | `table.col.move` dir=right | mover coluna | web, apple | Q7 |
+| `Space` `\|` `h` | N (table) | `table.col.move` dir=left | mover coluna | web, apple | Q7 |
+| `Space` `\|` `<` | N (table) | `table.align` align=left | alinhar coluna | web, apple | Q7 |
+| `Space` `\|` `=` | N (table) | `table.align` align=center | alinhar coluna | web, apple | Q7 |
+| `Space` `\|` `>` | N (table) | `table.align` align=right | alinhar coluna | web, apple | Q7 |
+| `Space` `\|` `s` | N (table) | `table.sort` order=asc | ordenar pela coluna | web, apple | Q7 |
+| `Space` `\|` `S` | N (table) | `table.sort` order=desc | ordenar pela coluna | web, apple | Q7 |
+| `Space` `\|` `f` | N (table) | `table.format` | formatar tabela | web, apple | Q7 |
+
+The row commands act on the cursor's row and the column commands on the cursor's column; a count is ignored. On the header row, `table.row.delete` and `table.row.move` do nothing (the header is not a body row; moving the first body row up stops there), and `table.row.add` where=above inserts the new first body row. `table.col.delete` on the last remaining column does nothing. Sorting is stable, keeps the header, sorts empty cells last in both orders, compares numbers numerically when both cells parse as numbers (pt-BR `1.234,5` and `1,234.5` forms both accepted) and otherwise uses pt-BR collation (`Intl.Collator("pt-BR", {numeric: true, sensitivity: "base"})`). `table.align` rewrites only that column's delimiter-row cell.
+
+**Insert mode and the modeless editor** (no context row in the data: these are the editor's own keys, and they act only while the cursor is inside a table, otherwise the key does what it always does):
+
+| key | inside a table |
+|---|---|
+| `<Tab>` | next cell; in the last cell it appends a row and moves to its first cell |
+| `<S-Tab>` | previous cell (stays put in the first header cell) |
+| `<CR>` | the cell below in the same column; on the last row it appends a row |
+
+Each move re-aligns the table (pipes padded to the column's display width, CJK and emoji counted as two columns) in the same transaction, as one minimal multi-hunk edit: only lines whose text changes are touched, and inside a line only the changed span. Normal-mode `Tab`/`Enter` are not taken.
+
+**The grid (Live and Reading, web and Mac, only when the user can write):** a click on a cell, or `Enter` on a focused cell, opens an inline editor for that cell's inline markdown. Inside it `<Tab>`/`<S-Tab>` go to the next/previous cell (Tab on the last cell appends a row), `<CR>` goes to the cell below (appending a row on the last one), `<Up>`/`<Down>` move between rows, `<Left>`/`<Right>` at the start/end of the text cross into the neighbouring cell, and `<Esc>` leaves the grid editor (the edit is already in the document). A small row/column menu (hover, or the context menu) offers the commands of the table above. Tables nested in a list or a blockquote render as before and open the source instead of the grid editor.
 
 ## 5. Deliberate exceptions
 
