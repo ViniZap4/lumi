@@ -216,7 +216,7 @@ The clients are keyboard-first but mouse-friendly, with the same keymap everywhe
 - **Splits:** `Ctrl-w v/s/q/o/=`, `:vsplit`/`:split [note]`, and `Ctrl-h/j/k/l` plus `Ctrl-w` to move between panes.
 - **Links:** `gf`/`Enter` follow; `Ctrl-w f` and `⌘`/Ctrl-click open in a vsplit, `Ctrl-w F` in an hsplit.
 - **Hover card:** after 350 ms over a link, or with `K`.
-- **App keys:** `space`/`:`/⌘K palette, `?` help, `f`/`F` hint mode, `,` settings (`:settings` in the editor; ⌘, in the Mac app only). A one-line command legend sits above the status line.
+- **App keys:** `space`/⌘K palette, `space ;` lumi's command line (`:` is vim only), `?` help, `f`/`F` hint mode, `,` settings (`:settings` in the editor; ⌘, in the Mac app only). A one-line command legend sits above the status line.
 - **Motion "the app feels alive":**
   - spring motion, shared-element transitions, staggered lists;
   - a breathing/pulsing sync dot and a remote-edit flash.

@@ -40,7 +40,8 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 
 ## 3. Leader, which-key, chords
 
-- **Leader = `Space` in every context** (Q7). `Space Space` opens the palette everywhere, so the palette is always one hesitation away; ⌘K (web, Mac) and `:` stay single-chord paths. In `editor.normal`/`editor.visual` the leader is handled before the vim engine; a vimrc `let mapleader` still wins.
+- **Leader = `Space` in every context** (Q7). `Space Space` opens the palette everywhere, so the palette is always one hesitation away; ⌘K (web, Mac) stays the single-chord path. In `editor.normal`/`editor.visual` the leader is handled before the vim engine; a vimrc `let mapleader` still wins.
+- **`:` belongs to vim only** (owner decision, 2026-12-01). lumi's own command line is `Space ;` in every context, the editor included; outside the editor `:` is unbound, inside it is vim's ex line (which keeps lumi's ex aliases: `:explore`, `:zen`, `:vsplit`, `:settings`, and `:lumi` opens the command line). Until the Space leader lands, clients reach `Space ;` through the palette (a leading `;` turns it into the command line), the split preview's Space-then-`;` pair, and the editor's `<Space>;` / `<leader>;` maps (a Space followed by any other key, or the map timeout, still moves right).
 - **Transition (one release):** a lone `Space` that gets no second key within 1000 ms still opens the palette, with the notice *"Space Space abre comandos"* (for `Space` only, this overrides the popup's no-timeout rule below); the old `\` leader keeps working as a second leader unless a vimrc sets one. Both go away in the following release.
 - **Which-key popup:** after a prefix (`Space`, `g`, `z`, `<C-w>`, `[`, `]`, `ga`, canvas `a`, `d` where it is a prefix), if no key arrives within **400 ms**, a grouped popup shows the continuations: at most 4 groups of at most 8 items, every item clickable, generated from `bindings.json`. Experts typing within 400 ms never see it.
 - **Chord timeout:** while the popup is open the chord never times out; `Esc` closes the popup and drops the prefix. With the popup turned off (setting "Mostrar teclas pendentes": desligado) a prefix expires after **800 ms**.
@@ -53,6 +54,7 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 |---|---|---|
 | `Space Space` | palette | |
 | `Space e` | explorer | (exists as `<leader>e`) |
+| `Space ;` | lumi's command line | `:` is vim only (owner 2026-12-01) |
 | `Space z` | zen mode toggle | DESIGN-LANGUAGE §9 |
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
 | `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2 |
@@ -77,7 +79,7 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `Space` `Space` | R P X BR BE CR CE Bk | `palette.open` | comandos | all | Q7 |
 | `Space` `Space` | N V | `palette.open` | comandos | all | Q7 |
 | `<D-k>` | R P X BR BE CR CE N | `palette.open` | comandos | web, apple |  |
-| `:` | R P X BR BE CR CE | `cmdline.open` | linha de comando | all |  |
+| `Space` `;` | R P X BR BE CR CE Bk N V | `cmdline.open` | linha de comando | all | Q7 · owner 2026-12-01 (`:` is vim only) |
 | `?` | R P X BR BE CR CE | `help.open` | ajuda | all |  |
 | `,` | R P X BR CR | `settings.open` | ajustes | all |  |
 | `-` | R P BR BE CR CE | `explorer.open` | explorar | all |  |
