@@ -119,6 +119,23 @@ On a typical note this drops the colour roles from about 11 to 5. The 2026-11-26
 
 **Rica** is the v2 palette, unchanged (h1 primary with the primary→secondary bar, h2 secondary rule, warm bold, secondary italic, primary list markers, tinted tables and quotes; the full table is in git history at v2 of this file). Mac computes both palettes once per theme. TUI maps calma to lipgloss as: headings bold in ink, colour only on links, code and callout titles; rica maps the heading ramp 1:1 as before.
 
+### 2.6 Prose ornaments: calm by default (Personalização de tema)
+
+Owner decision 2026-12-01: every prose ornament ships in its calm, minimal variant; the decorative variant is an opt-in. Each ornament is one **theme-level token**, so the reader, the split preview and Live Preview always agree. The options live together under **Personalização de tema**, in the Appearance section of settings.
+
+**Divisor** (`---`), the first ornament:
+
+| value (pt-BR) | look | token |
+|---|---|---|
+| **Linha** (default) | a plain 1 px hairline in `hairline-strong` (theme border at 90 %), generous vertical space (2.4 em above and below), no gradient, no glow | web `--md-hr: linear-gradient(var(--hairline-strong), var(--hairline-strong))` |
+| **Gradiente** | the v2 look: a primary → secondary line at 55 %, fading in and out at the ends | web `:root[data-hr='gradient']` redefines `--md-hr` |
+
+- **Web:** the `hrStyle` setting (`line` · `gradient`) sets `data-hr="gradient"` on `<html>`, or removes it. `.md-body hr` and the Live Preview `.cm-lp-hr` line both paint `var(--md-hr)`. The anonymous public reader always uses Linha.
+- **Mac:** `LumiPreferences.hrStyle` (`hr_style` in `apple.yaml`) reaches the renderers through `MarkdownRenderStyle.hrStyle` (part of the fragment-cache key), `LivePreviewOptions.hrStyle` and the `\.markdownHrStyle` environment entry (hosted roots forward it like `\.theme`).
+- **TUI:** a plain rule in the separator colour; no option.
+
+Future ornaments join the same umbrella, each with a calm default and a decorative opt-in: the H2 underline, callout chrome, and glows.
+
 ---
 
 ## 3. Depth: elevation, glass, light
@@ -573,6 +590,7 @@ Where a row overlaps §6.10, §6.10 wins. Token numbers are §6.1's.
 | Tato (Mac only) | ligado · desligado | ligado |
 | Vidro (Mac only, macOS 26) | ligado · desligado | ligado |
 | Movimento | completo · suave · reduzido | completo |
+| Divisor (Personalização de tema, §2.6) | Linha · Gradiente | Linha |
 
 Nothing is removed.
 
