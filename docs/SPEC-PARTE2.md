@@ -198,6 +198,8 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
 | inside the leading `---` frontmatter, a key at column 0 | keys used across the book (always `title`, `tags`, `aliases`) with counts | `key: ` (the `: ` only when no colon follows) |
 | frontmatter `tags:` list item (`- query`) or inline list (`tags: [a, query`) | the book's tags | the tag name |
 
+Ranking is fuzzy on the listed fields, except tags and frontmatter keys: those must contain the query as typed, because `Enter` accepts and a loose match (`#pro` → `#personal`) would turn a new tag into a wrong one. Triggers that would fire on a bare marker followed by `Enter` (`#`, a fence, a frontmatter key or list item) need at least one character, so `Enter` there still makes a new line.
+
 Emoji shortcodes (`:sm`) are **not** provided: a shortcode table costs tens of KB in the editor path for little gain.
 
 **Book index.** Tags, frontmatter keys, headings, block ids and media targets come from an in-memory index per book: the open note's text (re-scanned off the typing path) plus the other notes' bodies, fetched in the background at idle priority (one at a time, skipped when their `updated_at` has not changed, capped at 500 notes) and refreshed from the notes list the feed already keeps. The index never touches disk and is dropped when the book closes (LGPD: nothing new is persisted). Building it never runs on a keystroke.
@@ -213,6 +215,6 @@ Emoji shortcodes (`:sm`) are **not** provided: a shortcode table costs tens of K
 
 With the popup closed none of these keys is touched (vim's own `Ctrl-n`/`Ctrl-p`, `Tab` indent and `Esc` behave as usual). A query still being computed never swallows `Esc`.
 
-**Edits.** Accepting is ONE ranged change over the smallest span that differs (common prefix and suffix with the replaced text trimmed), so the CRDT sees a minimal Y.Text delete+insert and undo reverts it in one step. The editor never replaces the line or the document.
+**Edits.** Accepting is ONE ranged change over the smallest span that differs (common prefix and suffix with the replaced text trimmed), so the CRDT sees a minimal Y.Text delete+insert. Without vim it is its own undo step; with vim it belongs to the INSERT session like any typed text (vim's undo unit). The editor never replaces the line or the document.
 
 **Performance.** The query is debounced ≤ 30 ms; the trigger test is a regex over the current line. Providers live in a lazily imported chunk loaded at the first trigger, so the editor chunk only grows by the glue. Keystroke → paint stays within PERF-BUDGETS.
