@@ -510,7 +510,7 @@ Keys do not change in zen. Every surface keeps its keymap.
 
 | | web | Mac | TUI |
 |---|---|---|---|
-| hide | `data-zen` on `<html>`: margin line, dock and pane strips `display: none` (no layout cost while writing) | `window.titleVisibility = .hidden`, `titlebarAppearsTransparent = true`, `.fullSizeContentView`, and `standardWindowButton(.closeButton/.miniaturizeButton/.zoomButton)?.isHidden = true`; the toolbar is already removed (§8.2) | hides the legend and the status line; pane dividers stay as thin `│` |
+| hide | `data-zen` on `<html>`: margin line, dock and pane strips `display: none` (no layout cost while writing) | `window.titleVisibility = .hidden`, `titlebarAppearsTransparent = true`, `.fullSizeContentView`; the traffic lights fade to `alphaValue = 0` and are disabled (never `isHidden`: AppKit would lay the toolbar out under them); the toolbar items are removed (§8.2). The page runs up under the title bar with no strip: no top margin, `titlebarSeparatorStyle = .none`, and no scroll edge effect (macOS 26's scroll pocket would draw a band over the first line); the reveal overlays the page | hides the legend and the status line; pane dividers stay as thin `│` |
 | reveal | a 72 × 40 px hot zone `pointermove` listener (passive) | `NSTrackingArea` on the top-left zone; buttons' `alphaValue` animates | the legend and status line show **while a key prefix is pending** or on `?`, then hide again |
 | exceptions | bottom-right glyph | same | a one-cell glyph at the bottom-right of the last pane row |
 

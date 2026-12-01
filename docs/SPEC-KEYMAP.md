@@ -430,7 +430,7 @@ Old keys keep working for one release where they do not collide with a new meani
 | reader, explorer, boards, canvas | lone `Space` | palette | leader (lone Space + 1000 ms still opens the palette) | *Space Space abre comandos* |
 | editor | `\` leader | leader | `Space` (both work) | — |
 | canvas.edit | `f` | add file node | hint mode (`af` adds a file) | *f agora é dicas · af adiciona arquivo* |
-| canvas.edit | `a` | add text node | prefix `at af al ag` (the which-key popup lists them; double-click still adds text) | *at texto · af arquivo · al link · ag grupo* |
+| canvas.edit | `a` | add text node | prefix `at af al ag` (the which-key popup lists them; double-click on empty space still adds text in Edit, and in Reading switches to Edit when the user may write — SPEC-PARTE2 §5a) | *at texto · af arquivo · al link · ag grupo* |
 | canvas.edit | `d` | delete node | prefix: `dd` deletes, `x` cuts | *dd apaga · x recorta* |
 | canvas (both) | `hjkl` with a node selected | pan | spatial focus (arrows still pan) | — |
 | TUI explorer, reader | `ga` | accounts | accounts stay one release; then unbound (accounts are the first level of `gb`) | *contas agora em gb* |
