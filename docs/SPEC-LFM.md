@@ -1,8 +1,9 @@
-# LFM 1.0: lumi-flavoured markdown
+# LFM 1.1: lumi-flavoured markdown
 
 - Status: **normative** for the reader, the split preview, hover cards and every other surface that renders a markdown note as prose, on web, Mac and TUI. Phase 3, WP 1.8 (pulled forward into wave 0/1).
 - Decided by the owner on 2026-11-26 (`docs/phase3/PHASE3-PROPOSAL.md` §7): Q8 (a) Obsidian-like soft breaks, Q14 (a) no new language. Research input: `docs/phase3/research/05-language.md`.
-- Conformance data: `lumi-spec` repo, `vectors/lfm/` (308 vectors in 18 suites, plus `render-tree.schema.json` and `vectors.schema.json`).
+- **LFM 1.1** (owner decision 2026-12-01): embeds take a display size and an alignment, Obsidian-style with `|` (§3.14), and the embed kinds `video`, `audio` and `pdf` (§3.7, §3.11). Everything else is 1.0 unchanged; §9 lists what moved.
+- Conformance data: `lumi-spec` repo, `vectors/lfm/` (357 vectors in 19 suites, plus `render-tree.schema.json` and `vectors.schema.json`).
 - Out of scope: Live Preview decorations (they follow this spec's syntax rules but render in the editor), the Kanban and JSON Canvas note views (`SPEC-PARTE2.md` §5–6), and the programmable layer itself (wave 4). Section 4 only reserves its syntax.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -11,7 +12,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 ## 1. The profile
 
-LFM 1.0 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
+LFM 1.1 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
 
 | Extension | Section | Notes |
 |---|---|---|
@@ -26,8 +27,10 @@ LFM 1.0 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list item
 | Special fences: ` ```mermaid `, ` ```math ` (`latex`, `tex`) | §3.2 | |
 | `$inline$` and `$$display$$` math | §3.10 | Obsidian/pandoc delimiter rules. |
 | YouTube / Vimeo image embeds | §3.11 | |
+| Video, audio and PDF embeds | §3.7, §3.11 | 1.1 |
+| Embed size and alignment `![[x.png\|400\|center]]`, `![alt\|600x300\|right](url)` | §3.14 | 1.1. Size is Obsidian's; alignment is a lumi extension. |
 
-Nothing else is part of LFM 1.0. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no block references, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.0.
+Nothing else is part of LFM 1.1. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no block references, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
 
 **One renderer per client, one tree.** Each client keeps its own parser (marked on the web, swift-markdown/cmark-gfm on Apple, goldmark via glamour in the TUI). Phase 3 does not unify them (§6 of the proposal). Each client instead ships an adapter that maps its own output onto the render tree (§5), and its CI runs the shared vectors (§7). "Pinned" in this spec means: the vector encodes it, and a client that differs is non-conformant until it changes or the vector is revised by a spec change.
 
@@ -109,9 +112,14 @@ CommonMark lists. The tree records `ordered`, `start` (ordered only), and `tight
 
 - `[[target]]`, `[[target|alias]]`, `[[target#heading]]`, `[[target#heading|alias]]`, on one line. Target, heading and alias are trimmed; the target splits at the first `#`, the alias at the first `|`. An empty target (`[[]]`) is text. `\[[x]]` (escaped) is text. Wikilinks are not recognised in code spans or fenced code.
 - Inline: `{"t":"wikilink","target","heading"?,"alias"?}`. The display text is the alias, else the target (renderers MAY show `target › heading`). Resolution (by path, then by title, then by file name, case-insensitive) is the client's link router (`link-open.ts`, `NoteDetailView.openMarkdownLink`, TUI `findLinks`); it is not part of the tree.
-- `![[…]]` is an embed. Inline (with other text on the line) it is a wikilink with `"embed": true`. As the **only** content of a paragraph it lifts to a block:
-  - target with an image extension (`png jpg jpeg gif webp svg avif bmp heic heif tiff`) → `{"t":"embed","kind":"image","src","alt"}`, where `src` is the target percent-encoded like an href (§3.13) and `alt` is the alias, else the target;
+- `![[…]]` is an embed. Its trailing `|` fields MAY carry a size and an alignment (§3.14); they are never part of the alias. Inline (with other text on the line) it is a wikilink with `"embed": true` plus `width?`/`height?` (no alignment inline). As the **only** content of a paragraph it lifts to a block, by the target's file extension (ASCII case-insensitive, taken before any `#`):
+  - image (`png jpg jpeg gif webp svg avif bmp heic heif tiff`) → `{"t":"embed","kind":"image","src","alt"}`;
+  - video (`mp4 webm mov m4v ogv`) → `kind: "video"`, same fields (1.1);
+  - audio (`mp3 wav ogg m4a flac`) → `kind: "audio"`, same fields (1.1);
+  - `pdf` → `kind: "pdf"`, same fields (1.1);
+  - for these four file kinds `src` is the target percent-encoded like an href (§3.13), with the `#…` part kept as the URL fragment (`![[manual.pdf#page=3]]` → `manual.pdf#page=3`), and `alt` is the alias, else the target without the `#…` part;
   - anything else → `{"t":"embed","kind":"note","target","heading"?,"alias"?}` (transclusion; renderers MAY show a card or the embedded note's excerpt).
+  - Every block embed also carries `width?`, `height?` and `align?` from §3.14 (audio: `width?` and `align?` only).
 - The canonical *written* link style stays the relative markdown link (`links.ts`); `[[` remains an editor trigger. LFM only requires that existing wikilinks (Obsidian books) render as links.
 
 ### 3.8 Tags
@@ -141,11 +149,12 @@ Every renderer MUST keep the security invariant of `markdown.ts`: note content n
 
 ### 3.11 Images and media embeds
 
-- A paragraph whose only content is one image lifts to `{"t":"embed","kind":"image","src","alt","title"?}`. Renderers MAY specialise by extension (PDF, video), but the tree kind stays `image` in 1.0.
+- A paragraph whose only content is one image lifts to `{"t":"embed","kind":"image","src","alt","title"?}`. Since 1.1 the destination's file extension (the URL path, before `?` and `#`, ASCII case-insensitive) picks a media kind with the same fields: `mp4 webm mov m4v ogv` → `video`, `mp3 wav ogg m4a flac` → `audio`, `pdf` → `pdf`. Any other destination, with or without an extension, stays `image` (as in 1.0).
 - If that image's URL is YouTube (`youtube.com/watch?v=`, `/embed/`, `youtu.be/`) or Vimeo (`vimeo.com/<id>`, `player.vimeo.com/video/<id>`), it lifts to `{"t":"embed","kind":"youtube"|"vimeo","id"}`. The web plays it in a sandboxed, allow-listed iframe; other clients MAY show a link card.
 - The lifting never happens inside code (fenced or inline).
-- An image inside text, inside a link, or next to another image stays an inline `img`.
-- `alt` is the plain text of the image description (`![*a* b](i.png)` → `a b`), per CommonMark.
+- An image inside text, inside a link, or next to another image stays an inline `img` (with `width?`/`height?`, never `align`).
+- `alt` is the plain text of the image description (`![*a* b](i.png)` → `a b`), per CommonMark, after the size/alignment fields of §3.14 are taken off its end.
+- Every block embed from an image (all kinds above, YouTube and Vimeo included) carries `width?`, `height?` and `align?` from §3.14 (audio: `width?` and `align?` only).
 
 ### 3.12 Footnotes
 
@@ -158,6 +167,50 @@ Every renderer MUST keep the security invariant of `markdown.ts`: note content n
 ### 3.13 Links and hrefs
 
 CommonMark inline, reference and autolinks, plus GFM extended autolinks (`https://…`, `www.…` → `http://www.…`, emails → `mailto:`). In the tree, `href`/`src` is the destination after backslash-escape and entity decoding, then percent-encoded like `encodeURI` (existing `%XX` sequences are kept). So `[n](<a b.md>)` → `a%20b.md` and `notas/ação.md` → `notas/a%C3%A7%C3%A3o.md`. Resolution against the note's folder is the client's job. A `title` is present only when written.
+
+### 3.14 Embed size and alignment (1.1)
+
+Owner decision 2026-12-01. Images, video, audio, PDF, YouTube/Vimeo and note embeds take a display size and an alignment, Obsidian-style:
+
+```
+![[foto.png|400|center]]
+![[aula.mp4|640x360|left]]
+![[manual.pdf|100%x800]]
+![Diagrama|600|right](https://exemplo.com/d.png)
+![|560|center](https://youtu.be/abc123)
+```
+
+**Fields.**
+- `![[inner]]`: `inner` splits at every `|` not preceded by `\`. A `\|` never splits and reads as `|` in the alias (inside a GFM table cell the table's own `\|` unescape runs first, so the Obsidian table idiom `![[a.png\|400]]` is a size). The first field is the target (`target#heading`); the others are candidate fields.
+- `![text](dest)`: the **written** description `text` (before CommonMark escapes are decoded) splits the same way. The first field starts the alt; the others are candidate fields. A destination, a title and plain links (`[[…]]` without `!`, `[x](y)`) never take parameters.
+
+**The parameter run.** Walk the candidate fields from the **last** one backwards. Each field, trimmed of spaces and tabs, is a parameter if it is a *size* and no size was taken yet, or an *alignment* and no alignment was taken yet. The walk stops at the first field that is neither (or a second size / second alignment). The fields before the run are the alias (`![[…]]`) or the rest of the alt (`![…](…)`), joined back with `|`, exactly as 1.0 read them. So the order inside the run is free (`|center|400` = `|400|center`), a field that only looks like a size in the middle (`![[a.png|400|praia]]`) stays text, and a note that only used plain aliases renders exactly as in 1.0.
+
+**Size** = `W` or `WxH` (lowercase `x`), each side a run of ASCII digits optionally followed by `%`: regex `^[0-9]+%?(x[0-9]+%?)?$`.
+- A bare number is CSS pixels, `%` is a percent of the measure (the prose column).
+- Values clamp: px to at most **10000**, percent to at most **100**. Arbitrarily long digit runs clamp too.
+- A **zero** side (`|0`, `|0x300`, `|0%`) is still a parameter (it is consumed, not alt text) but sets nothing: that dimension is omitted from the tree.
+- Not a size (so they stay alias/alt text): `400x`, `x300`, `400px`, `40.5`, `-400`, `400X300`, `abc`, an empty field.
+
+**Alignment** = `left`, `center` or `right`, ASCII case-insensitive, normalised to lowercase. A lumi extension: Obsidian reads the size only (§6). Written `left` is kept in the tree; *no* alignment means the client's default, which is today's look (see rendering).
+
+**Tree.** `width` and `height` are `{"value": int ≥ 1, "unit": "px" | "%"}` and `align` is the keyword; each is present only when written (and non-zero). Where they go:
+
+| Node | width | height | align |
+|---|---|---|---|
+| block `embed` `image`, `video`, `pdf`, `youtube`, `vimeo`, `note` | yes | yes | yes |
+| block `embed` `audio` | yes | dropped | yes |
+| inline `img`, inline `wikilink` with `embed: true` | yes | yes | dropped (consumed, not alt) |
+
+Order of operations for `![[…]]`: split the fields, take the parameter run, then split the target at `#` (§3.7) and trim. For `![…](…)`: take the run off the written text, then decode the remaining alt as CommonMark plain text.
+
+**Rendering** (all surfaces that render the tree; MUST unless marked):
+- The width is a *preferred* width: an embed is never wider than the measure (`max-width: 100%`); percentages are of the measure.
+- `WxH` on an image, video or PDF sets a box the media fits inside with its aspect ratio kept (`object-fit: contain`); a PDF viewer or iframe uses the box as is. YouTube/Vimeo without a height keep 16:9.
+- Alignment places the block embed in the measure: `left` at the start, `center` centred, `right` at the end. Text never wraps around it (no floats in 1.1). Without an alignment the client keeps its pre-1.1 placement.
+- Sizes and alignments MUST NOT become author-controlled markup or CSS: a renderer emits only its own classes for the alignment and numeric values it validated itself (web: clamped `width`/`height` presentation or a custom property set from the validated number, never a style string from the note).
+- The TUI MAY ignore sizes; it SHOULD keep the alignment of the placeholder line when it draws one.
+- Editors that offer resize/align controls MUST write **only the parameter run** as a minimal ranged edit (CRDT protocol: ranged ops, never replace-all), one transaction per gesture, so one undo reverts it. Removing every parameter removes the run's `|` separators with it. They write the canonical order `|size|align`, and never touch the target, alias, alt or destination.
 
 ---
 
@@ -200,7 +253,7 @@ A normalised JSON tree, not HTML, because the Mac and TUI do not produce HTML. E
 | `item` | `checked?` (tasks only), `c: block[]` | |
 | `table` | `align: (none\|left\|center\|right)[]`, `head: inline[][]`, `rows: inline[][][]` | rows padded/truncated to the header (GFM) |
 | `hr` | | |
-| `embed` | `kind: image` + `src`, `alt`, `title?` · `kind: youtube\|vimeo` + `id` · `kind: note` + `target`, `heading?`, `alias?` | §3.7, §3.11 |
+| `embed` | `kind: image\|video\|audio\|pdf` + `src`, `alt`, `title?` · `kind: youtube\|vimeo` + `id` · `kind: note` + `target`, `heading?`, `alias?`; every kind + `width?`, `height?` (not audio), `align?` | §3.7, §3.11, §3.14 |
 | `footnotes` | `items: {id, n, c: inline[]}[]` | always the last block |
 | `html` | | opaque, renderer-defined (§3.9) |
 
@@ -213,12 +266,14 @@ A normalised JSON tree, not HTML, because the Mac and TUI do not produce HTML. E
 | `em`, `strong`, `del`, `mark` | `c` |
 | `codespan` | `v` |
 | `link` | `href`, `title?`, `c` |
-| `img` | `src`, `alt`, `title?` |
+| `img` | `src`, `alt`, `title?`, `width?`, `height?` |
 | `tag` | `v` |
 | `fnref` | `id`, `n` |
-| `wikilink` | `target`, `heading?`, `alias?`, `embed?: true` |
+| `wikilink` | `target`, `heading?`, `alias?`, `embed?: true`, `width?`, `height?` (embeds only) |
 | `kbd` | `v` |
 | `math` | `v`, `display?: true` |
+
+A size is `{"value": int ≥ 1, "unit": "px"|"%"}` (§3.14); `align` is `left|center|right`.
 
 Example: `> [!tip]+ **Dica**\n> veja [[Plano]]` →
 
@@ -248,6 +303,9 @@ LFM files stay portable: every lumi extension is either Obsidian syntax or degra
 | ` ```mermaid ` | same | GitHub renders it; elsewhere code | code |
 | `$math$` / ` ```math ` | same | GitHub renders `$…$` and ` ```math `; elsewhere text/code | as written |
 | YouTube image embed | broken image | broken image (link still visible in source) | as written |
+| Embed size `\|400`, `\|640x360` (1.1) | same | `![[…]]` literal; `![alt\|400](x.png)` shows alt `alt\|400` | as written |
+| Embed alignment `\|center` (1.1) | ignored: the size still applies when written alone; with an alignment field after it Obsidian may read the fields as alt text and drop the size (write `\|400` alone for full Obsidian fidelity) | as above | as written |
+| Video / audio / PDF embeds (1.1) | same (Obsidian embeds these) | `![…](a.mp4)` is a broken image | as written |
 | Reserved syntax (§4) | Dataview renders fields/queries if installed; else text/code | text / code | as written |
 
 Writing rules that keep this true (all clients, AI and CLI included):
@@ -262,8 +320,8 @@ Writing rules that keep this true (all clients, AI and CLI included):
 ### 7.1 Vectors
 
 - Location: `lumi-spec` repo, `vectors/lfm/<suite>.json`, consumed as the `spec/` submodule (Q1). The umbrella copy at `spec/` is the same repo.
-- File format (`vectors.schema.json`): `{lfm: "1.0", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
-- Suites (308 cases): `breaks` 22, `callouts` 48, `tasks` 22, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 11, `inline` 28, `blocks` 16, `embeds` 10, `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14.
+- File format (`vectors.schema.json`): `{lfm: "1.0"|"1.1", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
+- Suites (357 cases): `breaks` 22, `callouts` 48, `tasks` 22, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 11, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14. A file whose `lfm` is `1.1` holds cases that need 1.1 (`embeds`, `embeds-size`).
 - The trees were bootstrapped from the web renderer's output, reviewed case by case against this spec, and hand-pinned wherever the spec decides differently (29 cases today; see §8).
 
 ### 7.2 Client adapters
@@ -334,5 +392,6 @@ Found by running the web renderer on every vector, by running glamour 0.10 with 
 
 ## 9. Versioning
 
-- This is LFM **1.0**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
-- Notes do not declare a version. If one is ever needed, frontmatter `lfm: 1.1` is reserved for it.
+- This is LFM **1.1**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
+- Notes do not declare a version. If one is ever needed, frontmatter `lfm: <version>` is reserved for it.
+- **1.1** (2026-12-01, owner decision): embed size and alignment (§3.14); `video`, `audio` and `pdf` embed kinds (§3.7, §3.11). Two 1.0 pins moved with the owner's approval, both of which 1.0 had left open on purpose ("renderers MAY specialise by extension"): `![doc](file.pdf)` is now `kind: "pdf"` (vector `emb-pdf`), and `![[x.mp4]]` / `![[x.mp3]]` / `![[x.pdf]]` are media embeds instead of note transclusions. A 1.0 note renders the same in 1.1 unless it ends an embed's alias/alt with a field that is a valid size or alignment, or embeds one of those file types. The suite files that need 1.1 declare `"lfm": "1.1"`.
