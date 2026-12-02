@@ -419,6 +419,7 @@ V11, V16 and the legacy-empty case in `src/lib/editor-session.test.ts` and
 | L6 clients: epoch-first lineage check, client close `4409`, deferred-Step1 / probe acks (§12.5–12.6) | done (web `feat/web-epoch`, Apple `feat/apple-epoch`) | clients |
 | R1 read tickets (`ws-ticket {"mode":"read"}`, `note.read`), read sockets closed `4403 read_only` on a doc-changing update; mirror divergence rebuild closes readers `1012 mirror_rebuild` (§2.3, §2.4, §5) | done | server `feat/mirror-m2-m3-lockout` |
 | C1 empty canvases created as the multi-line `{\n\t"nodes":[],\n\t"edges":[]\n}` (§13.1) | done | server `feat/mirror-m2-m3-lockout` |
+| O1 server executor (§14.5): ops of one note planned in sequence and applied in one yrs transaction (`Hub.ApplyPlannedSeq`), broadcast and mirrored like a WS update; origins `op:<session client>` / `…:revert` and the changeset id recorded in `note_yjs_updates`; changesets + revert; `/outline`, `/structure` | done | server `p3/ops-server` (migration 0013) |
 
 **Client status (2026-11-25)** for the rules added after wave 3:
 
