@@ -1,9 +1,10 @@
-# LFM 1.1: lumi-flavoured markdown
+# LFM 1.2: lumi-flavoured markdown
 
 - Status: **normative** for the reader, the split preview, hover cards and every other surface that renders a markdown note as prose, on web, Mac and TUI. Phase 3, WP 1.8 (pulled forward into wave 0/1).
 - Decided by the owner on 2026-11-26 (`docs/phase3/PHASE3-PROPOSAL.md` §7): Q8 (a) Obsidian-like soft breaks, Q14 (a) no new language. Research input: `docs/phase3/research/05-language.md`.
-- **LFM 1.1** (owner decision 2026-12-01): embeds take a display size and an alignment, Obsidian-style with `|` (§3.14), and the embed kinds `video`, `audio` and `pdf` (§3.7, §3.11). Everything else is 1.0 unchanged; §9 lists what moved.
-- Conformance data: `lumi-spec` repo, `vectors/lfm/` (357 vectors in 19 suites, plus `render-tree.schema.json` and `vectors.schema.json`).
+- **LFM 1.1** (owner decision 2026-12-01): embeds take a display size and an alignment, Obsidian-style with `|` (§3.14), and the embed kinds `video`, `audio` and `pdf` (§3.7, §3.11).
+- **LFM 1.2** (owner request 2026-12-01): note transclusion `![[nota#Título]]` / `![[nota#^id]]` gets a defined rendering, block ids `^id` become live (hidden, carried as `"id"`), and heading / block links navigate (§3.16). Everything else is unchanged; §9 lists what moved.
+- Conformance data: `lumi-spec` repo, `vectors/lfm/` (378 vectors in 20 suites, plus `render-tree.schema.json` and `vectors.schema.json`) and `vectors/transclusion/` (fragment extraction, slugs, the depth / cycle / limit walk).
 - Out of scope: Live Preview decorations (they follow this spec's syntax rules but render in the editor), the Kanban and JSON Canvas note views (`SPEC-PARTE2.md` §5–6), and the programmable layer itself (wave 4). Section 4 only reserves its syntax.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -12,7 +13,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 ## 1. The profile
 
-LFM 1.1 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
+LFM 1.2 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
 
 | Extension | Section | Notes |
 |---|---|---|
@@ -29,8 +30,9 @@ LFM 1.1 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list item
 | YouTube / Vimeo image embeds | §3.11 | |
 | Video, audio and PDF embeds | §3.7, §3.11 | 1.1 |
 | Embed size and alignment `![[x.png\|400\|center]]`, `![alt\|600x300\|right](url)` | §3.14 | 1.1. Size is Obsidian's; alignment is a lumi extension. |
+| Note transclusion `![[nota#Título]]`, block ids `^id`, heading / block links | §3.16 | 1.2. Obsidian syntax. |
 
-Nothing else is part of LFM 1.1. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no block references, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
+Nothing else is part of LFM 1.2. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
 
 **One renderer per client, one tree.** Each client keeps its own parser (marked on the web, swift-markdown/cmark-gfm on Apple, goldmark via glamour in the TUI). Phase 3 does not unify them (§6 of the proposal). Each client instead ships an adapter that maps its own output onto the render tree (§5), and its CI runs the shared vectors (§7). "Pinned" in this spec means: the vector encodes it, and a client that differs is non-conformant until it changes or the vector is revised by a spec change.
 
@@ -118,7 +120,8 @@ CommonMark lists. The tree records `ordered`, `start` (ordered only), and `tight
   - audio (`mp3 wav ogg m4a flac`) → `kind: "audio"`, same fields (1.1);
   - `pdf` → `kind: "pdf"`, same fields (1.1);
   - for these four file kinds `src` is the target percent-encoded like an href (§3.13), with the `#…` part kept as the URL fragment (`![[manual.pdf#page=3]]` → `manual.pdf#page=3`), and `alt` is the alias, else the target without the `#…` part;
-  - anything else → `{"t":"embed","kind":"note","target","heading"?,"alias"?}` (transclusion; renderers MAY show a card or the embedded note's excerpt).
+  - anything else → `{"t":"embed","kind":"note","target","heading"?,"alias"?}`: a note transclusion, rendered as §3.16 defines (1.2).
+- An empty target with a heading (`[[#Título]]`, `![[#^id]]`) names the current note: `"target": ""` plus `heading` (1.2). `[[]]` and `![[#]]` stay text. The heading field keeps everything after the first `#`, so `[[n#A#B]]` has `heading: "A#B"` (a nested section) and `[[n#^id]]` has `heading: "^id"` (a block).
   - Every block embed also carries `width?`, `height?` and `align?` from §3.14 (audio: `width?` and `align?` only).
 - The canonical *written* link style stays the relative markdown link (`links.ts`); `[[` remains an editor trigger. LFM only requires that existing wikilinks (Obsidian books) render as links.
 
@@ -227,6 +230,49 @@ Rendering does not depend on padding; this section pins what the table **editors
 - **Rows** end at a blank line or a line without a pipe; such a line is not a table row.
 - **Edits.** Writing the canonical table is still minimal ranged edits (CRDT protocol §3.2): lines that come out equal are not touched, and inside a changed line only the changed cells or padding runs are.
 
+### 3.16 Note transclusion, block ids and heading links (1.2)
+
+Owner request 2026-12-01: *"quero que seja possível de fácil linkar títulos e subtítulos, e componentização de conteúdo, como colocar ! na frente de um link interno, ou até de uma seção, reusando aquela parte, funcionando inclusive com o kanban e o canvas."* No new syntax: everything here is Obsidian's, already valid LFM. UX (affordances, keys, Kanban and Canvas) is `SPEC-PARTE2.md` §14. Vectors: `vectors/lfm/refs.json` (the tree) and `vectors/transclusion/` (fragments, slugs, the walk).
+
+**What a transclusion shows.** A block note embed (§3.7) shows `fragment(body, subpath)` of the target note, where `subpath` is the embed's `heading` field:
+
+| Written | Fragment |
+|---|---|
+| `![[nota]]` | the whole body (frontmatter never shown), leading blank lines dropped |
+| `![[nota#Título]]` | the section: the heading line and everything after it up to (not including) the next heading of the same or a higher level (lower number), or the end of the note |
+| `![[nota#A#B]]` | section `B` searched inside section `A` only (Obsidian's nested form) |
+| `![[nota#^id]]` | the block whose id is `id` (below) |
+| `![[#Título]]`, `![[#^id]]` | the same, in the current note |
+
+- **Headings** for sections are ATX headings outside fenced code; setext headings are not section boundaries. The heading text is the line after its `#` run, a closing `#` run removed, trimmed, markup kept.
+- **Heading match**, first heading in document order per tier: (1) the exact text; (2) case- and accent-insensitive (NFD, marks dropped, lowercase, whitespace collapsed); (3) the slug, also accent-insensitive: `fold(slug(q)) == fold(slug(text))`.
+- **Slug** (GitHub style): lowercase; drop every character that is not a letter, mark, number, `_`, `-` or a space; each space becomes `-`. Unicode letters stay (`Título X` → `título-x`). No trimming, collapsing or `-1` de-duplication: the first matching heading wins. Slugs are what the canonical markdown link form uses: `[Texto](nota.md#titulo-x)`.
+- **Block id**: a marker ` ^id` (`id` = `[A-Za-z0-9-]+`, after a space or tab) at the end of a line outside code and headings; ids match exactly. A marker alone on its line names the block above it (blank lines skipped): a fenced code block whole, else the run of non-blank lines above (a table, a list, a quote, a paragraph). A marker on a `>` line names the whole quote / callout run. Otherwise it names the list item it belongs to (with its children, dedented) or else the paragraph that ends with it. The first occurrence of an id wins.
+- The fragment is source text: markers stay in it (the renderer hides them). Trailing whitespace is dropped. `null` (not found) when the heading or block does not exist. The exact algorithm is `vectors/transclusion/README.md`; it is line based on purpose, so the three parsers agree.
+
+**Block ids in the tree.** A trailing text token matching `^\^[A-Za-z0-9-]+$`, preceded by a space, a tab or a line break, is removed from the inline content (with the whitespace or `br` before it) and becomes `"id"` on:
+1. the previous sibling block, when the marker is a paragraph on its own (`- a\n\n^lista` → the list gets `id`; that paragraph disappears). Eligible: `para`, `list`, `quote`, `callout`, `table`, `code`. With no eligible block before it, the paragraph stays text;
+2. else the list `item`, when the paragraph is the item's first block;
+3. else the `quote` / `callout`, when the paragraph is its last block;
+4. else the `para`.
+
+Headings never take an id (`## H ^h` keeps its text; headings are linked by their text). A marker that is not the last token (`a ^x b`), has no space before it (`a^x`) or has other characters (`^x_y`) is text. This retires the `^id` row of §4: rendering hides markers, and they are still never inserted by rendering or indexing (§4 rules); only an explicit user command writes one (SPEC-PARTE2 §14).
+
+**Rendering** (Reading, Live widget, split preview, hover card, publish reader, Kanban cards, canvas nodes; MUST unless marked):
+- A block note embed renders its fragment with the **same** prose renderer and sanitiser, inside a quiet frame: a hairline left rule (or a box, per theme token), a small header with the source (`nota › Título`) that opens it at that heading or block. No gradient, glow or shadow (DESIGN-LANGUAGE §2.6). Size and alignment (§3.14) still apply: the width is the frame's preferred maximum width.
+- An inline `![[nota#x]]` (other text on the line) stays a link chip: no transclusion inline.
+- Read-only inside the host: editing happens in the source note. In Live the widget shows the rendered fragment; the cursor entering the line reveals the raw `![[…]]`.
+- **Recursion**: nested transclusions render up to **depth 3** (host embeds are depth 1). A cycle (the same note and subpath, case-folded, already on the chain from the host) or depth 4 renders a chip `⟲ nota › Título` instead. Never infinite.
+- **Budget**: at most **20** transclusions resolved per rendered note (found or not, all depths, pre-order); the rest render as chips.
+- **Missing** note, heading or block: a muted chip `não encontrado: nota#Título` that is still a link. Creating the note is never automatic.
+- **Resolution** of the target is the client's wikilink router (path, title, file name; case-insensitive). The content comes from the open session's text when that note is open, else the cached note body (REST), fetched lazily, cached per (note, `updated_at`). When the embedded note changes (feed, list refresh, open session) the fragment re-renders.
+- **Permissions**: only notes of the same book; never across books or servers. A Viewer sees transclusions like any reader. The publish reader resolves only notes that are themselves published; any other target renders as a chip **without** a link.
+- The fragment's own `^id` markers are hidden like any others; frontmatter is never shown.
+
+**Links.** `[[nota#Título]]`, `[[#Título]]`, `[[nota#^id]]`, `[[nota#A#B]]` and `[Texto](nota.md#titulo-slug)` open the note and scroll to the heading or block (heading match as above; for a markdown link the fragment is percent-decoded first), with a brief highlight on the shared spring. A link whose heading or block does not exist opens the note at the top.
+
+**Computed output is never written.** Rendering a transclusion produces zero CRDT updates in the host and in the source.
+
 ---
 
 ## 4. Reserved syntax (later waves)
@@ -237,7 +283,7 @@ These forms are reserved now so that books written today keep their meaning. **I
 |---|---|---|---|
 | `key:: value` on its own line | text | note-level inline field (Dataview-compatible) | 4 (index) |
 | `[key:: value]`, `(key:: value)` inside a line | text | field of the enclosing list item / task | 4 |
-| `^id` at the end of a block | text | stable block anchor; ops address tasks/cards by it | 2 (ops write it), 4 (render) |
+| `^id` at the end of a block | **live since 1.2** (§3.16): hidden, `"id"` on the block | stable block anchor; ops address tasks/cards by it | 2 (ops write it); rendered in 1.2 |
 | ` ```lumi ` fence | code, `lang: "lumi"` | a query/view block: total, declarative, no I/O | 4 |
 | `` `= expr` `` | code span `= expr` | inline expression | 4 |
 | `@{YYYY-MM-DD}`, `@user` | text | due date / assignee chips (Q11) | 2 |
@@ -259,7 +305,7 @@ A normalised JSON tree, not HTML, because the Mac and TUI do not produce HTML. E
 | Node | Fields | Notes |
 |---|---|---|
 | `doc` | `frontmatter: string\|null`, `c: block[]` | |
-| `para` | `c: inline[]` (≥ 1) | |
+| `para` | `c: inline[]` (≥ 1), `id?` | `id?` (1.2, §3.16) also on `quote`, `callout`, `list`, `item`, `table`, `code` |
 | `heading` | `level: 1–6`, `c` | |
 | `code` | `lang`, `text` | §3.2; display math too (§3.10) |
 | `quote` | `c: block[]` | plain blockquote |
@@ -268,7 +314,7 @@ A normalised JSON tree, not HTML, because the Mac and TUI do not produce HTML. E
 | `item` | `checked?` (tasks only), `c: block[]` | |
 | `table` | `align: (none\|left\|center\|right)[]`, `head: inline[][]`, `rows: inline[][][]` | rows padded/truncated to the header (GFM) |
 | `hr` | | |
-| `embed` | `kind: image\|video\|audio\|pdf` + `src`, `alt`, `title?` · `kind: youtube\|vimeo` + `id` · `kind: note` + `target`, `heading?`, `alias?`; every kind + `width?`, `height?` (not audio), `align?` | §3.7, §3.11, §3.14 |
+| `embed` | `kind: image\|video\|audio\|pdf` + `src`, `alt`, `title?` · `kind: youtube\|vimeo` + `id` · `kind: note` + `target` (empty = current note, then `heading` is required), `heading?`, `alias?`; every kind + `width?`, `height?` (not audio), `align?` | §3.7, §3.11, §3.14, §3.16 |
 | `footnotes` | `items: {id, n, c: inline[]}[]` | always the last block |
 | `html` | | opaque, renderer-defined (§3.9) |
 
@@ -284,7 +330,7 @@ A normalised JSON tree, not HTML, because the Mac and TUI do not produce HTML. E
 | `img` | `src`, `alt`, `title?`, `width?`, `height?` |
 | `tag` | `v` |
 | `fnref` | `id`, `n` |
-| `wikilink` | `target`, `heading?`, `alias?`, `embed?: true`, `width?`, `height?` (embeds only) |
+| `wikilink` | `target` (empty = current note, then `heading` is required), `heading?`, `alias?`, `embed?: true`, `width?`, `height?` (embeds only) |
 | `kbd` | `v` |
 | `math` | `v`, `display?: true` |
 
@@ -321,6 +367,7 @@ LFM files stay portable: every lumi extension is either Obsidian syntax or degra
 | Embed size `\|400`, `\|640x360` (1.1) | same | `![[…]]` literal; `![alt\|400](x.png)` shows alt `alt\|400` | as written |
 | Embed alignment `\|center` (1.1) | ignored: the size still applies when written alone; with an alignment field after it Obsidian may read the fields as alt text and drop the size (write `\|400` alone for full Obsidian fidelity) | as above | as written |
 | Video / audio / PDF embeds (1.1) | same (Obsidian embeds these) | `![…](a.mp4)` is a broken image | as written |
+| Note transclusion `![[n#h]]`, `^id` (1.2) | same | `![[…]]` literal; `^id` shows as text | as written |
 | Reserved syntax (§4) | Dataview renders fields/queries if installed; else text/code | text / code | as written |
 
 Writing rules that keep this true (all clients, AI and CLI included):
@@ -335,8 +382,9 @@ Writing rules that keep this true (all clients, AI and CLI included):
 ### 7.1 Vectors
 
 - Location: `lumi-spec` repo, `vectors/lfm/<suite>.json`, consumed as the `spec/` submodule (Q1). The umbrella copy at `spec/` is the same repo.
-- File format (`vectors.schema.json`): `{lfm: "1.0"|"1.1", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
-- Suites (357 cases): `breaks` 22, `callouts` 48, `tasks` 22, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 11, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14. A file whose `lfm` is `1.1` holds cases that need 1.1 (`embeds`, `embeds-size`).
+- File format (`vectors.schema.json`): `{lfm: "1.0"|"1.1"|"1.2", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
+- Suites (378 cases): `breaks` 22, `callouts` 48, `tasks` 22, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 8, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `refs` 24 (1.2), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14. A file whose `lfm` is `1.1` or `1.2` holds cases that need that version (`embeds`, `embeds-size`; `refs`).
+- Transclusion (`vectors/transclusion/`): `fragment.cases.json` (43), `slug.cases.json` (14), `expand.cases.json` (6 walks over `fixtures/book/`). Every client implements `fragment(body, subpath)` and `slug(text)` and makes its renderer take the walk's decisions.
 - The trees were bootstrapped from the web renderer's output, reviewed case by case against this spec, and hand-pinned wherever the spec decides differently (29 cases today; see §8).
 
 ### 7.2 Client adapters
@@ -407,6 +455,7 @@ Found by running the web renderer on every vector, by running glamour 0.10 with 
 
 ## 9. Versioning
 
-- This is LFM **1.1**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
+- This is LFM **1.2**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
 - Notes do not declare a version. If one is ever needed, frontmatter `lfm: <version>` is reserved for it.
 - **1.1** (2026-12-01, owner decision): embed size and alignment (§3.14); `video`, `audio` and `pdf` embed kinds (§3.7, §3.11). Two 1.0 pins moved with the owner's approval, both of which 1.0 had left open on purpose ("renderers MAY specialise by extension"): `![doc](file.pdf)` is now `kind: "pdf"` (vector `emb-pdf`), and `![[x.mp4]]` / `![[x.mp3]]` / `![[x.pdf]]` are media embeds instead of note transclusions. A 1.0 note renders the same in 1.1 unless it ends an embed's alias/alt with a field that is a valid size or alignment, or embeds one of those file types. The suite files that need 1.1 declare `"lfm": "1.1"`.
+- **1.2** (2026-12-01, owner request): note transclusion rendering, block ids and heading / block links (§3.16). One reserved form went live: `^id` at the end of a block is hidden and carried as `"id"` (the three `res-anchor-*` vectors moved from `reserved.json` to `refs.json` with their 1.2 trees). Same-note targets (`[[#h]]`, `![[#h]]`) are wikilinks / note embeds with an empty `target`. A 1.1 note renders the same in 1.2 unless a line ends with ` ^id`.

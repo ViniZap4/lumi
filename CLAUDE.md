@@ -187,6 +187,7 @@ cd site && npm install && npm run dev
   - `legend.ts`, `hints.ts`, `palette.ts`, `context-actions.ts`: legend, hint mode, palette, context menu.
 - **Rendering:**
   - `markdown.ts`: renderer, sanitized by DOMPurify. Only disabled checkbox inputs and allow-listed iframes survive.
+  - `transclusion/`: `![[nota#Título]]` / `#^id` fragments (pure `fragment.ts`, vector-tested), the DOM pass that fills note embeds (depth 3, cycle chip, 20 per note), heading/block link navigation and `Space y h`/`y b` (SPEC-LFM §3.16, SPEC-PARTE2 §14).
   - `scroll-sync.ts`: split preview.
   - `app.css`: one shared prose stylesheet for reader, split preview and Live Preview.
 - CSP is set both in `index.html` and in `nginx.conf`; keep them identical.

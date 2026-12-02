@@ -191,7 +191,7 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
 |---|---|---|
 | `[[query` (no `]`, `#`, `\|` in the query) | notes of the book, fuzzy on title and path; with an empty query the most recently updated first | the canonical relative markdown link `[Title](path.md)` over `[[query` (and a `]]` right after it), as today (LFM §3.7: `[[` is a trigger) |
 | `[label](query` | notes | the relative destination + `)` (unchanged) |
-| `[[target#query` | headings of `target` (resolved like a followed wikilink: path, title, file name) | the heading text, then `]]` unless already there. The link stays a wikilink: a heading anchor has no markdown-link form in LFM |
+| `[[target#query`, `![[target#query` | headings of `target` (resolved like a followed wikilink: path, title, file name), matched on the text and its slug (LFM §3.16) | the heading text, then `]]` unless already there. The link stays a wikilink (the markdown form `[x](n.md#slug)` also works when written by hand, §14) |
 | `[[target#^query` | block ids (`^id` at the end of a line) of `target`, if any | the id, then `]]` |
 | `![[query` | notes and media files (images, video, audio, PDF) known in the book | the target as written (`name` for notes, `path/file.ext` for media), then `]]` unless already there. Embeds stay wikilinks |
 | `#query` (≥ 1 character) at an LFM §3.8 tag boundary: line start, after whitespace or `(` | tags used in the book, with the number of notes using each | the tag name |
@@ -240,3 +240,26 @@ Every other item (links, tags, headings, snippets, callouts, fences, frontmatter
 **Edits.** Accepting is ONE ranged change over the smallest span that differs (common prefix and suffix with the replaced text trimmed), so the CRDT sees a minimal Y.Text delete+insert. A multi-line snippet is still that one change, and then the cursor moves to its `$0`. Without vim it is its own undo step; with vim it belongs to the INSERT session like any typed text (vim's undo unit). The editor never replaces the line or the document.
 
 **Performance.** The query is debounced ≤ 30 ms; the trigger test is a regex over the current line (v2 adds `/letter`, an opener character on the line and a 3-character word at the cursor, each tested only when its sub-toggle is on, and never while an `[[` is open). Providers live in a lazily imported chunk loaded at the first trigger, so the editor chunk only grows by the glue. Keystroke → paint stays within PERF-BUDGETS.
+
+## 14. Links para títulos e blocos, e transclusão (Phase 3, owner 2026-12-01)
+
+Owner: *"quero que seja possível de fácil linkar títulos e subtítulos, e componentização de conteúdo, como colocar ! na frente de um link interno, ou até de uma seção, reusando aquela parte, funcionando inclusive com o kanban e o canvas."* The format and rendering rules are SPEC-LFM 1.2 §3.16 (fragments, block ids, depth 3, cycles, 20 per note, missing chips, publish rule); vectors in `spec/vectors/transclusion` and `spec/vectors/lfm/refs.json`. This section is the UX.
+
+**Linking to a heading or a block.** `[[nota#Título]]`, `[[#Título]]`, `[[nota#A#B]]`, `[[nota#^id]]` and the markdown form `[Texto](nota.md#titulo-slug)` open the note (current pane, split by the usual modifiers, §3) and scroll to that heading or block with a brief highlight (the `settle` spring, DESIGN-LANGUAGE; none under Reduce Motion). Reading, Live, Source and the split preview all honour it; a missing heading or block opens the note at the top. Hover cards (§4) of such links show the fragment instead of the note's first lines.
+
+**Copying a link (editors and readers).**
+- Every heading in Reading and Live shows, on hover, a small `#` at its left. Click copies `[[nota#Título]]`; Alt/Option-click copies `![[nota#Título]]` (a transclusion). Toast *"Link copiado"*.
+- `Space y h` (editor NORMAL) and the palette entry **"Copiar link para este título"** copy the link of the heading on the caret's line, else the nearest heading above it.
+- `Space y b` and **"Copiar link para este bloco"** copy `[[nota#^id]]` for the caret's block (paragraph, list item, quote / callout, table, fenced code; SPEC-LFM §3.16). A block without an id first gets one: ` ^` + 6 lowercase base36 characters, unique in the note, appended at the end of the block's last line (a table or a fenced code block gets it on a new line after a blank line, as Obsidian writes it) as **one** minimal ranged edit and its own undo step. On a read-only session (Viewer, mirror) only an existing id is copied; otherwise the toast says *"Este livro é somente leitura: não dá para criar o ^id do bloco."*
+- `nota` is the shortest unambiguous wikilink name (the file name, else the path, without `.md`), the same name the `![[` suggestion writes (§13).
+
+**Transclusion surfaces.**
+- *Reading, split preview, hover card, publish reader:* the fragment, framed (hairline left rule, a header `nota › Título` that opens the source at that heading), read-only.
+- *Live:* the same frame as a widget; moving the cursor onto the line shows the raw `![[…]]`. Clicking the header opens the source; clicking the body puts the cursor on the line.
+- *Kanban* (§5): a card whose whole text is `![[nota#x]]` renders the fragment inside the card, compact (max height with a fade, plus *abrir*). A card with `[[nota#x]]` is a heading link like anywhere else.
+- *Canvas* (§6): a file node with `"subpath": "#Título"` or `"#^id"` (JSON Canvas 1.0) shows that fragment, and opening it goes to that heading or block. Text nodes render `![[…]]` like any prose. A file node created from a heading (the explorer's heading rows, where a client offers them) writes `subpath`.
+- *TUI:* the Glamour preview draws the fragment inline behind a left `│` gutter with a dim header line; the same depth, cycle and limit rules.
+
+**Suggestions** (§13): `[[nota#` and `![[nota#` list the target's headings, `#^` its block ids; heading items also match by slug (`![[plano#titulo-x`).
+
+**Keys.** `Space y` is the link-copy group (SPEC-KEYMAP §3.1): `Space y h` heading, `Space y b` block, in `editor.normal`, web and Mac. The TUI edits in `$EDITOR` and has neither.

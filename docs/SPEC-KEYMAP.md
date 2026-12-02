@@ -60,6 +60,7 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2 |
 | `Space t t` / `t l` | toggle task / list open tasks of the book | |
 | `Space \|` … | table: rows, columns, alignment, sort, format | only while the cursor is inside a GFM table (§4.2); owner 2026-12-01 |
+| `Space y h` / `y b` | copy a link to the caret's heading / block (`[[nota#Título]]`, `[[nota#^id]]`) | editor NORMAL, web and Mac; SPEC-PARTE2 §14; owner 2026-12-01 |
 | `Space w …` | aliases of `<C-w> …` | |
 | `Space a a` / `a s` / `a d` / `a c` / `a k` / `a r` | AI: ask / summarize / document / canvas from selection / cards from selection / review | wave 3; hidden when AI is off |
 | `Space s` | sync and share (opens `gs`) | |
@@ -244,6 +245,8 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `Space` `f` `f` | N | `palette.open` scope=notes | comandos | all | Q7 |
 | `Space` `t` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
 | `Space` `p` | N | `pane.split` dir=vertical kind=preview | dividir | all |  |
+| `Space` `y` `h` | N | `link.copy.heading` | copiar link do título | web, apple | Q7 |
+| `Space` `y` `b` | N | `link.copy.block` | copiar link do bloco | web, apple | Q7 |
 
 **Suggestion popup** (web and Mac editors, INSERT or vim off; SPEC-PARTE2 §13). These keys act only while the popup is open; with it closed, vim's `Ctrl-n`/`Ctrl-p`/`Ctrl-y`, `Tab` and `Esc` are untouched:
 
@@ -371,6 +374,8 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `:ai <instrução>` (with ranges) | IA: … (hidden when AI is off) | `ai.operator` |
 | `:imgsize <400\|640x360\|50%\|s\|m\|l\|full\|orig>` (vim ex, editor only) | — | resize the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|size` field |
 | `:imgalign <left\|center\|right\|none>` (vim ex, editor only) | — | align the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|align` field |
+| — | Copiar link para este título | `link.copy.heading` (SPEC-PARTE2 §14) |
+| — | Copiar link para este bloco | `link.copy.block`; adds the `^id` as one ranged edit when the block has none |
 
 The two embed commands add no key: the pointer path is the embed toolbar and resize handle (hover, reachable by hint mode `f`), so neither `bindings.json` nor the keymap cases change.
 
