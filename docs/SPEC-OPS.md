@@ -14,7 +14,7 @@
 3. **Content addresses.** Cards are `{lane, h, i}` (FNV-1a 32-bit hash of the card lines plus an index hint) or `{id}` (`^block-id`). Tasks and list items are `{h, n}` (line hash plus occurrence) or `{id}`. Canvas nodes and edges use their `id`. A target that moved or changed gives `409 stale_address` with a fresh read; the executor never guesses.
 4. **One executor endpoint** for headless callers: `POST /api/vaults/:vault/ops`. Batched; ops on one note are one yrs transaction; cross-note ops run insert-before-delete under one idempotency key; `207` on partial failure. Origins are derived from the credential (`op:web|tui|apple|cli`, `ai:<runtime>`), never read from the body. Every headless write is a changeset with a stored inverse.
 5. **Frontmatter stays outside the CRDT.** Ops that touch frontmatter return a `meta` patch (per-key last-writer-wins, `note.meta.set`); in whole-file mode the planner lowers it into edits of the YAML block.
-6. **Vectors are the gate.** ≥ 120 vectors (today 196), ≥ 10 concurrency pairs (14), ≥ 5 non-BMP cases (9). Each states the expected edits **and** inverse. Go, TS and Swift MUST pass all of them.
+6. **Vectors are the gate.** ≥ 120 vectors (today 197), ≥ 10 concurrency pairs (14), ≥ 5 non-BMP cases (9). Each states the expected edits **and** inverse. Go, TS and Swift MUST pass all of them.
 7. **CLI contract `lumi-cli/1`:** exit codes 0–10 and the `--json` envelope `{ok, data | error:{code, message_pt, details}}` (§13).
 
 ---
@@ -374,6 +374,8 @@ Each case is written by hand in `go/cmd/genvectors` with its **expected output t
 ```
 
 - `200` when every op succeeded; `207` when some did; the status of the single error when the request failed as a whole (`409`, `403`, `422`, `429`).
+- A whole-request error is flat, like every other route of the API: `{"error": "<code>", "message_pt": "…", "details": {…}, "results": […]}` (`results` is empty when the request was refused before running, and holds every op's outcome when it ran and nothing applied). A per-op error inside `results` is the object `{code, message_pt, details}`. Each result also echoes `op`; a multi-note op's result carries `steps: [{note, id, create?, kind?, crdt_epoch, edits?, inverse?, meta?, meta_inverse?}]`. An op of a failed note group that was not itself the failure carries the group's code with `details.aborted_by` = the failing op's index; a multi-note op that failed after some steps carries `details.applied_steps`.
+- A replayed response (§10.4) carries the header `Idempotent-Replayed: true`.
 - `edits` and `inverse` are included per op only for `dry_run` or when the caller sends `"include_edits": true`.
 
 ### 10.4 Idempotency
@@ -393,7 +395,7 @@ Each case is written by hand in `go/cmd/genvectors` with its **expected output t
 | `lpk_` agent token | `ai:<runtime>`: `ai:mcp`, `ai:mac`, `ai:tui`, `ai:server` (from the token's registered runtime) |
 | Changeset revert | `<original origin>:revert` |
 
-The origin is **never** read from the request body. A session can never produce `ai:*`; an `lpk_` token can never produce `op:*`. The `/diff` origin allowlist (`clientOriginAllowlist`) is unchanged and stays for `/diff`. `note_yjs_updates.origin_kind` records the origin and `note_yjs_updates.changeset_id` the changeset.
+A session's client kind is declared once at sign-in: `client` (`web`, `tui`, `apple`, `cli`) in the body of `POST /api/auth/login`, `/register` or `/device-links/redeem`, stored in `sessions.client`; a sign-in that does not say is `cli`. The origin is **never** read from the request body. A session can never produce `ai:*`; an `lpk_` token can never produce `op:*`. The `/diff` origin allowlist (`clientOriginAllowlist`) is unchanged and stays for `/diff`. `note_yjs_updates.origin_kind` records the origin and `note_yjs_updates.changeset_id` the changeset.
 
 ### 10.6 Audit, limits
 
@@ -473,10 +475,10 @@ Every verb takes `--json` and prints exactly one JSON document on stdout; human 
 | Piece | State |
 |---|---|
 | Registry 1.0.0 + meta-schema | done (`lumi-spec` `ops/`) |
-| Vectors (196: 14 concurrency, 9 non-BMP) | done |
+| Vectors (197: 14 concurrency, 9 non-BMP) | done (197 with `board/card.move/into-lane-with-orphan-indent`, lumi-spec `p3/ops-server`) |
 | Go planners `go/ops` | done; vectors and fuzz green |
-| Server `Doc.ApplyEdits` / `Room.applyPlanned` | WP 0.7 |
-| Server executor, changesets, idempotency | WP 2.3 |
+| Server `Doc.ApplyEdits` / `Room.applyPlanned` | done; plus `Doc.ApplyPlannedSeq` / `Hub.ApplyPlannedSeq` (one transaction per note group) and `note_yjs_updates.changeset_id` (server `p3/ops-server`, migration 0013) |
+| Server executor, changesets, idempotency | done (server `p3/ops-server`, `server/docs/OPS.md`): `/ops`, revert, `outline`/`structure`, `sessions.client` origins, rate limits. Planners vendored from `lumi-spec` (`internal/specops`, `scripts/sync-spec.sh`). Open: `search` through `/ops`, `lpk_` tokens (`ai:*`, 60 writes/min, `needs_confirmation`), sealed books (hook only) |
 | TS `lib/ops`, Swift `LumiKit/Ops` | WP 2.4 |
 | TUI on `go/ops` (WP 2.2) | done on `lumi-tui` `p3/ops-cli`: `kanban/` is a view adapter over `ops.ParseKanban` + card/lane planners (content addresses); the reader's task toggle plans `task.toggle`; `canvas.EmptyJSON = ops.EmptyCanvas`. Depends on `github.com/ViniZap4/lumi-spec/go` by pseudo-version (cgo-free; `CGO_ENABLED=0` cross builds unchanged). No golden changed. |
 | CLI `lumi-cli/1` (WP 2.9) | done on `lumi-tui` `p3/ops-cli`: `lumi op` for every op, `aliases.cli` sugar verbs, `lumi op --list` / `lumi help op` from the embedded registry (drift test against `spec/ops/registry.json`), schema validation before the network, §13.1 exit codes, §13.2 envelope, `lumi changes`, `lumi undo`. Bound books → `POST /ops` (ULID key per call, retried on transport/502–504); local books planned in-process (inline frontmatter, lock + atomic rename, local `lcs_…` changesets with the §12 drift check). Reads go through `POST /ops` read ops, not the `outline`/`structure` GETs. Tested against an httptest §10 emulator; end-to-end against the server executor pending WP 2.3. |

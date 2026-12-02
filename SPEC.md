@@ -378,7 +378,7 @@ Live write path (wsync hub):
 
 ### Auth & sessions
 
-- Login: `POST /api/auth/login { username, password }` → `{ token, user, expires_at }`. `bcrypt.CompareHashAndPassword`; constant-time at every layer.
+- Login: `POST /api/auth/login { username, password, client? }` → `{ token, user, expires_at }`. `client` (`web` | `tui` | `apple` | `cli`, default `cli`; also on register and device-link redeem) is stored with the session; the ops executor derives the `op:<client>` origin from it (SPEC-OPS §10.5). `bcrypt.CompareHashAndPassword`; constant-time at every layer.
 - Login refusals (as implemented, 2026-11-25). After 10 consecutive wrong passwords an account locks for 2^(n−10) s, up to 15 min (`failed_logins`, `locked_until`).
   - Unknown user, wrong password and disabled account: always `401 {"error":"invalid_credentials"}`, after the same bcrypt cost.
   - Locked account, **right** password: `423 {"error":"account_locked","retry_after":<seconds>}` plus a `Retry-After` header; no session is issued. Only someone who proved the password learns about the lock.
@@ -465,6 +465,10 @@ GET    /api/vaults/:vault/notes/:id/snapshot→ { text, vector_clock }   (TUI)
 POST   /api/vaults/:vault/notes/:id/diff    → apply diff               (TUI)
 PATCH  /api/vaults/:vault/notes/:id         → rename, move
 DELETE /api/vaults/:vault/notes/:id
+GET    /api/vaults/:vault/notes/:id/outline → note.outline, ETag        (docs/SPEC-OPS.md §10.8)
+GET    /api/vaults/:vault/notes/:id/structure → board.read | canvas.read, ETag
+POST   /api/vaults/:vault/ops               → registry ops executor     (each op's caps; SPEC-OPS §10)
+POST   /api/changesets/:id/revert           → undo an executor changeset (owner; SPEC-OPS §12)
 
 GET    /api/vaults/:vault/files/:path       → media (images, attachments)
 POST   /api/vaults/:vault/files             → upload

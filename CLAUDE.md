@@ -153,12 +153,13 @@ cd site && npm install && npm run dev
   - Home enforces a per-link capability ceiling on everything a follower sends.
   - One-way mirrors: the mirror is read-only and home only sends. Reconnects resume from `home_seq`, divergent notes are rebuilt, and a daily integrity pass rewrites drifted files.
   - Publish mirrors: home filters every frame by the owner's scope; the notes are served anonymously from the mirror.
+- `internal/notes/ops_*.go`, `internal/specops`: the `lumi-ops/1` executor (`POST /api/vaults/:vault/ops`, changesets + `POST /api/changesets/:id/revert`, `/outline`, `/structure`; `server/docs/OPS.md`) over planners vendored from `spec/` by `scripts/sync-spec.sh`.
 - `internal/publish`: anonymous `GET /api/public/books/:slug[/notes/:id]` for publish mirrors (rate-limited, cookie-less).
 - `internal/metrics`: opt-in Prometheus `/metrics`.
 - `internal/fswatch`: fsnotify, diff-merges external edits into the CRDT.
 - `internal/admin`: admin API.
 - `internal/storage/{fs,pg}` and `internal/domain`.
-- `migrations/`: up to `0012_publish` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`). Numbering is by merge order with no gaps or reserved ranges (`scripts/check-migrations.sh` in CI); sealed books take the next free numbers when they merge.
+- `migrations/`: up to `0013_ops` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`, 0013 `changesets`, `op_requests`, `sessions.client`, `note_yjs_updates.changeset_id`). Numbering is by merge order with no gaps or reserved ranges (`scripts/check-migrations.sh` in CI); sealed books take the next free numbers when they merge.
 - Opt-in env: `LUMI_PUBLISH_ENABLED` (serve publish mirrors), `LUMI_METRICS_ADDR` (Prometheus listener; keep it on loopback), `LUMI_METRICS_VAULT_LABELS` (per-vault labels), `LUMI_MIRROR_ERASURE_SLA` (default `24h`; older pending deletes flag `erasure_lagging`).
 - `third_party/y-crdt/`: submodule, yrs v0.26.0.
 
