@@ -14,6 +14,7 @@ Specs and contracts (read before touching sync or books):
 - [`docs/SPEC-ESPELHO-SELADO.md`](./docs/SPEC-ESPELHO-SELADO.md): one-way mirrors (M0–M3 shipped: operations, read-only live view, publish mirrors) and sealed E2E books (design, owner decisions at the end).
 - [`docs/DESIGN-LANGUAGE.md`](./docs/DESIGN-LANGUAGE.md): visual and motion language (named springs, choreography, the event→motion porting table for web/Mac/TUI).
 - [`docs/SPEC-KEYMAP.md`](./docs/SPEC-KEYMAP.md): **normative** keymap allocation table for web, Apple and TUI (Space leader, `Space Space` palette, hint mode, deliberate exceptions). A key change updates this file and the `spec/vectors/keymap` data together.
+- [`docs/SPEC-AI.md`](./docs/SPEC-AI.md): **normative** AI layer: runtimes R1–R4, `lpk_` agent tokens, `ai_policy`, the `ai_consents` ledger, taint and human-only confirmation of agent writes.
 - [`docs/SPEC-OPS.md`](./docs/SPEC-OPS.md): `lumi-ops/1`, the operations layer: one op registry, pure planners `plan(text, args, ctx) → {edits, inverse, result}`, content addresses, the `/ops` executor and server-derived `op:*`/`ai:*` origins (summarised in CRDT protocol §14).
 - [`docs/PERF-BUDGETS.md`](./docs/PERF-BUDGETS.md): **normative** performance budgets and gate policy for every client and the server (keystroke → paint, idle frames, bundle sizes, server live path); it wins over DESIGN-LANGUAGE §7 on numbers.
 - [`docs/SPEC-LFM.md`](./docs/SPEC-LFM.md): LFM 1.1, the pinned markdown dialect (CommonMark + GFM + lumi's Obsidian conventions, soft breaks render as line breaks), the normalised render tree every renderer maps to, reserved syntax for later waves, embed size/alignment (`![[x.png|400|center]]`), and the `spec/vectors/lfm` conformance vectors.
@@ -137,6 +138,7 @@ cd site && npm install && npm run dev
   - Only the right password during a lock gets `423 {"error":"account_locked","retry_after"}` + `Retry-After` (on the admin panel, only for server admins). A wrong password while locked stays `401 invalid_credentials` and doesn't extend the lock; disabled is always `401`.
 - First-boot bootstrap uses `LUMI_ADMIN_USERNAME` + `LUMI_ADMIN_PASSWORD` and only runs while the users table is empty. In production these are created for the first deploy and then deleted from the Gitea org secrets. After that, signup is by invite link.
 - Per-vault custom roles gate every mutation. Seed roles: Admin / Editor / Viewer / Commenter.
+- **AI agents** (`docs/SPEC-AI.md`) use `Authorization: Bearer lpk_…` + `Lumi-Agent-Run`: role ∩ token scope ∩ book `ai_policy`, a default-deny route allowlist (never members/roles/invites/vault.manage/admin), origin `ai:<runtime>`, and destructive or tainted writes wait for a person to approve from a web/apple/tui session.
 - **Admin API:**
   - It lives at `/admin/v1` on a separate listener (`LUMI_ADMIN_ADDR`), with `lpa_` tokens minted only via the CLI.
   - The panel (`web-client/admin`, routes in pt-BR) is a BFF: the token stays server-side, and the browser holds the cookie `__Host-lumi_admin` (HttpOnly, SameSite=Strict, ≤12 h).
@@ -158,8 +160,9 @@ cd site && npm install && npm run dev
 - `internal/metrics`: opt-in Prometheus `/metrics`.
 - `internal/fswatch`: fsnotify, diff-merges external edits into the CRDT.
 - `internal/admin`: admin API.
+- `internal/agent`: `lpk_` agent tokens, route allowlist, `ai_policy`, consents, runs/taint and confirmations (`server/docs/AI.md`).
 - `internal/storage/{fs,pg}` and `internal/domain`.
-- `migrations/`: up to `0013_ops` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`, 0013 `changesets`, `op_requests`, `sessions.client`, `note_yjs_updates.changeset_id`). Numbering is by merge order with no gaps or reserved ranges (`scripts/check-migrations.sh` in CI); sealed books take the next free numbers when they merge.
+- `migrations/`: up to `0015_ai_policy` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`, 0013 `changesets`, `op_requests`, `sessions.client`, `note_yjs_updates.changeset_id`, 0014 `agent_tokens`/`agent_runs`/`ai_confirmations`, 0015 `vaults.ai_policy` + `ai_consents`). Numbering is by merge order with no gaps or reserved ranges (`scripts/check-migrations.sh` in CI); sealed books take the next free numbers when they merge.
 - Opt-in env: `LUMI_PUBLISH_ENABLED` (serve publish mirrors), `LUMI_METRICS_ADDR` (Prometheus listener; keep it on loopback), `LUMI_METRICS_VAULT_LABELS` (per-vault labels), `LUMI_MIRROR_ERASURE_SLA` (default `24h`; older pending deletes flag `erasure_lagging`).
 - `third_party/y-crdt/`: submodule, yrs v0.26.0.
 

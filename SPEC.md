@@ -468,7 +468,18 @@ DELETE /api/vaults/:vault/notes/:id
 GET    /api/vaults/:vault/notes/:id/outline → note.outline, ETag        (docs/SPEC-OPS.md §10.8)
 GET    /api/vaults/:vault/notes/:id/structure → board.read | canvas.read, ETag
 POST   /api/vaults/:vault/ops               → registry ops executor     (each op's caps; SPEC-OPS §10)
-POST   /api/changesets/:id/revert           → undo an executor changeset (owner; SPEC-OPS §12)
+POST   /api/changesets/:id/revert           → undo an executor changeset (owner; an lpk_ only its own; SPEC-OPS §12)
+
+POST   /api/agent-tokens                    → mint an lpk_ agent token, shown once (session only; docs/SPEC-AI.md §2)
+GET    /api/agent-tokens                    → list (session only)
+DELETE /api/agent-tokens/:id                → revoke (session only)
+GET    /api/agent-tokens/self               → the lpk_'s own scope per book
+GET    /api/vaults/:vault/ai-policy         → off | read | allowed, effective, shared, set_by (member)
+PUT    /api/vaults/:vault/ai-policy         →                  (capability: vault.manage, session only)
+GET    /api/ai/consents                     → AI consent ledger (session only; also /export, PUT, DELETE, DELETE /:id)
+GET    /api/ai/confirmations                → pending agent-write confirmations (session only)
+GET    /api/ai/confirmations/:id            → status (owner's session or the lpk_ that asked)
+POST   /api/ai/confirmations/:id/approve    → a person decides (web/apple/tui session only; also /deny)
 
 GET    /api/vaults/:vault/files/:path       → media (images, attachments)
 POST   /api/vaults/:vault/files             → upload
@@ -479,7 +490,7 @@ WSS    /api/vaults/:vault/notes/:id/sync    → Yjs sync + awareness for note
 WSS    /api/vaults/:vault/events            → vault-level event stream (member changes, etc.)
 ```
 
-All authenticated requests use `X-Lumi-Token: <session>` header. WebSocket upgrades require the same header during the handshake (origin allowlist enforced).
+All authenticated requests use `X-Lumi-Token: <session>` header (or `Authorization: Bearer`). AI agents use `Authorization: Bearer lpk_…` plus `Lumi-Agent-Run`, and reach only the routes of `docs/SPEC-AI.md` §3.4. WebSocket upgrades require the same header during the handshake (origin allowlist enforced).
 
 ## Client surfaces
 

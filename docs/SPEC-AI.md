@@ -65,6 +65,7 @@ The executor runs where the plaintext and the CRDT live; the agent loop runs nex
 
 - `Authorization: Bearer lpk_…` on the public API. `X-Lumi-Token` and `?token=` MUST NOT carry an `lpk_`; a WS upgrade, a ws-ticket mint, the SSE feed and every federation/admin route refuse it.
 - Every `lpk_` request except `GET /api/agent-tokens/self` and `GET /api/ai/confirmations/:id` MUST carry `Lumi-Agent-Run` (§6); without it → `400 agent_run_required`.
+- Route matching is case-insensitive and ignores a trailing slash, like the server's router; `HEAD` follows `GET`.
 
 ## 3. Capabilities
 
@@ -118,7 +119,7 @@ Anything else → `403 {"error": "agent_forbidden"}`. A new route is denied to a
 | `read` | `read` only; writes → `403 ai_policy_read_only` |
 | `allowed` | `read`, `write`, `destructive` (destructive still confirms) |
 
-- Unset (the default) resolves at request time: a **personal** book (one member, not a mirror) is `allowed`; a **shared** book (more than one member, or a federated mirror) is `off`. A book that becomes shared therefore falls back to `off` until an admin decides.
+- Unset (the default) resolves at request time: a **personal** book (one member, not federated) is `allowed`; a **shared** book (more than one member, a federated member, or any active federation link — mirrors included) is `off`. A book that becomes shared therefore falls back to `off` until an admin decides.
 - `GET /api/vaults/:vault/ai-policy` (any member, and the agent) → `{policy, effective, shared, set_by, set_by_username, set_at}`. `PUT /api/vaults/:vault/ai-policy {policy: "off"|"read"|"allowed"|null}` needs `vault.manage` and a session. It emits `vault.updated` with `fields: ["ai_policy"]` and audits `ai_policy.set`.
 - **Banner:** when a shared book's effective policy is not `off`, every client MUST show members a persistent notice: "A IA está ativada neste livro por <set_by_username> (<leitura|leitura e escrita>)." with a link to the book settings.
 
@@ -167,7 +168,7 @@ A request from an `lpk_` that would write needs confirmation when **any** op is 
    ```
    It stores `ai_confirmations (id, secret_hash, token_id, user_id, vault_id, run_id, request_sha256, reasons, summary, status, created_at, expires_at = +120 s, decided_at, decided_by_client, used_at)` and sends the feed event `ai.confirm` to the user's own streams.
 2. **A human decides from a session.** `GET /api/ai/confirmations` lists the user's pending ones; `POST /api/ai/confirmations/:id/approve` or `/deny`. Both need a session whose client kind is `web`, `apple` or `tui` — never an `lpk_` (`403 agent_forbidden`) and never a `cli` session (`403 confirmation_needs_app`): scripts do not stand in for a person.
-3. The harness waits (`GET /api/ai/confirmations/:id` → `{status: pending|approved|denied|expired|used}`, polled at ≤ 1/s) and re-sends the **same** request with `confirm_token`. The server redeems it only if: the secret matches, the confirmation belongs to this token, the request hash (canonical body without `idempotency_key` and `confirm_token`) matches, the status is `approved`, it has not expired and was never used. Redemption marks it used atomically; then the request runs normally.
+3. The harness waits (`GET /api/ai/confirmations/:id` → `{status: pending|approved|denied|expired|used}`, polled at ≤ 1/s) and re-sends the **same** request with `confirm_token`. The server redeems it only if: the secret matches, the confirmation belongs to this token, the request hash (canonical body without `idempotency_key` and `confirm_token`) matches, the status is `approved`, it has not expired and was never used. Redemption marks it used atomically; then the request runs normally. The check runs after the idempotency lookup (`SPEC-OPS` §10.4): re-sending an applied request with the same `idempotency_key` replays the stored response without asking again.
 4. Otherwise: `pending` → `409 confirmation_pending`; `denied` → `403 confirmation_denied`; expired, used or mismatched → a fresh `409 needs_confirmation`.
 
 Audit: `ai.confirm.request`, `ai.confirm.approve`, `ai.confirm.deny` (ids, op names, reasons; never text).
@@ -182,7 +183,7 @@ Audit: `ai.confirm.request`, `ai.confirm.approve`, `ai.confirm.deny` (ids, op na
 ### 6.5 Changesets and revert
 
 - Every applied agent request is a changeset (`SPEC-OPS` §12) carrying `agent_token_id` and `run_id`.
-- "Desfazer alteração da IA": the user (any of their sessions) reverts with `POST /api/changesets/:id/revert`. An `lpk_` may revert only changesets it created; an agent revert needs no confirmation (it restores the state before the agent's own write, under the drift check) but counts toward the write limit. Revert origin is `ai:<runtime>:revert` for agents, `op:<client>:revert` for people.
+- "Desfazer alteração da IA": the user (any of their sessions) reverts with `POST /api/changesets/:id/revert`. An `lpk_` may revert only changesets it created; an agent revert needs no confirmation (it restores the state before the agent's own write, under the drift check) but counts toward the write limit. The revert origin is `<original origin>:revert` whoever reverts (`SPEC-OPS` §10.5), so the undo of an AI change is `ai:<runtime>:revert`; an agent revert passes the book gate (§3–§5) again.
 
 ## 7. Origins, feed, limits, audit
 
@@ -247,5 +248,5 @@ Remote HTTP MCP with OAuth 2.1 (deferred to 3.1 of the product); CLI token mint;
 | Piece | State |
 |---|---|
 | This spec | done (2026-12-02) |
-| Server: tokens, policy, consents, confirmations, taint, limits, feed (WP 3.1) | in progress (`lumi-server` `p3/w3-ai-tokens`) |
+| Server: tokens, policy, consents, confirmations, taint, limits, feed (WP 3.1) | done on `lumi-server` `p3/w3-ai-tokens` (`internal/agent`, migrations `0014_agent_tokens`, `0015_ai_policy`, `server/docs/AI.md`). Tested: every route of the API with a fully scoped token (only §3.4 passes), the intersection, policy defaults, consent precedence, confirmation single use / expiry / human-only decision, taint, origin, the per-token limit, consent erase/export; Postgres 16 store test; a live `curl` run against the binary. Open: CLI mint, app UI (token sheet, consent prompt, confirmation dialog, banner), `scripts/e2e-ai.sh` with `lumi mcp` |
 | `lumi mcp` (WP 3.2) | in progress (`lumi-tui`) |
