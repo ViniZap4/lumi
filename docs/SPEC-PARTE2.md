@@ -263,3 +263,5 @@ Owner: *"quero que seja possível de fácil linkar títulos e subtítulos, e com
 **Suggestions** (§13): `[[nota#` and `![[nota#` list the target's headings, `#^` its block ids; heading items also match by slug (`![[plano#titulo-x`).
 
 **Keys.** `Space y` is the link-copy group (SPEC-KEYMAP §3.1): `Space y h` heading, `Space y b` block, in `editor.normal`, web and Mac. The TUI edits in `$EDITOR` and has neither.
+
+**Web implementation (2026-12-01):** `web-client/src/lib/transclusion/`: `fragment.ts` (pure, vector-tested), `expand.ts` (the walk's budget), `transclude.ts` (lazy DOM pass over the `div.md-embed-note` cards `markdown.ts` renders), `host.svelte.ts` (the book host in Svelte context: live session text, else the note-content cache by `updated_at`), `reveal.ts` (scroll and flash), `block-link.ts` + `copy-link.ts` (`Space y h` / `y b`, `:copylink heading|block`), `action.ts` (Kanban cards, canvas nodes). Live uses the `liveTransclusion` facet of `live-preview.ts`; the publish reader sets its own host, which resolves published notes only.
