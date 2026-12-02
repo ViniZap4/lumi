@@ -241,12 +241,15 @@ The server MUST test: every hard-floor and allowlist denial; the intersection ma
 
 ## 13. Not in 3.1
 
-Remote HTTP MCP with OAuth 2.1 (deferred to 3.1 of the product); CLI token mint; R4; embeddings; book admins reverting other members' AI changesets.
+Remote HTTP MCP with OAuth 2.1 (deferred to 3.1 of the product); R4; embeddings; book admins reverting other members' AI changesets.
 
 ## 14. Status
 
 | Piece | State |
 |---|---|
 | This spec | done (2026-12-02) |
-| Server: tokens, policy, consents, confirmations, taint, limits, feed (WP 3.1) | done on `lumi-server` `p3/w3-ai-tokens` (`internal/agent`, migrations `0014_agent_tokens`, `0015_ai_policy`, `server/docs/AI.md`). Tested: every route of the API with a fully scoped token (only §3.4 passes), the intersection, policy defaults, consent precedence, confirmation single use / expiry / human-only decision, taint, origin, the per-token limit, consent erase/export; Postgres 16 store test; a live `curl` run against the binary. Open: CLI mint, app UI (token sheet, consent prompt, confirmation dialog, banner), `scripts/e2e-ai.sh` with `lumi mcp` |
-| `lumi mcp` (WP 3.2) | in progress (`lumi-tui`) |
+| Server: tokens, policy, consents, confirmations, taint, limits, feed (WP 3.1) | done (`lumi-server`: `internal/agent`, migrations `0014_agent_tokens`, `0015_ai_policy`, `server/docs/AI.md`). Tested: every route of the API with a fully scoped token (only §3.4 passes), the intersection, policy defaults, consent precedence, confirmation single use / expiry / human-only decision, taint, origin, the per-token limit, consent erase/export; Postgres 16 store test; a live `curl` run against the binary; `scripts/e2e-ai.sh` (76 checks: Postgres 16 + server + `lumi ai` + `lumi mcp` over stdio, approval through a pty). Open: `ConfirmView` could carry `token_name`/`runtime`; revert drift is offset-based, so an unrelated earlier edit in the same note can make an agent revert `stale_address` |
+| `lumi mcp` (WP 3.2) | done (`lumi-tui`): one tool per registry op (MCP alias names, read-only/destructive/idempotent annotations) plus `lumi_books`, `lumi_changes`, `lumi_undo`; resources and the six harness prompts; `--read-only`, `--book`; Bearer `lpk_` + `Lumi-Agent-Run` per process; never reads `tokens.yaml` once an `lpk_` is configured, and with no token bound books are refused (`--session` opts into the old fallback); `needs_confirmation` → progress/log notice, polls the confirmation ≤ 1/s, re-sends with `confirm_token` once (the token never reaches the model). go-sdk v1.4.1 (+2.6 MB); start ~16 ms, local read < 1 ms. Skill: `tui-client/docs/claude-code/skills/lumi/SKILL.md` |
+| CLI `lumi ai` | done (`lumi-tui`): `token create/list/revoke` (lpk_ shown once, saved to `agent-tokens.yaml` 0600 on request, consent asked), `pending`, `approve`/`deny` (only with an interactive terminal, typing `sim`), `policy`, `consent list/set/erase/export` |
+| Web control surface | done (`lumi-web`): Settings → IA e agentes (tokens, consents, export/erase, activity), book settings IA tab (policy for `vault.manage`), shared-book banner, non-blocking confirmation card (Enter never approves; Esc tucks it, never denies), owner toast "Desfazer alteração da IA"; all lazy chunks |
+| Mac control surface | done (`lumi-apple`): same surfaces in Settings and book settings; confirmation overlay (Aprovar click-only, armed after 0.8 s; Return/Enter/Space swallowed; Esc = Recusar), Dock badge + bounce in background, "Gravar para o lumi mcp" writes `agent-tokens.yaml` 0600 |
