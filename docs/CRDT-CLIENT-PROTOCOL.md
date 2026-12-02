@@ -8,7 +8,9 @@ replica acks, the `/state-vector` endpoint) was added with server migration
 and `1012 mirror_rebuild` in §5) and the JSON-in-text canvas rules (§13.1)
 were added on 2026-11-25 with server mirrors M2. §14 (operations: typed ops, content
 addresses, the `/ops` executor and server-derived `op:*`/`ai:*` origins) was
-added on 2026-11-26 with `docs/SPEC-OPS.md` (Phase 3 WP 2.1). Passages below that say "today"/"proposed"
+added on 2026-11-26 with `docs/SPEC-OPS.md` (Phase 3 WP 2.1). §15 (32-bit client
+IDs, close reason `client_id_alias`) was added on 2026-12-02 after the "Exemplos"
+duplication incident. Passages below that say "today"/"proposed"
 describe the pre-wave-1b server and are kept for history.
 Source of truth read for this spec: `server/internal/crdt/{crdt.go,registry.go}`,
 `server/internal/wsync/{handler.go,hub.go,protocol.go}`,
@@ -240,6 +242,8 @@ lastServerSV)), origin}`. After a 2xx it sets `lastServerSV` to the returned
     `4403` with reason `read_only` on a read socket means the client sent a
     doc-changing update. It is **terminal**: no reconnect loop; show the
     note read-only and let the user reload it.
+    `4403` with reason `client_id_alias` means the client re-sent the
+    server's items under aliased 32-bit client IDs (§15). Also terminal.
   - `4404`: note deleted.
   - `1008`: policy, the per-user concurrent-socket cap (10).
   - `4409`: **client-side only**, never sent by the server. The client
@@ -811,3 +815,45 @@ last-writer-wins, carried in federation `noteMeta2`). Whole-file planners
 - Every implementation (Go server + TUI, TS web, Swift Apple) MUST pass
   `lumi-spec/ops/vectors/*.json` in CI: expected edits **and** inverse,
   ≥ 10 concurrency pairs and ≥ 5 non-BMP cases.
+
+## 15. Client IDs
+
+**Rule:** every replica authors CRDT items only under client IDs in
+`1..2^32-1`. Yjs already does (random uint32). The server sets the yrs
+client ID explicitly (`crdt.NewDoc`), because yrs >= 0.19 defaults to a
+53-bit ID.
+
+**Why.** The Apple client's CRDT is yswift 0.2.1, which embeds yrs 0.18.2.
+yrs 0.18 decodes a struct's client ID as a u32 lib0 varint with a wrapping
+shift (`num |= (b & 0x7f).wrapping_shl(7*i)`), so an ID `k >= 2^32` is stored
+as `alias32(k)`, while it decodes a state vector's clients as u64. Every note
+whose items the server authored (create, `/ops`, lazy init, fs-watcher
+merges, TUI `/diff`) therefore reached the Mac under aliased IDs, and the
+next time the Mac answered a SyncStep1 (any reconnect or reopen of an edit
+session) its SyncStep2, a diff against the server's real state vector,
+carried the **whole text again** under the aliases. The server merged it as
+a second copy. Five of seven notes of the "Exemplos" book duplicated this
+way on 2026-12-02, plus `test.canvas` in the `test` book; the aliased client
+IDs equal `alias32` of the server's IDs exactly
+(`851754565545425 → 2421403641`, and so on).
+
+**Server guard.** Before applying a peer update (WS, REST `update`,
+federation), the server refuses it when it authors items under, or
+references, `alias32(k)` for a client `k >= 2^32` of the document, unless
+`alias32(k)` is already a client there (a note duplicated before the guard).
+WS closes `4403 client_id_alias`, REST answers `422 {"error":"client_id_alias"}`.
+Persisted state is never checked on replay.
+
+**Apple.** `LumiCRDT` learns the server's large IDs from incoming updates and
+state vectors and translates at the boundary: outgoing updates and state
+vectors name the real IDs, and a peer state vector is aliased before yrs 0.18
+computes a diff from it (`ClientIDMap`). The lineage check reads
+acknowledgements stored by older builds under the aliases as the real IDs.
+yrs 0.18 cannot keep `k` and `alias32(k)` apart, so a note that already holds
+both (a duplicated note) is only repaired by starting a new history (new
+`crdt_epoch`, §12).
+
+**Conformance:** `lumi-spec/vectors/crdt/clientid.cases.json` (alias pairs
+from the incident, and a SyncStep2 recorded from ywasm 0.18.2 that the server
+must refuse). Server: `internal/crdt/clientid_test.go`,
+`internal/wsync/clientalias_test.go`. Apple: `LumiCRDTClientIDTests.swift`.
