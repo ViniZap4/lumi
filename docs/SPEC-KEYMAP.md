@@ -245,6 +245,16 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `Space` `t` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
 | `Space` `p` | N | `pane.split` dir=vertical kind=preview | dividir | all |  |
 
+**Suggestion popup** (web and Mac editors, INSERT or vim off; SPEC-PARTE2 §13). These keys act only while the popup is open; with it closed, vim's `Ctrl-n`/`Ctrl-p`/`Ctrl-y`, `Tab` and `Esc` are untouched:
+
+| key | popup open |
+|---|---|
+| `<C-n>` / `<Down>` | next item |
+| `<C-p>` / `<Up>` | previous item |
+| `<Tab>`, `<C-y>` | accept |
+| `<CR>` | accept, except a **soft** item (word, closer): then it closes the popup and makes the new line |
+| `<Esc>` | close the popup and stay in INSERT (a second `Esc` leaves). On a soft item, it closes the popup and leaves INSERT in one press, and that word or opener stays closed until the cursor leaves it |
+
 ### Kanban (Reading / Edit)
 
 | keys | contexts | command | label | clients | status |

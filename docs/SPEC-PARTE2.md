@@ -183,7 +183,7 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
 
 "Intellisense" in the note editor: a small popup of completions while typing. Web first; the Mac mirrors this contract. The TUI edits in `$EDITOR` and has no equivalent.
 
-**When it opens.** Only while text is being typed: vim INSERT (or vim off), in Source or Live, on an editable session. Never on a read-only session (Viewer, mirror), never from NORMAL/VISUAL keys, never inside fenced or inline code (except the fence's own info string). Two per-device settings gate it, both on by default: **"Sugestões no Source"** and **"Sugestões no Live"**; the one for the current mode applies. With the setting off nothing opens by itself, but an explicit request (⌘K / `:link`, `Ctrl-Space`) still opens the link picker.
+**When it opens.** Only while text is being typed: vim INSERT (or vim off), in Source or Live, on an editable session. Never on a read-only session (Viewer, mirror), never from NORMAL/VISUAL keys, never inside fenced or inline code (except the fence's own info string). Two per-device settings gate it, both on by default: **"Sugestões no Source"** and **"Sugestões no Live"**; the one for the current mode applies. With the setting off nothing opens by itself, but an explicit request (⌘K / `:link`, `Ctrl-Space`) still opens the link picker. Under them, three sub-toggles (also per device, on by default) switch the v2 providers below: **"Palavras usadas"**, **"Snippets (/)"** and **"Fechar marcações"**. Off means that provider never opens. Web keys: `suggestWords`, `suggestSnippets`, `suggestClosers`. Mac keys: `suggest_words`, `suggest_snippets`, `suggest_closers`.
 
 **Providers.** Each is a pure function `(text before/after the cursor on the line, a few structural flags, book index) → {from, to, items}`; `from…to` is the span the item replaces.
 
@@ -202,6 +202,16 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
 
 Ranking is fuzzy on the listed fields, except tags and frontmatter keys: those must contain the query as typed, because `Enter` accepts and a loose match (`#pro` → `#personal`) would turn a new tag into a wrong one. Triggers that would fire on a bare marker followed by `Enter` (`#`, a fence, a frontmatter key or list item) need at least one character, so `Enter` there still makes a new line.
 
+**Suggestions v2 (owner, 2026-12-01): snippets, closers, words.** These three run only when none of the providers above (nor the `[[` / `[label](` note pickers) claims the caret, in this order: snippets, closers, words. The first that has items wins. The rules are pinned, with an algorithm and conformance cases, in `spec/vectors/suggest` (README + `cases.json`). Both clients run those cases.
+
+| Provider | Trigger (text before the cursor) | Items | Accepting inserts |
+|---|---|---|---|
+| Snippets | `/` + ≥ 1 letter, at line start (after optional indentation, quote markers, a list marker and a task box) or after whitespace. Never inside a word or path (`a/b`, `http://`), never with a letter right after the cursor | the built-in table in the vectors (table, callout, code, task, headings 1–3, quote, divider, link, wikilink, image, date, time, now, math, mermaid, footnote): pt-BR label + keyword, matched on label, keyword and aliases (accent-insensitive: prefix, then substring, then subsequence, then table order). Block items (table, callout, code, task, headings, quote, divider, math, mermaid) only at line start | the body over `/query`: `$0` is the caret, `{{date}}`/`{{time}}` the local clock. Lines 2… repeat the line's indentation and quote markers, with spaces where the list marker was (trailing spaces trimmed on an otherwise empty line). The table is the LFM §3.15 canonical 2×1. `task` after a bare list marker inserts only `[ ] `, and is not offered after a task box. `wikilink`/`image` insert `[[` / `![[` and reopen the popup for that provider |
+| Closers | the innermost inline opener left open on the line, with ≥ 1 non-space character after it: `**` `__` `*` `_` (`_` only at a word boundary, so `snake_case` never triggers) `==` `~~`, an inline code run (the scan ends there), `$` math (not `$5`, `R$ 5`, `$$`), a link label `[` / `![`, a destination `](`, a footnote `[^`. Escapes, closed code spans, URLs, `<…>` and closed pairs are skipped; `[[` belongs to the note picker. Not when the next character is the closer's first, or while the closer is being typed by hand (`**bold*`), nor on a fence line | one row "Fechar **" with the opener's name (negrito, itálico, marcado, riscado, código, matemática, link, nota de rodapé) | the closer at the cursor. A label gets `]()` with the cursor between the parentheses, so the `[label](` note picker opens there (the "link na mão" flow) |
+| Words | a word of ≥ 3 characters ends at the cursor (letters, marks, digits, `-` `_` inside), not after `#` `/` `\` `@` `:` `.`, not in a URL token | words of ≥ prefix + 2 characters that start with the prefix (case- and accent-insensitive), from the open note and the book index bodies, skipping frontmatter, fenced code, code spans, URLs, link destinations and `<…>`. Ranked by count in the open note, then in the book, then shorter. At most 8; the detail is the book count (`12×`) | the word in its most-used spelling over the prefix; an uppercase first letter typed stays uppercase |
+
+Words come from the same idle crawl as tags (no disk), skip the line being typed, keep 5–40-character words only and stop at 20 000 distinct words per book. The word table is rebuilt at idle priority after the open note is rescanned or the crawl finishes, never on a keystroke. A query reads the last built table, so it can be one scan stale.
+
 Emoji shortcodes (`:sm`) are **not** provided: a shortcode table costs tens of KB in the editor path for little gain.
 
 **Book index.** Tags, frontmatter keys, headings, block ids and media targets come from an in-memory index per book: the open note's text (re-scanned off the typing path) plus the other notes' bodies, fetched in the background at idle priority (one at a time, skipped when their `updated_at` has not changed, capped at 500 notes) and refreshed from the notes list the feed already keeps. The index never touches disk and is dropped when the book closes (LGPD: nothing new is persisted). Building it never runs on a keystroke.
@@ -212,11 +222,21 @@ Emoji shortcodes (`:sm`) are **not** provided: a shortcode table costs tens of K
 |---|---|
 | `Ctrl-n` / `↓` | next item |
 | `Ctrl-p` / `↑` | previous item |
-| `Tab` / `Enter` | accept |
+| `Tab` / `Enter` | accept (`Enter` only for items that are not soft, see below) |
+| `Ctrl-y` | accept (vim's completion key; any item) |
 | `Esc` | close the popup and **stay in INSERT**; a second `Esc` leaves INSERT |
 
-With the popup closed none of these keys is touched (vim's own `Ctrl-n`/`Ctrl-p`, `Tab` indent and `Esc` behave as usual). A query still being computed never swallows `Esc`.
+With the popup closed none of these keys is touched (vim's own `Ctrl-n`/`Ctrl-p`/`Ctrl-y`, `Tab` indent and `Esc` behave as usual). A query still being computed never swallows `Esc`.
 
-**Edits.** Accepting is ONE ranged change over the smallest span that differs (common prefix and suffix with the replaced text trimmed), so the CRDT sees a minimal Y.Text delete+insert. Without vim it is its own undo step; with vim it belongs to the INSERT session like any typed text (vim's undo unit). The editor never replaces the line or the document.
+**Soft items (prose safety).** Words and closers open while ordinary prose is typed, so they are soft:
+- Only `Tab` and `Ctrl-y` accept them.
+- `Enter` closes the popup and makes the new line as usual.
+- `Esc` closes the popup and also reaches vim, so it leaves INSERT in one press: a passive popup must not cost a second `Esc`.
+- After `Esc`, the popup stays closed for that word or opener until the cursor leaves it: before its start, onto another line, or, for a word, past a non-word character.
+- When a soft row shares the popup with notes (`[label](dest` lists notes and "Fechar )"), the soft row sorts last.
 
-**Performance.** The query is debounced ≤ 30 ms; the trigger test is a regex over the current line. Providers live in a lazily imported chunk loaded at the first trigger, so the editor chunk only grows by the glue. Keystroke → paint stays within PERF-BUDGETS.
+Every other item (links, tags, headings, snippets, callouts, fences, frontmatter) keeps `Tab`/`Enter` and the two-step `Esc`.
+
+**Edits.** Accepting is ONE ranged change over the smallest span that differs (common prefix and suffix with the replaced text trimmed), so the CRDT sees a minimal Y.Text delete+insert. A multi-line snippet is still that one change, and then the cursor moves to its `$0`. Without vim it is its own undo step; with vim it belongs to the INSERT session like any typed text (vim's undo unit). The editor never replaces the line or the document.
+
+**Performance.** The query is debounced ≤ 30 ms; the trigger test is a regex over the current line (v2 adds `/letter`, an opener character on the line and a 3-character word at the cursor, each tested only when its sub-toggle is on, and never while an `[[` is open). Providers live in a lazily imported chunk loaded at the first trigger, so the editor chunk only grows by the glue. Keystroke → paint stays within PERF-BUDGETS.
