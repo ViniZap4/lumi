@@ -245,8 +245,8 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `Space` `f` `f` | N | `palette.open` scope=notes | comandos | all | Q7 |
 | `Space` `t` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
 | `Space` `p` | N | `pane.split` dir=vertical kind=preview | dividir | all |  |
-| `Space` `y` `h` | N | `link.copy.heading` | copiar link do título | web, apple | Q7 |
-| `Space` `y` `b` | N | `link.copy.block` | copiar link do bloco | web, apple | Q7 |
+| `Space` `y` `h` | N | `link.copy.heading` | copiar link do título | web, apple |  |
+| `Space` `y` `b` | N | `link.copy.block` | copiar link do bloco | web, apple |  |
 
 **Suggestion popup** (web and Mac editors, INSERT or vim off; SPEC-PARTE2 §13). These keys act only while the popup is open; with it closed, vim's `Ctrl-n`/`Ctrl-p`/`Ctrl-y`, `Tab` and `Esc` are untouched:
 
