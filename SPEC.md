@@ -421,6 +421,45 @@ Lumi handles personal data (usernames, display names, optional email, note conte
 4. Existing-user case: same URL surfaces a "log in to join" alternative; `POST /api/invites/:token/accept` with auth header attaches membership.
 5. Server-admin policy: a deploy-time env var `LUMI_REGISTRATION = invite-only | open` controls whether non-invited signups are accepted. Default: `invite-only`.
 
+### Files (attachments v1)
+
+Binary files (images, media, PDF) live in the book directory as ordinary files, outside the CRDT. The filesystem is the source of truth for their bytes; Postgres (`vault_files`, migration 0016) only logs each API write at a vault seq so the feed and `/changes` can announce it.
+
+**Paths.** Book-relative, the note path rules minus the note extension: UTF-8, at most 1024 bytes, no leading `/`, no backslash, NUL or control characters, no empty segment, no segment starting with `.` (so never `.`, `..`, a hidden file or `.lumi/`), no segment with leading/trailing spaces. The URL carries the path percent-encoded per segment (`attachments/colado%202.png`); the server decodes exactly once. A symlinked file is refused, and a parent that resolves outside the book or under a dot directory is refused (`fs.SafeJoin` + resolved-parent check).
+
+**Allowlist.** Extension (case-insensitive) AND content signature must agree, else `415 {"error":"unsupported_type"}`:
+
+| Extensions | Content-Type served | Signature |
+|---|---|---|
+| png | image/png | `\x89PNG\r\n\x1a\n` |
+| jpg, jpeg | image/jpeg | `FF D8 FF` |
+| gif | image/gif | `GIF87a` / `GIF89a` |
+| webp | image/webp | `RIFF....WEBP` |
+| avif | image/avif | ISO BMFF `ftyp` with brand `avif`/`avis` |
+| mp4 / m4a | video/mp4 / audio/mp4 | ISO BMFF `ftyp` (not an image or `qt  ` brand) |
+| mov | video/quicktime | `ftyp` or a leading QuickTime atom |
+| webm | video/webm | EBML `1A 45 DF A3` |
+| mp3 | audio/mpeg | `ID3` or an MPEG frame sync |
+| ogg | audio/ogg | `OggS` |
+| wav | audio/wav | `RIFF....WAVE` |
+| pdf | application/pdf | `%PDF-` |
+
+No SVG, HTML or anything scriptable in v1. Notes (`.md`, `.canvas`) are never reachable through these routes (415): they go through the notes API and the CRDT.
+
+**PUT** `/api/vaults/:vault/files/*path`, raw body, any `Content-Type` (the stored type comes from the extension). Capabilities: membership first (non-members get 403 before any path is looked at), then `note.create` for a new path, `note.edit` to overwrite; a caller without `note.edit` can only ever create (the write is create-only even if the path appears meanwhile). `If-None-Match: *` makes the write create-only: an existing path → `412 {"error":"exists"}` (clients retry with a ` 2`, ` 3` suffix). Size limit `LUMI_MAX_FILE_MB` (default 25): a larger `Content-Length` → `413 {"error":"file_too_large","max_bytes":N}` before reading; a chunked body is cut at the limit with the same 413. The body streams into a hidden temp file in the destination directory (`.lumi-upload-*`), is sniffed and hashed on the way, and lands with one rename (a hard link for create-only writes, so two racing creates cannot both win). Response `201` (created) or `200` (replaced): `{"path","size","mime","sha256","updated_at"}` plus `ETag`.
+
+**GET** `/api/vaults/:vault/files/*path` (and HEAD), `note.read` (Viewers and mirror books included). Headers: the exact `Content-Type` above, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Content-Disposition: inline`, `Cache-Control: private, no-cache`, `ETag: "<sha256 hex>"` (strong), `Accept-Ranges: bytes`, `Last-Modified`. `If-None-Match` matching → 304. One `Range: bytes=a-b | a- | -n` → 206 with `Content-Range`; several ranges → the whole file (200); unsatisfiable → `416` with `Content-Range: bytes */size`; `If-Range` with another validator → the whole file. Missing → 404. CORS exposes `ETag`, `Content-Range`, `Accept-Ranges`, `X-Lumi-Truncated` and allows `If-None-Match`, `If-Range`, `Range`.
+
+**List** `GET /api/vaults/:vault/files?prefix=dir/`, `note.read`: a JSON array `[{"path","size","mime","sha256","updated_at"}]` in path order of every allow-listed file on disk under the book (files dropped on disk directly included; hidden entries, symlinks, notes and other types skipped). `prefix` is a plain string prefix of the path (validated like a path; `../` → 400). At most 10 000 entries; a cut listing sets `X-Lumi-Truncated: true`.
+
+**DELETE** `/api/vaults/:vault/files/*path`, `note.delete` → 204; missing → 404.
+
+**Feed and `/changes`.** Every PUT and DELETE bumps the vault seq (`vault.head` on the account feed, like a note change; no path ever goes over the feed). `GET /api/vaults/:vault/changes` gains a `"files"` array: `{"kind":"file","path","op":"put"|"delete","sha256","size","seq"}` (`sha256`/`size` only on put), merged in seq order with `notes` and `deleted` and counted in the same `limit`. **Clients advance their cursor to the highest `seq` across all three arrays.** Only the latest change of a path is kept; delete rows prune with note tombstones (30 days) and raise `tombstone_floor`. Files changed on disk behind the server's back are not logged (they show up in the next list) and the fs-watcher never imports them into the CRDT.
+
+**Not in v1.** `lpk_` agent tokens (refused: not on the SPEC-AI allowlist, and session-only in the handler), SVG/HTML, federation / one-way mirrors / publish mirrors (files are not carried to peers; a mirror book only serves what is on its own disk), vault copy of files, offline file cache in clients, quotas.
+
+**Audit.** `file.put` `{path,size,sha256,mime,created}` and `file.delete` `{path,size}`.
+
 ## API surface (REST, summary)
 
 ```
@@ -481,8 +520,10 @@ GET    /api/ai/confirmations                → pending agent-write confirmation
 GET    /api/ai/confirmations/:id            → status (owner's session or the lpk_ that asked)
 POST   /api/ai/confirmations/:id/approve    → a person decides (web/apple/tui session only; also /deny)
 
-GET    /api/vaults/:vault/files/:path       → media (images, attachments)
-POST   /api/vaults/:vault/files             → upload
+PUT    /api/vaults/:vault/files/*path       → upload raw bytes, 201 new / 200 replaced (note.create new, note.edit overwrite; session only)
+GET    /api/vaults/:vault/files/*path       → bytes, ETag/304, Range         (note.read; see "Files (attachments v1)")
+GET    /api/vaults/:vault/files?prefix=dir/ → [FileInfo]                     (note.read)
+DELETE /api/vaults/:vault/files/*path       → 204                            (note.delete)
 
 GET    /api/vaults/:vault/audit             → audit log     (capability: audit.read)
 

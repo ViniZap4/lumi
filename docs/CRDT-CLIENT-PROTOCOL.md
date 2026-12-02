@@ -47,7 +47,7 @@ Keywords MUST / MUST NOT / SHOULD follow RFC 2119.
 | Item | Value |
 |---|---|
 | Live endpoint | `GET /api/vaults/:vault/notes/:id/sync` upgraded to WebSocket. Auth is `?token=` (WS) and the server checks capability `note.edit` before the upgrade. Optional `?client_id=<uuid>` sets presence identity. |
-| Framing | y-protocols v1, binary frames only (text frames ignored). Max frame 1 MiB. Idle read deadline 60 s, reset by any frame or pong. |
+| Framing | y-protocols v1, binary frames only (text frames ignored). Max frame 1 MiB. Idle read deadline 60 s, reset by any frame or pong. Every 15 s the server pings, and on a socket with no other traffic it also sends an empty awareness update `[1,1,0]` (keeps y-websocket's 30 s silence rule satisfied; clients ignore it). Per-user socket cap 32 (`LUMI_WS_MAX_USER_CONNECTIONS`); past it the server closes with 1008 and clients retry after 30–60 s with a notice, never treating 1008 as final. |
 | Message types | `0` Sync (`0` Step1 sv, `1` Step2 update, `2` Update), `1` Awareness (opaque relay, no server register). The server's `3`=Auth and `4`=QueryAwareness differ from y-websocket's (`2`=Auth, `3`=QueryAwareness), see §10 S8. |
 | Server handshake | On join the server sends **SyncStep1(server sv)** first. On a client Step1 it replies **Step2(diff since client sv)**. The server treats client Step2 and Update the same way: apply, persist, fan out to the other subscribers (never echoed to the sender), schedule the disk mirror. |
 | Doc layout | One root `Y.Text` named **`content`** holds the whole markdown body. Frontmatter is NOT in the CRDT. Updates are lib0 **v1** encoding. |
@@ -55,7 +55,7 @@ Keywords MUST / MUST NOT / SHOULD follow RFC 2119.
 | Server init | `Registry.InitFromText` runs at note create, vault copy and federation import. It builds a fresh doc, inserts the body under the server's random clientID, and stores it as the snapshot. |
 | Persistence | Every applied update is appended to `note_yjs_updates` and fires the federation persist hook. The log compacts into the snapshot at 200 rows or 1 MiB. |
 | Disk mirror | Live updates are mirrored to the `.md` file (frontmatter preserved) after a 500 ms debounce. FS-watcher edits enter the live room as a prefix/suffix `ApplyTextDiff`. |
-| REST | `GET …/snapshot` → `{id,path,text,vector_clock}` (vector_clock = base64 state vector). `POST …/diff` takes `{text, base_clock?, origin?}`, which is diffed against the server's current text, so it is LWW; `base_clock` is ignored today. It also takes `{update, origin?}`, a raw lib0-v1 update applied as a CRDT merge. *(Superseded: see §10 for `state`/`base_state`, §12 for `crdt_epoch` and `GET …/state-vector`.)* |
+| REST | `GET …/snapshot` → `{id,path,text,vector_clock}` (vector_clock = base64 state vector). `POST …/diff` takes `{text, base_clock?, origin?}`, which is diffed against the server's current text, so it is LWW; `base_clock` is ignored today. It also takes `{update, origin?}`, a raw lib0-v1 update applied as a CRDT merge. *(Superseded: see §10 for `state`/`base_state`, §12 for `crdt_epoch` and `GET …/state-vector`.)* `GET …/content` serves the live doc's body while the note has an active room (the file mirror lags ~500 ms). |
 
 ---
 

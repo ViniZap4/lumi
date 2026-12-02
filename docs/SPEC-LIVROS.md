@@ -156,7 +156,7 @@ data: {"after_ms":0}
 | Evento | Quando | O cliente faz |
 |---|---|---|
 | `hello` | Primeiro evento de toda conexão. Lista todos os vaults que a conta pode ler. | Reconcilia: livros novos (§2.4), papéis e `changes` de cada livro com `seq > cursor`. Um livro ligado a esta conta que não aparece = `revoked`. |
-| `vault.head` | Qualquer mudança em notas (criar, editar conteúdo, mover, renomear, apagar, copiar para dentro), venha de onde vier: cliente, fs-watcher ou federação. | Se `seq > cursor`, chama `GET …/changes?after=cursor`. |
+| `vault.head` | Qualquer mudança em notas (criar, editar conteúdo, mover, renomear, apagar, copiar para dentro), venha de onde vier: cliente, fs-watcher ou federação. Também o envio ou a remoção de um anexo pela API (`PUT`/`DELETE …/files/*`). | Se `seq > cursor`, chama `GET …/changes?after=cursor`. |
 | `vault.access` | A conta ganhou acesso (convite aceito em outro aparelho, cópia recebida, transferência) ou o papel mudou. | Cria o livro, ou atualiza `can_edit` e o estado "Somente leitura". |
 | `vault.updated` | Mudou nome, dono, lista de federações ou status de federação (`severed`). | Refaz `GET /api/vaults/:vault`. |
 | `vault.revoked` | `reason`: `removed` (saiu dos membros), `deleted`, `severed_unreadable` (o seguidor perdeu a réplica). | Fecha o editor, marca o livro e oferece **[Remover da lista]**. Uma pasta espelho, se houver, fica. |
@@ -202,7 +202,7 @@ CREATE INDEX note_tombstones_vault_seq_idx ON note_tombstones (vault_id, seq);
 |---|---|
 | `GET /api/info` (pública) | `{"name","version","protocol":1,"public_key","registration"}`. Reaproveita a chave de `server_keys` e substitui `/api/federation/identity` para os clientes. Usada para adicionar servidor e para detectar URLs duplicadas. |
 | `GET /api/vaults` | Cada vault ganha `head`, `role`, `can_edit` e `federation: {"role":"home"\|"follower"\|null,"home_url","status"}`. |
-| `GET /api/vaults/:vault/changes?after=N&limit=500` | `{"notes":[NoteSummary + "change_seq"],"deleted":[{"id","seq"}],"head","more"}` em ordem de `seq`. `limit` máximo 1000, paginação por cursor, nunca `OFFSET`. Exige `note.read`. Se `N < tombstone_floor`, responde `410 {"error":"resync_required","head"}`. O cliente então lê `head` **antes**, lista tudo com `GET …/notes` e grava o cursor = esse `head`. As mudanças que caírem no meio voltam no próximo `changes`, e reaplicar é idempotente. `after=0` = tudo. |
+| `GET /api/vaults/:vault/changes?after=N&limit=500` | `{"notes":[NoteSummary + "change_seq"],"deleted":[{"id","seq"}],"files":[{"kind":"file","path","op","sha256","size","seq"}],"head","more"}` em ordem de `seq`. `files` (anexos, SPEC.md "Files") entra no mesmo `limit`; o próximo cursor é o maior `seq` entre as três listas. `limit` máximo 1000, paginação por cursor, nunca `OFFSET`. Exige `note.read`. Se `N < tombstone_floor`, responde `410 {"error":"resync_required","head"}`. O cliente então lê `head` **antes**, lista tudo com `GET …/notes` e grava o cursor = esse `head`. As mudanças que caírem no meio voltam no próximo `changes`, e reaplicar é idempotente. `after=0` = tudo. |
 | `DELETE /api/auth/sessions/current` | Já existe como logout. Passa a publicar `session.ended` no barramento interno. |
 
 ### 3.6 Lado do servidor: pacote `internal/feed`
