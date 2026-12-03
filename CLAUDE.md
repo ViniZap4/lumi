@@ -20,6 +20,7 @@ Specs and contracts (read before touching sync or books):
 - [`docs/SPEC-LFM.md`](./docs/SPEC-LFM.md): LFM 1.1, the pinned markdown dialect (CommonMark + GFM + lumi's Obsidian conventions, soft breaks render as line breaks), the normalised render tree every renderer maps to, reserved syntax for later waves, embed size/alignment (`![[x.png|400|center]]`), and the `spec/vectors/lfm` conformance vectors.
 - [`docs/SPEC-DATES.md`](./docs/SPEC-DATES.md): **normative** dates: the shared date-token reader (Tasks, Dataview, Kanban, reminders, frontmatter), recurrence, `date.set`/`agenda.read`/`daily.open`, agenda/calendar views, reminders and the `lpc_` ICS feed.
 - [`docs/SPEC-TEMPLATES.md`](./docs/SPEC-TEMPLATES.md): **normative** templates (`Modelos/`, Obsidian-compatible placeholders, one shared renderer), folder rules in book settings, `template.*` and `task.promote`.
+- [`docs/SPEC-PROJECTS.md`](./docs/SPEC-PROJECTS.md): **normative** project management in markdown (projects, backlog, sprints, milestones, epics, issues, roadmap, velocity) and the task status registry (`[/]`, `[-]`, `[!]`, compound `[x!]`).
 - [`docs/SPEC-PARTE2.md`](./docs/SPEC-PARTE2.md): part 2 UX and format contract (floating explorer, note splits, hover preview, Kanban, JSON Canvas, `lumi://` + `lumi open`, admin user login).
 - [`docs/SPEC-LIVROS.md`](./docs/SPEC-LIVROS.md): the books model. It covers the account key `(server_url, username)`, the shared `~/.config/lumi/books.yaml` (byte-identical between Apple and TUI), the SSE feed `GET /api/events`, `GET /api/vaults/:id/changes?after=N` and the 7-state sync status. It ends with the owner's decisions.
 - `server/docs/ADMIN.md` (pt-BR): admin API and `lpa_` tokens.
@@ -162,6 +163,7 @@ cd site && npm install && npm run dev
 - `internal/metrics`: opt-in Prometheus `/metrics`.
 - `internal/fswatch`: fsnotify, diff-merges external edits into the CRDT.
 - `internal/admin`: admin API.
+- `internal/favicons`: authenticated `GET /api/favicons/:host` proxy (SSRF-guarded, disk cache) so clients never contact third-party sites.
 - `internal/calendar`: `lpc_` calendar tokens and the public ICS feed `GET /api/calendars/<token>.ics` (docs/SPEC-DATES.md); the agenda index lives in `internal/notes`.
 - `internal/agent`: `lpk_` agent tokens, route allowlist, `ai_policy`, consents, runs/taint and confirmations (`server/docs/AI.md`).
 - `internal/storage/{fs,pg}` and `internal/domain`.

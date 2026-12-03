@@ -1,10 +1,11 @@
-# LFM 1.2: lumi-flavoured markdown
+# LFM 1.3: lumi-flavoured markdown
 
 - Status: **normative** for the reader, the split preview, hover cards and every other surface that renders a markdown note as prose, on web, Mac and TUI. Phase 3, WP 1.8 (pulled forward into wave 0/1).
 - Decided by the owner on 2026-11-26 (`docs/phase3/PHASE3-PROPOSAL.md` §7): Q8 (a) Obsidian-like soft breaks, Q14 (a) no new language. Research input: `docs/phase3/research/05-language.md`.
 - **LFM 1.1** (owner decision 2026-12-01): embeds take a display size and an alignment, Obsidian-style with `|` (§3.14), and the embed kinds `video`, `audio` and `pdf` (§3.7, §3.11).
 - **LFM 1.2** (owner request 2026-12-01): note transclusion `![[nota#Título]]` / `![[nota#^id]]` gets a defined rendering, block ids `^id` become live (hidden, carried as `"id"`), and heading / block links navigate (§3.16). Everything else is unchanged; §9 lists what moved.
-- Conformance data: `lumi-spec` repo, `vectors/lfm/` (378 vectors in 20 suites, plus `render-tree.schema.json` and `vectors.schema.json`) and `vectors/transclusion/` (fragment extraction, slugs, the depth / cycle / limit walk).
+- **LFM 1.3** (owner request 2026-12-03): task statuses and compound markers (§3.4, `docs/SPEC-PROJECTS.md` §2): `[/]`, `[-]`, `[>]`, `[x!]`… are task items carrying `status` and `modifier`.
+- Conformance data: `lumi-spec` repo, `vectors/lfm/` (403 vectors in 21 suites, plus `render-tree.schema.json` and `vectors.schema.json`), `vectors/transclusion/` (fragment extraction, slugs, the depth / cycle / limit walk) and `vectors/taskstatus/` (the status registry and the checkbox rule).
 - Out of scope: Live Preview decorations (they follow this spec's syntax rules but render in the editor), the Kanban and JSON Canvas note views (`SPEC-PARTE2.md` §5–6), and the programmable layer itself (wave 4). Section 4 only reserves its syntax.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -13,14 +14,14 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 ## 1. The profile
 
-LFM 1.2 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
+LFM 1.3 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
 
 | Extension | Section | Notes |
 |---|---|---|
 | YAML frontmatter | §2.2 | Split off before rendering. The server's rule wins. |
 | Soft line breaks render as line breaks | §3.1 | Q8. Same as Obsidian, unlike GitHub. |
 | Callouts `> [!kind]±`: 11 kinds + 16 aliases, foldable | §3.6 | |
-| Task list items, incl. the empty task | §3.4 | |
+| Task list items, incl. the empty task, task statuses and compound markers | §3.4 | Statuses are Obsidian Tasks custom statuses (1.3); compound markers `[x!]` are a lumi extension. |
 | `==mark==` | §3.5 | |
 | Footnotes `[^id]` / `[^id]: text` | §3.12 | Single-line definitions only. |
 | `#tags` | §3.8 | |
@@ -32,7 +33,7 @@ LFM 1.2 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list item
 | Embed size and alignment `![[x.png\|400\|center]]`, `![alt\|600x300\|right](url)` | §3.14 | 1.1. Size is Obsidian's; alignment is a lumi extension. |
 | Note transclusion `![[nota#Título]]`, block ids `^id`, heading / block links | §3.16 | 1.2. Obsidian syntax. |
 
-Nothing else is part of LFM 1.2. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
+Nothing else is part of LFM 1.3. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
 
 **One renderer per client, one tree.** Each client keeps its own parser (marked on the web, swift-markdown/cmark-gfm on Apple, goldmark via glamour in the TUI). Phase 3 does not unify them (§6 of the proposal). Each client instead ships an adapter that maps its own output onto the render tree (§5), and its CI runs the shared vectors (§7). "Pinned" in this spec means: the vector encodes it, and a client that differs is non-conformant until it changes or the vector is revised by a spec change.
 
@@ -93,9 +94,11 @@ CommonMark lists. The tree records `ordered`, `start` (ordered only), and `tight
 
 ### 3.4 Task list items
 
-- A list item whose content starts with `[ ]`, `[x]` or `[X]` followed by a space, a tab or the end of the line is a task. `checked` is true for `x`/`X`.
+- A list item whose content starts with a **marker** followed by a space, a tab or the end of the line is a task. A marker (1.3) is `[` + a status character + an optional modifier + `]`: the status is any one character except a line break, `[` or `]` (` `, `x`, `X`, `/`, `-`, `>`, `!`, `?`, `i`…); the modifier is `!`, `?` or `*` and may follow any status, the space included (`[x!]`, `[ ?]`, `[/*]`).
+- The tree is pinned to the **default status registry** (`docs/SPEC-PROJECTS.md` §2.1): `checked` is true for DONE and CANCELLED statuses (`x`, `X`, `-`) and false for the others; NON_TASK markers (`*`, `"`, `i`, `b`, `I`, `p`, `c`, `l`) have **no** `checked`. `status` (the character) is present unless the marker is a plain `[ ]`, `[x]` or `[X]`; `modifier` is present when written. Unknown characters are open tasks (`checked: false`, `status: "z"`). A book with its own registry changes only `checked` (renderers use the book's types); the structure does not depend on it.
+- Renderers draw the status icon in its tone (theme tokens), a small modifier badge, CANCELLED dimmed and struck, and NON_TASK markers as callout-like bullets without a checkbox. The only form control stays a disabled checkbox (or the icon); interactivity is added by the view.
 - **The empty task** `- [ ]` (nothing after the marker) is a task with no content. This matches Obsidian and the positional `taskMarkers()`/`MarkdownTasks` helpers, which already count it. (Today the web renderer shows `[ ]` as text while the toggle helper counts it, so a click toggles the wrong task. See §8.)
-- `- [ ]foo`, `- [  ] a`, `- [-] a`, `- [/] a` are **not** tasks in 1.0 (custom Obsidian Tasks statuses are not part of the profile).
+- `- [ ]foo`, `- [  ] a`, `- [abc] a` and `- [x#] a` are **not** tasks. In 1.0–1.2 `- [-] a` and `- [/] a` were not tasks either (custom Obsidian Tasks statuses were not part of the profile); 1.3 made every one-character status a task (§9).
 - Toggling stays a single-character ranged edit (`CRDT-CLIENT-PROTOCOL.md`). Positional task identity is a view-local detail; ops address tasks by `^id` or line hash (`SPEC-OPS.md`, wave 2).
 
 ### 3.5 Mark
@@ -175,6 +178,8 @@ Every renderer MUST keep the security invariant of `markdown.ts`: note content n
 ### 3.13 Links and hrefs
 
 CommonMark inline, reference and autolinks, plus GFM extended autolinks (`https://…`, `www.…` → `http://www.…`, emails → `mailto:`). In the tree, `href`/`src` is the destination after backslash-escape and entity decoding, then percent-encoded like `encodeURI` (existing `%XX` sequences are kept). So `[n](<a b.md>)` → `a%20b.md` and `notas/ação.md` → `notas/a%C3%A7%C3%A3o.md`. Resolution against the note's folder is the client's job. A `title` is present only when written.
+
+**Rendering note (site icons, not part of the tree).** Renderers draw a 14 px site icon before the text of an external `http(s)` link whose host is a public DNS name: reader, Live Preview (off the cursor line only), hover card, Kanban cards and canvas text and link nodes. Never inside code spans or blocks, never on embed cards or links that hold only an image. The icon comes only from the account's own server (`GET /api/favicons/:host`, SPEC.md); until it loads, when it fails, with the setting off, in the anonymous public reader and in local-only books, a generic globe glyph stands in. It is rounded 3 px, sits on the text baseline and never changes the line height. The text and the tree are unchanged.
 
 ### 3.14 Embed size and alignment (1.1)
 
@@ -316,7 +321,7 @@ A normalised JSON tree, not HTML, because the Mac and TUI do not produce HTML. E
 | `quote` | `c: block[]` | plain blockquote |
 | `callout` | `kind`, `fold: none\|open\|closed`, `title: inline[]` (≥ 1), `c: block[]` | §3.6 |
 | `list` | `ordered`, `start` (iff ordered), `tight`, `items: item[]` | |
-| `item` | `checked?` (tasks only), `c: block[]` | |
+| `item` | `checked?` (tasks, not NON_TASK markers), `status?`, `modifier?` (1.3, §3.4), `c: block[]` | |
 | `table` | `align: (none\|left\|center\|right)[]`, `head: inline[][]`, `rows: inline[][][]` | rows padded/truncated to the header (GFM) |
 | `hr` | | |
 | `embed` | `kind: image\|video\|audio\|pdf` + `src`, `alt`, `title?` · `kind: youtube\|vimeo` + `id` · `kind: note` + `target` (empty = current note, then `heading` is required), `heading?`, `alias?`; every kind + `width?`, `height?` (not audio), `align?` | §3.7, §3.11, §3.14, §3.16 |
@@ -362,6 +367,8 @@ LFM files stay portable: every lumi extension is either Obsidian syntax or degra
 | Soft breaks | same | joined into one line (GitHub ignores single newlines) | as written |
 | Callouts | same (all kinds, folding) | GitHub renders 5 alert kinds (`NOTE TIP IMPORTANT WARNING CAUTION`); others show as a quote starting `[!kind]` | quote |
 | Tasks | same (empty task too) | task list (empty task shows `[ ]`) | as written |
+| Task statuses `[/]`, `[-]`, `[>]` … (1.3) | same with the Tasks plugin or a theme that styles them, else a checked-looking box | text `[/] …` in a list | as written |
+| Compound markers `[x!]` (1.3) | text `[x!] …` | text | as written |
 | `==mark==` | same | literal `==text==` | as written |
 | Footnotes | same | GitHub renders them; CommonMark shows `[^1]` | as written |
 | `#tags` | same | literal text | as written |
@@ -388,7 +395,7 @@ Writing rules that keep this true (all clients, AI and CLI included):
 
 - Location: `lumi-spec` repo, `vectors/lfm/<suite>.json`, consumed as the `spec/` submodule (Q1). The umbrella copy at `spec/` is the same repo.
 - File format (`vectors.schema.json`): `{lfm: "1.0"|"1.1"|"1.2", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
-- Suites (378 cases): `breaks` 22, `callouts` 48, `tasks` 22, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 8, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `refs` 24 (1.2), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14. A file whose `lfm` is `1.1` or `1.2` holds cases that need that version (`embeds`, `embeds-size`; `refs`).
+- Suites (403 cases): `breaks` 22, `callouts` 48, `tasks` 20, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 8, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `refs` 24 (1.2), `task-status` 27 (1.3), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14. A file whose `lfm` is `1.1`, `1.2` or `1.3` holds cases that need that version (`embeds`, `embeds-size`; `refs`; `task-status`).
 - Transclusion (`vectors/transclusion/`): `fragment.cases.json` (43), `slug.cases.json` (14), `expand.cases.json` (6 walks over `fixtures/book/`). Every client implements `fragment(body, subpath)` and `slug(text)` and makes its renderer take the walk's decisions.
 - The trees were bootstrapped from the web renderer's output, reviewed case by case against this spec, and hand-pinned wherever the spec decides differently (29 cases today; see §8).
 
@@ -460,7 +467,8 @@ Found by running the web renderer on every vector, by running glamour 0.10 with 
 
 ## 9. Versioning
 
-- This is LFM **1.2**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
+- This is LFM **1.3**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
 - Notes do not declare a version. If one is ever needed, frontmatter `lfm: <version>` is reserved for it.
 - **1.1** (2026-12-01, owner decision): embed size and alignment (§3.14); `video`, `audio` and `pdf` embed kinds (§3.7, §3.11). Two 1.0 pins moved with the owner's approval, both of which 1.0 had left open on purpose ("renderers MAY specialise by extension"): `![doc](file.pdf)` is now `kind: "pdf"` (vector `emb-pdf`), and `![[x.mp4]]` / `![[x.mp3]]` / `![[x.pdf]]` are media embeds instead of note transclusions. A 1.0 note renders the same in 1.1 unless it ends an embed's alias/alt with a field that is a valid size or alignment, or embeds one of those file types. The suite files that need 1.1 declare `"lfm": "1.1"`.
 - **1.2** (2026-12-01, owner request): note transclusion rendering, block ids and heading / block links (§3.16). One reserved form went live: `^id` at the end of a block is hidden and carried as `"id"` (the three `res-anchor-*` vectors moved from `reserved.json` to `refs.json` with their 1.2 trees). Same-note targets (`[[#h]]`, `![[#h]]`) are wikilinks / note embeds with an empty `target`. A 1.1 note renders the same in 1.2 unless a line ends with ` ^id`.
+- **1.3** (2026-12-03, owner request "mais opções de marcações … funcionando como um toggle"): task statuses and compound markers (§3.4). Two 1.0 pins moved with the owner's approval: `- [-] cancelled` and `- [/] half` are task items now (`task-dash-status` and `task-slash-status` moved from `tasks.json` to `task-status.json` with their 1.3 trees). A 1.2 note renders the same in 1.3 unless a list item starts with a one-character marker other than `[ ]`, `[x]`, `[X]`, or with a compound marker. Clients that do not render statuses yet list the `task-status` cases in their XFAIL tables.

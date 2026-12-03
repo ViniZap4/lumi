@@ -180,7 +180,25 @@ Weights 450 / 560 / 680. Mono only for keys (`kbd`), paths in tooltips and code.
 - **Grid.** 4 px (`--sp-1` … `--sp-7` = 4 8 12 16 24 32 48).
 - **Radii.** 4 (keycaps, chips) · 8 (rows, buttons, cards) · 14 (floating panels, canvas nodes) · pill.
 - **Hairlines.** 1 px, from the three hairline tokens. A 2 px line always means focus or mode.
-- **Icons.** One sprite of **≤ 24 glyphs** (`icons.ts`), 16-unit grid, 1.25 px stroke, round caps, `currentColor`. At rest the only icons on screen are the note-kind glyph in the explorer and the sync glyph; keys (`kbd`) are the primary iconography. Mac maps the same names 1:1 to SF Symbols. TUI keeps its Nerd-Font-free glyphs (`● ◦ ▎ ┃ │ ⠋`).
+- **Icons.** One sprite of **≤ 24 glyphs** (`note-icons.ts`, `LvIcon.svelte`, `date-icons.ts`), 16-unit grid, 1.25 px stroke, round caps, `currentColor`. At rest the only icons on screen are the note-kind glyph in the explorer and the sync glyph; keys (`kbd`) are the primary iconography. Mac maps the same names 1:1 to SF Symbols. TUI keeps its Nerd-Font-free glyphs (`● ◦ ▎ ┃ │ ⠋`).
+- **Dates icon set** (`date-icons.ts`, `DateIcon.svelte`; Apple `DateIcon`). One small line family for every chip that shows a date, a time, a recurrence or a reminder (Kanban cards and card detail, agenda, calendar, canvas node chips, Início's Hoje, the reminder toast). Same grid and stroke as above (1.25 px, non-scaling, round caps, `currentColor`), drawn for 11–14 px. Emoji never appear in chrome; the note text keeps its tokens (`📅 🔁 🔔 ⏳ 🛫 ✅ ➕`), which are source, not presentation.
+
+  | name | meaning | SF Symbol |
+  |---|---|---|
+  | `calendar` | due / a day | `calendar` |
+  | `overdue` | past due (with the error tone) | `calendar.badge.exclamationmark` |
+  | `clock` | a time of day | `clock` |
+  | `repeat` | recurrence | `arrow.triangle.2.circlepath` |
+  | `bell` | reminder | `bell` |
+  | `scheduled` | scheduled (⏳) | `hourglass` |
+  | `start` | start (🛫) | `flag` |
+  | `done` | done (✅) | `checkmark.circle` |
+  | `created` | created (➕) | `plus.circle` |
+  | `cancelled` | cancelled (❌) | `xmark.circle` |
+  | `globe` | an external link without a site icon | `globe` |
+
+  The icon leads the chip label with a 3–4 px gap and takes the chip's colour (tone included). An icon-only chip (recurrence in the agenda) carries an `aria-label`.
+- **Site icons before external links.** 14 px, radius 3 px, 4 px before the text, on the baseline, the underline starting after it; it replaces the `↗` marker. Fallback is the `globe` glyph at the link colour, 72 % opacity. Images come only from the account's server (SPEC.md "Site icons"), never from the site.
 - **Density.** "Densidade": confortável 30 px · compacto 24 px rows (unchanged).
 
 ---
