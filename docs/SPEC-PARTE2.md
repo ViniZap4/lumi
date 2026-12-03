@@ -39,6 +39,7 @@ Status: draft, 2026-11-24. Applies to web, Apple (macOS first) and TUI. The owne
   - `Esc`/`q` closes it.
 - Mouse: click selects, double-click opens, click outside closes.
 - TUI: rendered as a bordered overlay box with the same keys.
+- **Rename / move updates links (2026-12-02).** `r` (a new path or folder, or a plain note's new title, which renames its file) and every move (drag in the explorer, `m` in the TUI) run the `note.move` op (SPEC-OPS §7.8): the note moves and every link to it in the book (markdown links, wikilinks, embeds, canvas file nodes) plus its own relative links are rewritten in **one changeset**, undone together. When links change, a preview asks *"Atualizar N links em M notas"*, on by default with a checkbox to skip the rewrites (TUI: `y` move and update · `s` move only · `n` cancel). Attachments never move; heading renames do not rewrite links yet.
 
 ## 3. Splits (multiple notes)
 
@@ -189,11 +190,11 @@ The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a 
 
 | Trigger (text before the cursor) | Items | Accepting inserts |
 |---|---|---|
-| `[[query` (no `]`, `#`, `\|` in the query) | notes of the book, fuzzy on title and path; with an empty query the most recently updated first | the canonical relative markdown link `[Title](path.md)` over `[[query` (and a `]]` right after it), as today (LFM §3.7: `[[` is a trigger) |
+| `[[query` (no `]`, `#`, `\|` in the query) | notes of the book, fuzzy on title and path; with an empty query the most recently updated first | the link in the user's `link_format` (LFM §3.7) over `[[query` (and a `]]` right after it): markdown `[Title](<relative/path.md>)` (default) or the shortest unambiguous `[[path]]` (`[[` is a trigger) |
 | `[label](query` | notes | the relative destination + `)` (unchanged) |
-| `[[target#query`, `![[target#query` | headings of `target` (resolved like a followed wikilink: path, title, file name), matched on the text and its slug (LFM §3.16) | the heading text, then `]]` unless already there. The link stays a wikilink (the markdown form `[x](n.md#slug)` also works when written by hand, §14) |
+| `[[target#query`, `![[target#query` | headings of `target` (resolved like a followed wikilink: path, title, file name), matched on the text and its slug (LFM §3.16) | `link_format: markdown`: the whole `[[target#query` becomes `[Heading](<relative/path.md#Heading>)`; `wiki`: the heading text, then `]]` unless already there. `![[target#query` stays a transclusion, written with the target's full path |
 | `[[target#^query` | block ids (`^id` at the end of a line) of `target`, if any | the id, then `]]` |
-| `![[query` | notes and media files (images, video, audio, PDF) known in the book | the target as written (`name` for notes, `path/file.ext` for media), then `]]` unless already there. Embeds stay wikilinks |
+| `![[query` | notes and media files (images, video, audio, PDF) known in the book | the target's full book path (without `.md` for notes, `path/file.ext` for media), then `]]` unless already there. Embeds stay wikilinks (LFM §3.7) |
 | `#query` (≥ 1 character) at an LFM §3.8 tag boundary: line start, after whitespace or `(` | tags used in the book, with the number of notes using each | the tag name |
 | `> [!query` (any quote depth) as the first marker of the quote line | the 11 callout kinds, pt-BR label + canonical keyword (`Dica · tip`); matches the label, the keyword and the aliases; the section header hints `]+` / `]-` (dobrável) | the canonical keyword + `]` (an existing `]` is reused) |
 | ```` ```query ```` or `~~~query` (≥ 1 character) on an opening fence | languages the renderer highlights, plus `mermaid` and `math` | the language name |
@@ -248,10 +249,10 @@ Owner: *"quero que seja possível de fácil linkar títulos e subtítulos, e com
 **Linking to a heading or a block.** `[[nota#Título]]`, `[[#Título]]`, `[[nota#A#B]]`, `[[nota#^id]]` and the markdown form `[Texto](nota.md#titulo-slug)` open the note (current pane, split by the usual modifiers, §3) and scroll to that heading or block with a brief highlight (the `settle` spring, DESIGN-LANGUAGE; none under Reduce Motion). Reading, Live, Source and the split preview all honour it; a missing heading or block opens the note at the top. Hover cards (§4) of such links show the fragment instead of the note's first lines.
 
 **Copying a link (editors and readers).**
-- Every heading in Reading and Live shows, on hover, a small `#` at its left. Click copies `[[nota#Título]]`; Alt/Option-click copies `![[nota#Título]]` (a transclusion). Toast *"Link copiado"*.
+- Every heading in Reading and Live shows, on hover, a small `#` at its left. Click copies the heading link in the user's `link_format` (`[Título](<nota.md#Título>)`, or `[[nota#Título]]` in wiki mode); Alt/Option-click copies `![[caminho/nota#Título]]` (a transclusion, full path). Toast *"Link copiado"*.
 - `Space y h` (editor NORMAL) and the palette entry **"Copiar link para este título"** copy the link of the heading on the caret's line, else the nearest heading above it.
-- `Space y b` and **"Copiar link para este bloco"** copy `[[nota#^id]]` for the caret's block (paragraph, list item, quote / callout, table, fenced code; SPEC-LFM §3.16). A block without an id first gets one: ` ^` + 6 lowercase base36 characters, unique in the note, appended at the end of the block's last line (a table or a fenced code block gets it on a new line after a blank line, as Obsidian writes it) as **one** minimal ranged edit and its own undo step. On a read-only session (Viewer, mirror) only an existing id is copied; otherwise the toast says *"Este livro é somente leitura: não dá para criar o ^id do bloco."*
-- `nota` is the shortest unambiguous wikilink name (the file name, else the path, without `.md`), the same name the `![[` suggestion writes (§13).
+- `Space y b` and **"Copiar link para este bloco"** copy the block link (`[Nota](<nota.md#^id>)`, or `[[nota#^id]]` in wiki mode) for the caret's block (paragraph, list item, quote / callout, table, fenced code; SPEC-LFM §3.16). A block without an id first gets one: ` ^` + 6 lowercase base36 characters, unique in the note, appended at the end of the block's last line (a table or a fenced code block gets it on a new line after a blank line, as Obsidian writes it) as **one** minimal ranged edit and its own undo step. On a read-only session (Viewer, mirror) only an existing id is copied; otherwise the toast says *"Este livro é somente leitura: não dá para criar o ^id do bloco."*
+- Paths in the markdown form are relative to the note that will hold the link (for the clipboard: the note it was copied from); in wiki mode `nota` is the shortest unambiguous wikilink name (the file name, else the path, without `.md`). Transclusions always carry the full path (§13).
 
 **Transclusion surfaces.**
 - *Reading, split preview, hover card, publish reader:* the fragment, framed (hairline left rule, a header `nota › Título` that opens the source at that heading), read-only.
@@ -265,3 +266,12 @@ Owner: *"quero que seja possível de fácil linkar títulos e subtítulos, e com
 **Keys.** `Space y` is the link-copy group (SPEC-KEYMAP §3.1): `Space y h` heading, `Space y b` block, in `editor.normal`, web and Mac. The TUI edits in `$EDITOR` and has neither.
 
 **Web implementation (2026-12-01):** `web-client/src/lib/transclusion/`: `fragment.ts` (pure, vector-tested), `expand.ts` (the walk's budget), `transclude.ts` (lazy DOM pass over the `div.md-embed-note` cards `markdown.ts` renders), `host.svelte.ts` (the book host in Svelte context: live session text, else the note-content cache by `updated_at`), `reveal.ts` (scroll and flash), `block-link.ts` + `copy-link.ts` (`Space y h` / `y b`, `:copylink heading|block`), `action.ts` (Kanban cards, canvas nodes). Live uses the `liveTransclusion` facet of `live-preview.ts`; the publish reader sets its own host, which resolves published notes only.
+
+## 15. Links: format setting and converter (owner, 2026-12-02)
+
+Owner: *"minha ideia é ele aceitar o Obsidian mas não ter esse comportamento como padrão, inclusive ter um helper para transformar wikilinks em markdown"*. Format rules: SPEC-LFM §3.7; ops: SPEC-OPS §7.8.
+
+- **Setting** "Formato dos links" (Configurações → Editor): *Markdown — caminho explícito (recomendado)* (default) / *Wikilink — estilo Obsidian*. Web key `linkFormat`, Mac `link_format`, TUI/CLI `config.yaml` `link_format` (`--link-format` per call). Everything lumi writes uses it (LFM §3.7).
+- **Ambiguous wikilinks** render with a dotted underline and the hover line *"Ambíguo: 2 notas com este nome — converter em link explícito"*; the hover card says which note it opened and offers **"Converter em link markdown"** (`links.convert` with `targets: [{line, col}]`). The context menu of a wikilink has the same action.
+- **Converter:** palette **"Converter wikilinks em links markdown (nota)"** and **"(livro todo)"** show a preview (N links in M notes, plus the skipped list: ambíguo / não encontrado) before applying `links.convert` as one changeset (one undo). Ex: `:links convert [book]`. CLI: `lumi links convert <book>[/<note>] [--to markdown|wiki] [--dry-run]`. MCP: `lumi_links_convert`.
+- **Moves:** §2 (rename / move updates links). CLI `lumi note move <book>/<from> <to>`; MCP `lumi_move_note`.
