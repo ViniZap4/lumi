@@ -73,11 +73,11 @@ Scope `vault`, read, planned by a multi-note planner over every note of the book
 
 Items, per note (`AgendaNote`):
 - **daily**: the daily note of a date (`addr: {note: true}`), title = file stem. A daily note yields no `note` item.
-- **note**: a non-daily note whose frontmatter has a date (§1); title = frontmatter `title` or file stem; `done` when `status` is `done` or `closed`.
+- **note**: a non-daily note whose frontmatter has a date (§1); title = frontmatter `title` or file stem; `done` when its frontmatter `status` closes it (SPEC-PROJECTS §1, `StatusCloses`): case- and accent-insensitive `done, closed, feito, feita, concluído/concluída, fechado/fechada, resolvido/resolvida, cancelado/cancelada, canceled, cancelled, arquivado/arquivada`, or the last `workflow` lane of the nearest enclosing project (`<dir>/project.md` with `lumi: project`). The lane needs the whole book, so it is a book pass (`CloseAgendaByWorkflow`, like `LinkAgenda`) over each project's `ProjectWorkflow`; the server re-runs it on every query from its per-note cache.
 - **task** (markdown notes): every task line outside fences; `done` for `[x]`, `[X]`, `[-]`, `✅` or `❌`; addr `{h, n, id?}`; `line` (1-based).
 - **card** (boards): every card; `done` when checked, in a `**Complete**` lane, or `✅`/`❌`; addr `{lane, h, i, id?}`; `lane`, `board` (the note title).
 - **canvas** (canvases): text nodes with a date; addr `{node}`; `color`; title from the first non-empty line without heading marks.
-- Fields: `kind, note (path), addr, line?, order (document order), title (tokens stripped, collapsed spaces), date (the primary date: due, else scheduled, start, date, remind's date), due?, scheduled?, start?, end?, time?, remind?, recurrence?, done, overdue?, lane?, board?, priority?, tags?, assignees?, color?, status?, linked_note?`. A task's `time` is its reminder's time when the reminder falls on the primary date.
+- Fields: `kind, note (path), addr, line?, order (document order), title (tokens stripped, links read as their labels: `[t](d)` → `t`, `[[x|a]]` → `a`, `[[x]]` → `x`, `[[#h]]` → `h`, embeds kept; collapsed spaces), date (the primary date: due, else scheduled, start, date, remind's date), due?, scheduled?, start?, end?, time?, remind?, recurrence?, done, overdue?, lane?, board?, priority?, tags?, assignees?, color?, status?, linked_note?`. A task's `time` is its reminder's time when the reminder falls on the primary date.
 
 Promoted items (`LinkAgenda`, over every item of the book): `task.promote` / `card.promote` leave the item's date tokens in place (SPEC-TEMPLATES T6) and copy them into the new note's frontmatter, so the same thing would be listed twice. A **task** or **card** whose text (a task: its line; a card: all its lines) links to a note, by a wikilink or a markdown link (embeds do not count), resolved with the shared resolver (`LinkIndex` over the book's files) relative to the item's note, where that note is itself a `note` item, **and** the two share the same `due` (date) or the same `remind` (date and time), gets `linked_note` = that note's path. The first matching link wins. Different dates (the user changed one side) link nothing: both items stay.
 
@@ -98,7 +98,7 @@ Multi-note, `note.create`, idempotent. `date` defaults to `ctx.today`. Path = `D
 Checking an unchecked item whose `🔁` rule parses and that has a reference date inserts its next occurrence **above** it, in the same plan:
 - reference = due, else scheduled, else start; the new reference = the rule applied to it, or to `ctx.today` with `when done`;
 - every date of the copy (due, scheduled, start, the reminder's date, Kanban `@{}`, Dataview dates) moves by the same number of days; `✅`/`❌` are dropped; `➕` becomes today; the `^id` is dropped; the checkbox is unchecked (a card without one stays without);
-- a card copies all its lines; a task copies its line only. Stamps (`ctx.stamp`) apply to the completed item only.
+- a card copies all its lines; a task copies its line only. The completed item is always stamped `✅ today` (2026-12-03 lead decision: a recurring item's history is its done dates; `ctx.stamp` does not gate it), and its other stamps follow `ctx.stamp`; the copy never carries `✅`/`❌`.
 - The result gains `next` (the new item's address); `task`/`card` is the completed item's new address.
 - Unchecking never recurs. Moving a card into a `**Complete**` lane does not recur (only the toggle does).
 
@@ -160,10 +160,10 @@ In memory per book: note id → its `AgendaNote` items, keyed by the note row's 
 
 | Command | Does |
 |---|---|
-| `lumi agenda [--days N] [--from D] [--book B] [--done] [--undated] [--json]` | `agenda.read` over every book of this terminal (or the named ones), merged and grouped Atrasadas / Hoje / Amanhã / Próximos 7 dias / Mais tarde / Sem data; JSON `{from, to, today, items:[{book, book_id, note_id?, …item}]}` |
+| `lumi agenda [--days N] [--from D] [--book B] [--done] [--undated] [--json]` | `agenda.read` over every book of this terminal (or the named ones), merged and grouped Anteriores / Atrasadas / Hoje / Em andamento / Amanhã / Próximos 7 dias / Mais tarde / Sem data. Atrasadas is exactly the planner's `overdue`; an item filed before today that is not overdue is a running span (start or date ≤ today ≤ end or due, e.g. a sprint, shown `start→end`) under Em andamento, else a past item (done with `--done`, or a past date without a due) under Anteriores; JSON `{from, to, today, items:[{book, book_id, note_id?, …item}]}` |
 | `lumi agenda --watch` | polls every 30 s and prints each reminder once when it comes due (bell + line; `--json` one object per line) |
 | `lumi remind list [--days N] [--book B] [--json]` | upcoming reminders, nearest first |
-| `lumi daily [data] [--book B] [--template T] [--json]` | `daily.open`; prints the path (and the file for local books) |
+| `lumi daily [data] [--book B] [--template T] [--json]` | `daily.open`; prints the book path, the file for local books (and for bound books once synced here), else for bound books `lumi open` and the note id when known |
 | `lumi date set <livro>/<nota> <campo> <valor\|nenhum> [--match T \| --line N \| --node ID \| --note]` | `date.set`; dates accept `hoje`, `amanhã`, `ontem`, `±Nd`, `DD/MM[/AAAA]`, ISO; fields also in pt-BR (`prazo`, `agendado`, `início`, `fim`, `hora`, `lembrete`, `repetir`) |
 | `lumi calendar token create --book B [--book B2] [--name N]` / `list` / `revoke <id>` | `lpc_` tokens; prints the URL and the `webcal://` form once |
 
@@ -191,4 +191,5 @@ Agenda, calendar, Kanban and canvas views, the Kanban Reading-mode moves and rem
 | D5 | A task's time is the reminder's time (Tasks has no time token); `time` on a note target is refused (write a datetime instead). |
 | D6 | The feed includes done items (`✓ ` prefix) and skips daily notes; `RRULE` and `VALARM` only on undone items. |
 | D7 | Registry 1.2.0 (after links 1.1.0); `metaKey` gains `scheduled`, `date`, `remind`, `recurrence`; vector `ctx` gains `daily`. |
+| D9 | (2026-12-03, lead decision) Note done-ness in the agenda uses SPEC-PROJECTS' `StatusCloses` (folded closing words + the project's last workflow lane); agenda titles read links as labels; a recurring completion is always stamped `✅`; inline mode reads `lumi: sprint` for `ctx.stamp` from the note's own frontmatter. Vectors `agenda.read/closing-statuses*`, `agenda.read/link-titles`, `task.toggle/recurring-*`, `task.toggle/inline-*`. |
 | D8 | (2026-12-03, lead decision) `agenda.read` dedupes promoted items: a task or card linking a dated note with the same due or remind carries `linked_note` and the note's own item is dropped (§3.2). Registry unchanged (`agenda.read` declares no result schema); vectors `agenda.read/dedupe-*` in `ops/vectors/dates-multi.json`. Clients: web agenda/Início "↗ abrir nota" + calendar ↗ mark, TUI `lumi agenda` "↗ <nota>", Mac agenda rows "↗ abrir nota" and the item menu. |

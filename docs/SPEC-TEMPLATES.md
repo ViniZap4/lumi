@@ -8,7 +8,7 @@
 ## 0. TL;DR
 
 1. **A template is a note.** Any `.md` (markdown or Kanban board) or `.canvas` file in the book's templates folder (book setting `templates.folder`, default `Modelos`). Its frontmatter is merged into the new note's (template keys first, the op's own keys win, `tags` united).
-2. **One renderer.** `template.render` (`RenderTemplate`) substitutes `{{title}}`, `{{date}}`, `{{date:FORMAT}}`, `{{time}}`, `{{time:FORMAT}}`, `{{book}}`, `{{folder}}`, `{{source}}`, `{{task}}` and `{{cursor}}`, in one pass, with pt-BR month and weekday names. Obsidian core Templates' placeholders render the same. The clock comes from `ctx.now`; planners never read one.
+2. **One renderer.** `template.render` (`RenderTemplate`) substitutes `{{title}}`, `{{date}}`, `{{date:FORMAT}}`, `{{time}}`, `{{time:FORMAT}}`, `{{book}}`, `{{folder}}`, `{{source}}`, `{{task}}`, `{{key}}`, `{{project}}` and `{{cursor}}`, in one pass, with pt-BR month and weekday names. Obsidian core Templates' placeholders render the same. The clock comes from `ctx.now`; planners never read one.
 3. **Folder rules.** Book setting `rules: [{folder, template?, name?, kind?, promote_target?}]`. The longest matching folder wins. A rule names, fills and shapes every note created in its folder by `note.create`, `task.promote` and `card.promote`, whoever calls them.
 4. **Tasks and reminders become notes.** `task.promote` mirrors `card.promote`: the note gets the task's dates and tags as frontmatter and its nested lines as body; the task becomes a link to it, keeps its tokens (so it stays in the agenda) and gets a `^id`.
 5. **Five ops touched or added** (registry 1.4.0): `note.create` (+`template`, `kind`, `rules`), `template.insert`, `template.list`, `task.promote`, `card.promote` (+`template`, promote-target rule); `daily.open` renders through the same renderer.
@@ -36,6 +36,7 @@ Placeholders are `{{name}}` or `{{name:FORMAT}}`, the name lowercase, the format
 | `{{folder}}` | The new note's folder (book-relative, `""` at the root); the note's folder for `template.insert`. |
 | `{{source}}` | `task.promote` / `card.promote`: a link from the new note to the item it came from, `#^id` included, in `ctx.link_style` (markdown `[Semana](<../Semana.md#^ab12cd>)` or wiki `[[Semana#^ab12cd]]`). `""` elsewhere. |
 | `{{task}}` | `task.promote` / `card.promote`: the item's text without its tokens (dates, tags, people, `^id`). `""` elsewhere. |
+| `{{key}}`, `{{project}}` | A new issue (`issue.create`, `card.promote` into a project): its `KEY-n` and the project's title (else its key). Left as written elsewhere. |
 | `{{cursor}}` | Removed. The first one is the caret after creation or insertion: the result's `cursor` (UTF-16 offset in the new note's text: the body in external mode, the whole file in inline mode). |
 
 Rules (the vectors pin each):
