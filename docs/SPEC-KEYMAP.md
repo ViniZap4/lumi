@@ -480,7 +480,7 @@ Accepting (`<CR>`, `a`) or a hunk (`s`) is ONE minimal ranged edit list in one t
 | `:imgalign <left\|center\|right\|none>` (vim ex, editor only) | — | align the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|align` field |
 | `:agenda` | Agenda | `agenda.open` (SPEC-DATES; `Space d a`) |
 | `:calendario` (`:calendário`) | Calendário | `calendar.open` (`Space d c`) |
-| `:vcalendario` / `:vagenda` | Calendário / Agenda ao lado | `calendar.open` / `agenda.open` split=vertical (web extra, 2026-12-03; parity pending) |
+| `:vcalendario` / `:vagenda` | Calendário / Agenda ao lado | `calendar.open` / `agenda.open` split=vertical (2026-12-03; web and Apple) |
 | `:hoje` | Hoje (nota do dia) | `daily.today` (`Space d h`, `Space n d`) |
 | `:inicio` (`:início`, `:home`) | Início | `home.open` (`Space g h`; owner 2026-12-03) |
 | `:projeto` (`:project`) | Projeto | `project.open` view=home (`Space P p`; SPEC-PROJECTS §4) |
@@ -610,7 +610,7 @@ Context `calendar` (web, Apple; `change: Q7`). `Space d c` / `:calendario` and `
 | `q` | `pane.view.close` | fechar a vista: the pane shows its note again (the book's home when it had none) |
 | `f` / `?` | `hints.start` / `help.open` | dicas / teclas |
 
-`<Tab>`, `z`, `b` and `q` are web extras of 2026-12-03 (projects v2b), parity for Apple and the TUI pending (`change: parity`, `changes_for: [apple, tui]`). Space is the leader here as in every pane view (canvas, board, project, calendar, agenda): it never clicks the focused row button. `:` stays unbound here. The focus ring follows the cursor day or item; the legend shows these keys.
+`<Tab>`, `z`, `b` and `q` arrived on 2026-12-03 (projects v2b) on the web and the Mac; parity for the TUI pending (`change: parity`, `changes_for: [tui]`). Space is the leader here as in every pane view (canvas, board, project, calendar, agenda): it never clicks the focused row button. `:` stays unbound here. The focus ring follows the cursor day or item; the legend shows these keys.
 
 ## 5. Deliberate exceptions
 
