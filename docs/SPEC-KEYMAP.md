@@ -480,6 +480,7 @@ Accepting (`<CR>`, `a`) or a hunk (`s`) is ONE minimal ranged edit list in one t
 | `:imgalign <left\|center\|right\|none>` (vim ex, editor only) | — | align the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|align` field |
 | `:agenda` | Agenda | `agenda.open` (SPEC-DATES; `Space d a`) |
 | `:calendario` (`:calendário`) | Calendário | `calendar.open` (`Space d c`) |
+| `:vcalendario` / `:vagenda` | Calendário / Agenda ao lado | `calendar.open` / `agenda.open` split=vertical (web extra, 2026-12-03; parity pending) |
 | `:hoje` | Hoje (nota do dia) | `daily.today` (`Space d h`, `Space n d`) |
 | `:inicio` (`:início`, `:home`) | Início | `home.open` (`Space g h`; owner 2026-12-03) |
 | `:projeto` (`:project`) | Projeto | `project.open` view=home (`Space P p`; SPEC-PROJECTS §4) |
@@ -584,7 +585,7 @@ Context `project` (web, Apple; `change: Q7`, `changes_for: [web, apple]`). The g
 | `g` `r` | issues | `project.group` | agrupar pela coluna (a bare `g` is the `gg` prefix) |
 | `h` / `l` / `t` | reports | `project.chart.prev` / `next` / `project.chart.table` | gráfico / tabela |
 
-`gt`/`gT` are not tab keys (`gt` is the task toggle everywhere). In Backlog plan mode `x`/Space still select a card. The legend line shows the current tab's keys; `?` lists them.
+`gt`/`gT` are not tab keys (`gt` is the task toggle everywhere). In Backlog plan mode `x` selects a card (Space stays the leader). The legend line shows the current tab's keys; `?` lists them.
 
 ### 4.5 The calendar and agenda pane (owner 2026-12-03, calendar redesign)
 
@@ -603,9 +604,13 @@ Context `calendar` (web, Apple; `change: Q7`). `Space d c` / `:calendario` and `
 | `>` / `<` (`2>`) | `calendar.item.shift` unit=day n=±1 (× count) | remarcar ±1 dia |
 | `+` / `-` | `calendar.item.shift` unit=minute n=±15 | ±15 min |
 | `/` | `calendar.filter` | filtrar (tipo, tag, pessoa, livro) |
+| `<Tab>` / `<S-Tab>` | `calendar.item.cycle` dir=±1 | próximo / anterior item do dia (the focused item `<CR>`, `o`, `x`, `>`, `+` act on) |
+| `z` | `calendar.hours.toggle` | 24 h (week / day hour grid; default 07–22 widened to the items) |
+| `b` | `calendar.books.toggle` | todos os livros (every book on this device, like Início's Hoje; the `/` filters gain a book chip) |
+| `q` | `pane.view.close` | fechar a vista: the pane shows its note again (the book's home when it had none) |
 | `f` / `?` | `hints.start` / `help.open` | dicas / teclas |
 
-`:` stays unbound here. The focus ring follows the cursor day or item; the legend shows these keys.
+`<Tab>`, `z`, `b` and `q` are web extras of 2026-12-03 (projects v2b), parity for Apple and the TUI pending (`change: parity`, `changes_for: [apple, tui]`). Space is the leader here as in every pane view (canvas, board, project, calendar, agenda): it never clicks the focused row button. `:` stays unbound here. The focus ring follows the cursor day or item; the legend shows these keys.
 
 ## 5. Deliberate exceptions
 
