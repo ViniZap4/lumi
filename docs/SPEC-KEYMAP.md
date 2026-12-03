@@ -58,10 +58,11 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space ;` | lumi's command line | `:` is vim only (owner 2026-12-01) |
 | `Space z` | zen mode toggle | DESIGN-LANGUAGE §9 |
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
-| `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h` |
+| `Space n n` / `n c` / `n k` / `n s` / `n d` / `n t` | new note / canvas / board / sprint / daily / from a template | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h`; `n t` = **Nova nota a partir de modelo** (`template.new`: picker with preview + name; `note.create {path, template}`, the folder rule names the file; SPEC-TEMPLATES §6.2, 2026-12-03) |
 | `Space d a` / `d c` / `d h` | Agenda / Calendário / today's daily note (`daily.today`) | SPEC-DATES, owner 2026-12-02; also `:agenda`, `:calendario`, `:hoje` and the palette. `Space a` stays AI |
 | `Space g h` | Início (`home.open`) | owner 2026-12-03 (SPEC-PARTE2 §2.1); also `:inicio` and palette "Início". `Space g` is a leader group ("ir para") |
-| `Space t t` / `t l` | toggle task / list open tasks of the book | |
+| `Space t t` / `t l` / `t n` | toggle task / list open tasks of the book / the task under the caret becomes a note | `t n` = **Transformar tarefa em nota** (`task.promote`, editor NORMAL; SPEC-TEMPLATES §4.5, §6.2) |
+| `Space i t` | insert a template at the caret | **Inserir modelo** (`template.insert`, editor NORMAL, one undo step; SPEC-TEMPLATES §4.3, §6.2). `Space i` is a leader group ("inserir") |
 | `Space \|` … | table: rows, columns, alignment, sort, format | only while the cursor is inside a GFM table (§4.2); owner 2026-12-01 |
 | `Space y h` / `y b` | copy a link to the caret's heading / block (`[[nota#Título]]`, `[[nota#^id]]`) | editor NORMAL, web and Mac; SPEC-PARTE2 §14; owner 2026-12-01 |
 | `Space w …` | aliases of `<C-w> …` | |
@@ -433,6 +434,10 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | — | Ajustes do calendário (nota do dia, assinaturas) | book settings → Calendário |
 | — | Copiar link para este título | `link.copy.heading` (SPEC-PARTE2 §14) |
 | — | Copiar link para este bloco | `link.copy.block`; adds the `^id` as one ranged edit when the block has none |
+| — | Nova nota a partir de modelo… | `template.new` (`Space n t`; SPEC-TEMPLATES §6.2) |
+| — | Inserir modelo… | `template.insert` (`Space i t`, editor) |
+| — | Transformar tarefa em nota | `task.promote` (`Space t n`, editor; the agenda, Início and calendar item menus say "Transformar em nota") |
+| — | Pastas e modelos (regras de pasta) | book settings → Pastas (SPEC-TEMPLATES §3) |
 
 The two embed commands add no key: the pointer path is the embed toolbar and resize handle (hover, reachable by hint mode `f`), so neither `bindings.json` nor the keymap cases change.
 
