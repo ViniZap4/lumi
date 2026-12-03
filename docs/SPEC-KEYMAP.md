@@ -32,6 +32,7 @@ Machine-readable copies in `lumi-spec`:
 | `editor.normal` / `editor.visual` | N / V | the vim editor (Source, Live); only **lumi-owned** keys are listed here, the rest is the vim engine (§8) |
 | `board.read` / `board.edit` | BR / BE | a Kanban note in Reading / Edit |
 | `canvas.read` / `canvas.edit` | CR / CE | a canvas in Reading / Edit |
+| `home` | Hm | Início, the launch view (SPEC-PARTE2 §2.1) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
@@ -59,6 +60,7 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
 | `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h` |
 | `Space d a` / `d c` / `d h` | Agenda / Calendário / today's daily note (`daily.today`) | SPEC-DATES, owner 2026-12-02; also `:agenda`, `:calendario`, `:hoje` and the palette. `Space a` stays AI |
+| `Space g h` | Início (`home.open`) | owner 2026-12-03 (SPEC-PARTE2 §2.1); also `:inicio` and palette "Início". `Space g` is a leader group ("ir para") |
 | `Space t t` / `t l` | toggle task / list open tasks of the book | |
 | `Space \|` … | table: rows, columns, alignment, sort, format | only while the cursor is inside a GFM table (§4.2); owner 2026-12-01 |
 | `Space y h` / `y b` | copy a link to the caret's heading / block (`[[nota#Título]]`, `[[nota#^id]]`) | editor NORMAL, web and Mac; SPEC-PARTE2 §14; owner 2026-12-01 |
@@ -98,6 +100,7 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `g` `s` | R P N BR BE CR CE X | `sync.details` | sincronização e atividade | all | Q7 |
 | `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
 | `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
+| `Space` `g` `h` | R P X Bk BR BE CR CE N | `home.open` | início | all | parity (apple, tui) · owner 2026-12-03 |
 
 ### Hint mode
 
@@ -207,6 +210,28 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `<CR>` | Bk | `explorer.enter` | abrir | all |  |
 | `h` | Bk | `explorer.parent` | pasta acima | all |  |
 | `<Esc>` | Bk | `explorer.back` | voltar / fechar | all |  |
+
+### Início
+
+Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`).
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `j` | Hm | `cursor.down` n=1 | descer | all | parity |
+| `k` | Hm | `cursor.up` n=1 | subir | all | parity |
+| `g` `g` | Hm | `cursor.top` | início | all | parity |
+| `G` | Hm | `cursor.bottom` | fim | all | parity |
+| `<Tab>` | Hm | `home.section.next` | próxima seção | all | parity |
+| `<S-Tab>` | Hm | `home.section.prev` | seção anterior | all | parity |
+| `<CR>` | Hm | `home.item.open` | abrir | all | parity |
+| `x` | Hm | `task.toggle` | concluir (item de Hoje) | all | parity |
+| `g` `b` | Hm | `books.open` | livros (vai à seção Livros) | all | parity |
+| `g` `1` | Hm | `books.goto` n=1 | ir ao livro | all | parity |
+| `r` | Hm | `explorer.refresh` | atualizar | all | parity |
+| `Space` `Space` | Hm | `palette.open` | comandos | all | parity |
+| `Space` `d` `h` / `d` `a` | Hm | `daily.today` / `agenda.open` | nota de hoje / agenda (livro padrão) | all | parity |
+| `,` | Hm | `settings.open` | ajustes | all | parity |
+| `?` | Hm | `help.open` | ajuda | all | parity |
 
 ### Panes and links
 
@@ -383,6 +408,7 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `:agenda` | Agenda | `agenda.open` (SPEC-DATES; `Space d a`) |
 | `:calendario` (`:calendário`) | Calendário | `calendar.open` (`Space d c`) |
 | `:hoje` | Hoje (nota do dia) | `daily.today` (`Space d h`, `Space n d`) |
+| `:inicio` (`:início`, `:home`) | Início | `home.open` (`Space g h`; owner 2026-12-03) |
 | — | Ajustes do calendário (nota do dia, assinaturas) | book settings → Calendário |
 | — | Copiar link para este título | `link.copy.heading` (SPEC-PARTE2 §14) |
 | — | Copiar link para este bloco | `link.copy.block`; adds the `^id` as one ranged edit when the block has none |

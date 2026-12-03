@@ -27,7 +27,24 @@ Status: draft, 2026-11-24. Applies to web, Apple (macOS first) and TUI. The owne
 ## 2. Floating explorer (yazi-in-nvim) — the only navigation
 
 **Owner decision (2026-11-24): the floating explorer is the main and only navigation.** The full-screen explorer column layout and the books sidebar are removed from every client.
-- **Opening a book** shows its last opened note (per book, per device). With no last note, it shows a calm empty home (book name, recent notes, sync state), and the floating explorer opens automatically.
+- **Opening a book** (owner decision 2026-12-03, replaces "shows its last opened note"): setting **"Ao abrir um livro"** (per device, global; web Configurações → Geral, Mac Preferences → Geral, TUI `config.yaml` `on_book_open: root|last_folder|last_note`):
+  - **Navegação na raiz do livro** (`root`, default): the book's calm home (book name, recent notes, sync state) behind, the floating explorer open at the book root, cursor on the first row.
+  - **Navegação na pasta da última nota** (`last_folder`): the same, with the explorer in the folder of the book's last opened note (per book, per device) and that note's row selected; the root when there is no last note or it is gone.
+  - **Última nota, no mesmo estado** (`last_note`): the full restore — the saved split layout with every pane's note and view mode (Reading/Live/Source/Board/Canvas) and the reader scroll positions; else the last note; else root navigation.
+  - It applies however the book is opened: from Início, the books level (`gb`), `[`/`]`, `g1`–`g9` or the palette. Deep links (§8) still open their exact target, and Início's Agenda / Calendário / Hoje / Nova nota open their surface instead of the explorer.
+  - Web keeps the primary reader's scroll per note (`lumi.scroll.v1:<vault>`, local only, last 40 notes); secondary panes restore their note and view mode, not their scroll.
+
+### 2.1 Início (launch view, owner decision 2026-12-03)
+
+- **Launch:** a plain launch (web load of `/`, Mac app start, TUI `lumi` with no args) opens **Início**, not a note. Setting **"Ao abrir o lumi"**: **Início** (default) | **Última nota aberta** (the active book, fully restored as `last_note` above, whatever "Ao abrir um livro" says). Deep links (`#/b/<vault>/n/<note>`, `lumi://open?…`, `lumi open book/note`) always open their target. On the web Início clears the URL hash, so a reload stays on Início; a reload of a book URL is a deep link.
+- **Content** (one calm page, the shared prose/theme system, DESIGN-LANGUAGE springs, nothing under Reduce Motion):
+  1. Header: greeting by time of day ("Bom dia" 5–12 h, "Boa tarde" 12–18 h, "Boa noite"), today's date in pt-BR long form, one sync dot per account (the most urgent state of its books).
+  2. **Hoje:** today's items and overdue ones across every book of every account on this device (`agenda.read {from: today, to: today, overdue: true, done: false}` per book; local books through the planners), overdue first, at most 8 rows, inline checkbox (`x`), "Ver agenda" and "Nota de hoje" (`daily.open` in the default book = the active book, else the first). Reads are bounded (web: 3 in flight), answers are cached per book and reused while the book's feed head has not moved (≤ 10 min; 2 min with no head); books needing sign-in, revoked or offline are not asked and keep their cached rows. The page paints at once; Hoje fills in as books answer.
+  3. **Recentes:** the last ~12 notes opened on this device across books (title, book, relative time, kind icon note/board/canvas). Per device and per account (web: localStorage `lumi.recents.v1:<server_url>#<username>`, sessionStorage for tab-only accounts; Mac: Application Support; TUI: state dir). Never synced, never sent (LGPD); cleared when the account signs out of the device.
+  4. **Livros:** books grouped by account: name, local/bound badge, sync state (the 7-state reducer), note count and last opened. Opening one follows "Ao abrir um livro". New book / link a book from a server.
+  5. Quick actions: Nova nota, Agenda (`Space d a`), Calendário (`Space d c`), Hoje (`Space d h`), Paleta (`Space Space`), Buscar.
+- **Keys** (context `home`, SPEC-KEYMAP): `j`/`k` move across items, `Tab`/`Shift-Tab` between sections, `Enter` opens, `x` concludes a Hoje item, `gb` goes to Livros, `g1`–`g9` open a book, `r` refreshes, `Space` leader as everywhere. **Back to Início** from anywhere: `Space g h`, palette "Início", `:inicio`.
+- The full-screen books manager stays as "Gerenciar livros" (accounts, sign-out, federation join), reachable from Início and the palette; closing it returns to where it was opened from.
 - **Opening the explorer:** `-` (editor normal mode, reader, empty home, boards and canvases in any mode), `<leader>e` (`Space e`), `:explore`, the corner dock and the margin-line crumbs (mouse; DESIGN-LANGUAGE §8.1–§8.2), and the palette.
 - **Books:** `gb` / palette "Switch book" opens the same floating overlay at the books level (accounts → books), so switching books is also floating. `[`/`]` still cycle books.
 - **Narrow screens** (phone, narrow window, small terminal): the overlay becomes a full-height sheet.
