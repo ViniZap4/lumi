@@ -57,7 +57,8 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space ;` | lumi's command line | `:` is vim only (owner 2026-12-01) |
 | `Space z` | zen mode toggle | DESIGN-LANGUAGE §9 |
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
-| `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2 |
+| `Space n n` / `n c` / `n k` / `n s` / `n d` | new note / canvas / board / sprint / daily | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h` |
+| `Space d a` / `d c` / `d h` | Agenda / Calendário / today's daily note (`daily.today`) | SPEC-DATES, owner 2026-12-02; also `:agenda`, `:calendario`, `:hoje` and the palette. `Space a` stays AI |
 | `Space t t` / `t l` | toggle task / list open tasks of the book | |
 | `Space \|` … | table: rows, columns, alignment, sort, format | only while the cursor is inside a GFM table (§4.2); owner 2026-12-01 |
 | `Space y h` / `y b` | copy a link to the caret's heading / block (`[[nota#Título]]`, `[[nota#^id]]`) | editor NORMAL, web and Mac; SPEC-PARTE2 §14; owner 2026-12-01 |
@@ -269,7 +270,12 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `<CR>` | BR | `link.follow` split=none | seguir link | all |  |
 | `i` | BR | `note.edit` | editar | all |  |
 | `e` | BR | `note.edit` | editar | all |  |
-| `x` | BR | — (unbound) | nada (leitura) | all |  |
+| `x` | BR | `board.card.toggle` | concluir | all | parity: apple, tui · owner 2026-12-02 (Reading toggles and moves cards, SPEC-PARTE2 §5a) |
+| `g` `t` | BR | `board.card.toggle` | concluir | all | parity: apple, tui |
+| `H` | BR | `board.card.move` dir=left | mover cartão | all | parity: apple, tui |
+| `L` | BR | `board.card.move` dir=right | mover cartão | all | parity: apple, tui |
+| `J` | BR | `board.card.move` dir=down | mover cartão | all | parity: apple, tui |
+| `<S-Left>` `<S-Right>` `<S-Down>` `<S-Up>` | BR BE | `board.card.move` dir=… | mover cartão | all | parity: apple, tui (`K` stays `hover.open` in BR: up is Shift-Up there) |
 | `h` | BE | `cursor.left` | coluna à esquerda | all |  |
 | `l` | BE | `cursor.right` | coluna à direita | all |  |
 | `j` | BE | `cursor.down` n=1 | descer | all |  |
@@ -374,6 +380,10 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `:ai <instrução>` (with ranges) | IA: … (hidden when AI is off) | `ai.operator` |
 | `:imgsize <400\|640x360\|50%\|s\|m\|l\|full\|orig>` (vim ex, editor only) | — | resize the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|size` field |
 | `:imgalign <left\|center\|right\|none>` (vim ex, editor only) | — | align the embed on the cursor line (SPEC-LFM §3.14); writes only its `\|align` field |
+| `:agenda` | Agenda | `agenda.open` (SPEC-DATES; `Space d a`) |
+| `:calendario` (`:calendário`) | Calendário | `calendar.open` (`Space d c`) |
+| `:hoje` | Hoje (nota do dia) | `daily.today` (`Space d h`, `Space n d`) |
+| — | Ajustes do calendário (nota do dia, assinaturas) | book settings → Calendário |
 | — | Copiar link para este título | `link.copy.heading` (SPEC-PARTE2 §14) |
 | — | Copiar link para este bloco | `link.copy.block`; adds the `^id` as one ranged edit when the block has none |
 
