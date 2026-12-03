@@ -944,6 +944,21 @@ missing structs with its full delete set. Updates the gate does not
 model are applied as before: nested types, embeds, or a root other than
 `content`.
 
+**Server rule.** The server links yrs 0.26 built with lumi's patches
+(`server/patches/yrs`, applied to a copy of the submodule by
+`scripts/yrs-patched-src.sh` in `make libyrs` and the Dockerfile; the
+submodule stays a clean upstream checkout):
+
+- `0001`: `apply_delete` stashes `[state, end)`, as Yjs does.
+- `0003`: the state the server encodes (snapshots, SyncStep2, federation)
+  carries the pending structs and delete ranges, like Yjs'
+  `encodeStateAsUpdate`. Without it, compacting the update log into a
+  snapshot while an update waited for its dependencies lost that update.
+
+yrs 0.26 already keeps stashed structs across a fully integrated update.
+`ApplyUpdateChanged` also counts a change to the pending delete ranges as
+a change, so a delete-only update that only grows the stash is persisted.
+
 ### 15.3 Surrogate pairs
 
 Yjs indexes text in UTF-16 units, so an edit can cut between the two
@@ -961,6 +976,25 @@ editing). CodeMirror's DOM-change diff (`findDiff` in `@codemirror/view`)
 does not align to pairs: replacing 😀 with 😁 through the emoji picker or
 an IME keeps the shared high half and arrives as "replace the low half".
 y-codemirror.next forwards that verbatim.
+
+**Web rule.** Local edits never reach Yjs as a lone half.
+`pairSafeEdits()` (`src/lib/pair-safe-edits.ts`), a CodeMirror
+transaction filter next to `ySync` in the note editor, widens every
+local change to whole surrogate pairs and to the grapheme clusters it
+cut into (ZWJ emoji, flags, combining marks). It appends a sequential
+change that rewrites the neighbours with themselves, so the text, the
+selection and the transaction's annotations are unchanged. A lone half
+left in the edited span becomes U+FFFD in the editor too, because that
+is what peers receive. ySync's own transactions (remote updates, undo,
+redo) are not widened. When a remote edit cuts a pair the editor holds,
+Yjs turns both halves into U+FFFD in the Y.Text without a delta for
+them, and the filter scrubs the same halves in the editor so it stays
+equal to the Y.Text.
+
+**Server rule.** `server/patches/yrs/0002` makes `split_str` split
+inside a pair the way Yjs does: both halves become U+FFFD and each side
+keeps the UTF-16 length it was cut at. The server's text, its encoded
+state and every Yjs peer agree, and nothing panics.
 
 **Apple rule.** Before a batch reaches yrs, `LumiCRDT` lists the
 boundaries it will split at. Those are origins (after the unit), right
@@ -996,3 +1030,18 @@ The client never aborts.
   aborting on the first case.
 - `Fixtures/relative-positions.yjs.json` holds three pending-delete
   replays recorded by the item-index fuzz.
+
+**Conformance (server, web).**
+
+- Server: `internal/crdt/pending_test.go` replays
+  `testdata/yjs-pending.json` (from `gen-yjs-pending.cjs`: pending
+  deletes and structs, the Apple fuzz replays, each kind of pair cut in
+  both orders, 24 random three-peer histories delivered out of order).
+  The yrs text must equal the receiving Yjs peer's, through `ApplyUpdate`
+  and `ApplyUpdateChanged`, with the state reloaded after every update,
+  and the final state must round-trip. It fails against an unpatched
+  `libyrs.a`.
+- Web: `src/lib/pair-safe-edits.test.ts` covers picker and IME swaps
+  (emoji, ZWJ, flags, skin tones, keycaps), undo and redo, vim `r` and
+  `x`, and remote applies. The emitted updates carry no U+FFFD and the
+  peer converges.

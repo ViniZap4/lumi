@@ -170,7 +170,7 @@ cd site && npm install && npm run dev
 - `migrations/`: up to `0017_dates_calendar` (0009 admin login, 0010 mirror + tombstone epochs, 0011 device links for the shared Mac app/TUI login, 0012 `publish_settings`, 0013 `changesets`, `op_requests`, `sessions.client`, `note_yjs_updates.changeset_id`, 0014 `agent_tokens`/`agent_runs`/`ai_confirmations`, 0015 `vaults.ai_policy` + `ai_consents`, 0016 `vault_files` attachments change log, 0017 `vaults.book_settings` + `calendar_tokens`). Numbering is by merge order with no gaps or reserved ranges (`scripts/check-migrations.sh` in CI); sealed books take the next free numbers when they merge.
 - Attachments: `PUT/GET/DELETE /api/vaults/:vault/files/*path` + list (SPEC.md "Files", `server/docs/FILES.md`); `LUMI_MAX_FILE_MB` (default 25). WS: `LUMI_WS_MAX_USER_CONNECTIONS` (default 32).
 - Opt-in env: `LUMI_PUBLISH_ENABLED` (serve publish mirrors), `LUMI_METRICS_ADDR` (Prometheus listener; keep it on loopback), `LUMI_METRICS_VAULT_LABELS` (per-vault labels), `LUMI_MIRROR_ERASURE_SLA` (default `24h`; older pending deletes flag `erasure_lagging`).
-- `third_party/y-crdt/`: submodule, yrs v0.26.0.
+- `third_party/y-crdt/`: submodule, yrs v0.26.0. libyrs is built from `third_party/y-crdt-patched/` (gitignored copy of the submodule + `server/patches/yrs/*.patch`: pending-delete range, surrogate-pair splits as U+FFFD, pending data in state diffs; `scripts/yrs-patched-src.sh`, used by `make libyrs` and the Dockerfile). A local darwin `libyrs.a` built before these patches fails `internal/crdt/pending_test.go`.
 
 ### Web client (`web-client/src`)
 - **Views:** `App.svelte` (auth gate), `views/{LoginView,VaultsView,VaultHomeView}.svelte`; the settings view and modals are in `components/`.
