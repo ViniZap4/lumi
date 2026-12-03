@@ -224,6 +224,63 @@ lastServerSV)), origin}`. After a 2xx it sets `lastServerSV` to the returned
    It would re-encode the remote change as a local one and double-apply it
    under a new clientID.
 
+### 4.5 Presence: the awareness state
+
+Every live editing client (web, Apple) publishes one y-protocols awareness
+state per open note. Read-only sockets and headless sessions publish `null`.
+The server relays it opaquely (§1) and never persists it (§6).
+
+```json
+{
+  "user":   { "name": "Ana", "color": "#7aa2f7", "colorLight": "#7aa2f733",
+              "username": "ana", "client": "apple" },
+  "cursor": { "anchor": <RelativePosition>, "head": <RelativePosition> },
+  "mode":   "normal"
+}
+```
+
+- **`user`**: display name, the colour from the shared `pickColor(username)`
+  palette, and the selection tint `colorLight` (colour + `33`). `username` and
+  `client` are optional.
+- **`cursor`**: the focused editor's selection as Yjs relative positions of
+  the note's `Y.Text` (`content`), in y-codemirror's form. The JSON is
+  `JSON.stringify(Y.createRelativePositionFromTypeIndex(ytext, index))` with
+  **every key present**: `{"type": null, "tname": "content", "item":
+  {"client", "clock"} | null, "assoc": 0}`. Yjs tests `item !== null`, so a
+  missing key breaks the receiver. Positions are between characters. A vim
+  visual selection includes the character under the cursor: forward, `head`
+  sits after it; backward, `anchor` sits after the anchor character. A
+  blurred editor keeps its last cursor. A state without `cursor` (or one that
+  doesn't resolve) draws no caret. `item` IDs name the authors' real client
+  IDs (§15). A client without item-ID access (yswift) names the character at
+  an index by deleting it in a scratch clone and reading the delete set; it
+  throttles this, never per keystroke.
+- **`mode`** (optional): the editing mode that shapes the caret peers draw.
+  It's sent on change, throttled to one update per 100 ms, latest value wins.
+
+  | `mode` | Caret drawn by peers |
+  |---|---|
+  | `"normal"`, `"visual"` | block over the character at `head` (visual with `head > anchor`: at `head - 1`); the selection is tinted with `colorLight` |
+  | `"replace"` | underline under that character |
+  | `"insert"`, `"none"` (no vim), missing, `null` or any other value | 2 px line at `head` |
+
+  A block or underline at a line end (the character is `\n`) or the
+  document end is one space wide. It never splits a surrogate pair: an
+  offset on a low surrogate moves back one. Vim command-line mode publishes
+  `"normal"`. Vectors: `spec/vectors/crdt/presence.cases.json`.
+
+Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
+- Carets and the name tag are in the peer's colour, with dark ink text.
+- The tag shows while the peer moves, types or changes mode, and hides
+  1.5 s after. A timer drives this, not a CSS animation, so it also hides
+  under Reduce Motion. Hovering the caret shows it again.
+- The tag hangs below the caret on the first visible line. It hides while
+  app chrome covers the caret or the tag.
+- Carets sit above the editor's text and decorations, but below the local
+  cursor, gutters, tooltips and every app overlay.
+- A caret still for 12 s dims to 45 %. Carets glide on the glide spring
+  (≤ 220 ms), never when they only shift because the local user typed.
+
 ---
 
 ## 5. Reconnection and resync
