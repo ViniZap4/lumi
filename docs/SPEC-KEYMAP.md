@@ -37,7 +37,7 @@ Machine-readable copies in `lumi-spec`:
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
 
-A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` when the popup is turned off).
+A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused).
 
 ## 3. Leader, which-key, chords
 
@@ -59,6 +59,8 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space z` | zen mode toggle | DESIGN-LANGUAGE §9 |
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
 | `Space n n` / `n c` / `n k` / `n s` / `n d` / `n t` | new note / canvas / board / sprint / daily / from a template | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h`; `n t` = **Nova nota a partir de modelo** (`template.new`: picker with preview + name; `note.create {path, template}`, the folder rule names the file; SPEC-TEMPLATES §6.2, 2026-12-03) |
+| `Space n p` / `n m` / `n e` / `n i` | new project / milestone / epic / issue | SPEC-PROJECTS §4 (owner 2026-12-03); `n s` (new sprint) lands with them. Each opens the project sheet with its create dialog |
+| `Space P p` / `P b` / `P l` / `P s` / `P r` / `P i` / `P g` | the project sheet: Projeto / Backlog / Planejar sprint (backlog plan mode) / Sprint / Roadmap / Issues / Relatórios | SPEC-PROJECTS §4 (owner 2026-12-03). Capital `P` because `Space p` is the split preview; also `:projeto`, `:backlog`, `:sprint`, `:roadmap`, `:issues`, `:relatorios` and the palette |
 | `Space d a` / `d c` / `d h` | Agenda / Calendário / today's daily note (`daily.today`) | SPEC-DATES, owner 2026-12-02; also `:agenda`, `:calendario`, `:hoje` and the palette. `Space a` stays AI |
 | `Space g h` | Início (`home.open`) | owner 2026-12-03 (SPEC-PARTE2 §2.1); also `:inicio` and palette "Início". `Space g` is a leader group ("ir para") |
 | `Space t t` / `t l` / `t n` | toggle task / list open tasks of the book / the task under the caret becomes a note | `t n` = **Transformar tarefa em nota** (`task.promote`, editor NORMAL; SPEC-TEMPLATES §4.5, §6.2) |
@@ -102,6 +104,18 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
 | `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
 | `Space` `g` `h` | R P X Bk BR BE CR CE N | `home.open` | início | all | parity (apple, tui) · owner 2026-12-03 |
+| `Space` `P` `p` | R P X BR BE CR CE N Hm | `project.open` view=home | projeto | all | parity (apple, tui) · owner 2026-12-03 |
+| `Space` `P` `b` | R P X BR BE CR CE N Hm | `project.open` view=backlog | backlog | all | parity (apple, tui) |
+| `Space` `P` `l` | R P X BR BE CR CE N Hm | `project.open` view=backlog plan=true | planejar sprint | all | parity (apple, tui) |
+| `Space` `P` `s` | R P X BR BE CR CE N Hm | `project.open` view=sprint | sprint | all | parity (apple, tui) |
+| `Space` `P` `r` | R P X BR BE CR CE N Hm | `project.open` view=roadmap | roadmap | all | parity (apple, tui) |
+| `Space` `P` `i` | R P X BR BE CR CE N Hm | `project.open` view=issues | issues | all | parity (apple, tui) |
+| `Space` `P` `g` | R P X BR BE CR CE N Hm | `project.open` view=reports | relatórios | all | parity (apple, tui) |
+| `Space` `n` `p` | R P X BR BE CR CE N Hm | `project.new` | novo projeto | all | parity (apple, tui) |
+| `Space` `n` `s` | R P X BR BE CR CE N Hm | `sprint.new` | novo sprint | all | parity (apple, tui) |
+| `Space` `n` `m` | R P X BR BE CR CE N Hm | `milestone.new` | novo marco | all | parity (apple, tui) |
+| `Space` `n` `e` | R P X BR BE CR CE N Hm | `epic.new` | novo épico | all | parity (apple, tui) |
+| `Space` `n` `i` | R P X BR BE CR CE N Hm | `issue.new` | nova issue | all | parity (apple, tui) |
 
 ### Hint mode
 
@@ -292,6 +306,8 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | `g` `c` | N | `widget.source` | ir ao bloco lumi | all | Q7 |
 | `Space` `f` `f` | N | `palette.open` scope=notes | comandos | all | Q7 |
 | `Space` `t` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
+| `g` `t` | N (state task) | `task.toggle` | marcar tarefa | all | parity (tui) · SPEC-PROJECTS §2.3: on a task line; keeps the compound modifier |
+| `g` `S` | N R P (state task) | `task.status.pick` | status da tarefa | all | parity (tui) · SPEC-PROJECTS §2.3 (lead 2026-12-03): a task line in the editor, a focused marker in the reader / split preview; `g s` stays `sync.details` |
 | `Space` `p` | N | `pane.split` dir=vertical kind=preview | dividir | all |  |
 | `Space` `y` `h` | N | `link.copy.heading` | copiar link do título | web, apple |  |
 | `Space` `y` `b` | N | `link.copy.block` | copiar link do bloco | web, apple |  |
@@ -319,6 +335,7 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | `e` | BR | `note.edit` | editar | all |  |
 | `x` | BR | `board.card.toggle` | concluir | all | parity: apple, tui · owner 2026-12-02 (Reading toggles and moves cards, SPEC-PARTE2 §5a) |
 | `g` `t` | BR | `board.card.toggle` | concluir | all | parity: apple, tui |
+| `g` `S` | BR BE | `task.status.pick` | status da tarefa | all | parity (tui) · the focused card's status picker (SPEC-PROJECTS §2.3) |
 | `H` | BR | `board.card.move` dir=left | mover cartão | all | parity: apple, tui |
 | `L` | BR | `board.card.move` dir=right | mover cartão | all | parity: apple, tui |
 | `J` | BR | `board.card.move` dir=down | mover cartão | all | parity: apple, tui |
@@ -431,6 +448,16 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | `:calendario` (`:calendário`) | Calendário | `calendar.open` (`Space d c`) |
 | `:hoje` | Hoje (nota do dia) | `daily.today` (`Space d h`, `Space n d`) |
 | `:inicio` (`:início`, `:home`) | Início | `home.open` (`Space g h`; owner 2026-12-03) |
+| `:projeto` (`:project`) | Projeto | `project.open` view=home (`Space P p`; SPEC-PROJECTS §4) |
+| `:backlog` | Projeto: Backlog | `project.open` view=backlog (`Space P b`) |
+| — | Projeto: Planejar sprint | `project.open` view=backlog plan=true (`Space P l`) |
+| `:sprint` | Projeto: Sprint atual | `project.open` view=sprint (`Space P s`) |
+| `:roadmap` | Projeto: Roadmap | `project.open` view=roadmap (`Space P r`) |
+| `:issues` | Projeto: Issues | `project.open` view=issues (`Space P i`) |
+| `:relatorios` (`:relatórios`, `:reports`) | Projeto: Relatórios | `project.open` view=reports (`Space P g`) |
+| — | Novo projeto… / Novo sprint… / Novo marco… / Novo épico… / Nova issue… | `project.new` / `sprint.new` / `milestone.new` / `epic.new` / `issue.new` (`Space n p/s/m/e/i`) |
+| — | Status da tarefa… | `task.status.pick` (`gS`) |
+| — | Marcações de tarefa (status do livro) | book settings → Tarefas (SPEC-PROJECTS §2.1) |
 | — | Ajustes do calendário (nota do dia, assinaturas) | book settings → Calendário |
 | — | Copiar link para este título | `link.copy.heading` (SPEC-PARTE2 §14) |
 | — | Copiar link para este bloco | `link.copy.block`; adds the `^id` as one ranged edit when the block has none |
@@ -480,6 +507,25 @@ Each move re-aligns the table (pipes padded to the column's display width, CJK a
 **The grid (Live and Reading, web and Mac, only when the user can write):** a click on a cell, or `Enter` on a focused cell, opens an inline editor for that cell's inline markdown. Inside it `<Tab>`/`<S-Tab>` go to the next/previous cell (Tab on the last cell appends a row), `<CR>` goes to the cell below (appending a row on the last one), `<Up>`/`<Down>` move between rows, `<Left>`/`<Right>` at the start/end of the text cross into the neighbouring cell, and `<Esc>` leaves the grid editor (the edit is already in the document). A small row/column menu (hover, or the context menu) offers the commands of the table above. Tables nested in a list or a blockquote render as before and open the source instead of the grid editor. In Live every input is a ranged edit of that cell (one undo step per cell visit; ⌘Z inside a cell runs the editor's undo); in Reading the cell is written when the caret leaves it (Tab, Enter, an arrow across a cell, Esc or blur), through the open pane's live session or a headless one. Read-only books (viewer, mirror) get no grid: Live keeps click-to-source, Reading stays read-only.
 
 **Web implementation (2026-12-01):** `web-client/src/lib/table-ops.ts` (pure planner: parse, format, moves, rows, columns, align, sort → minimal multi-hunk edits + inverse), `table-commands.ts` (this table as data), `table-keys.ts` (eager and tiny: lezer decides what is a table; the rest loads on first use), `table-editor.ts` (CodeMirror commands), `table-grid.ts` + `table-live.ts` (the grid, Live), `table-reader.ts` (reader re-location). With the default `\` leader the vim maps are `\|o` …; `Space |` reaches the same commands through the editor's Space chord until the Space leader lands. Outside a table that chord replays `Space` and `|` to vim (the transition rule for `Space ;`).
+
+### 4.3 Task statuses and the project sheet (SPEC-PROJECTS, owner 2026-12-03)
+
+**Status markers** (SPEC-PROJECTS §2.3). A click or tap on a marker advances to its `next` (one ranged edit, one undo step); right-click or a 500 ms long-press opens the **status picker**, and so does `gS` (`task.status.pick`): on a task line in the editor, on a focused marker in the reader and split preview, on the focused card of a board. `g s` stays `sync.details`. `x`, `g t` and `Space t t` keep toggling done and keep the modifier. On a NON_TASK bullet a click opens the picker (there is nothing to toggle).
+
+The picker is a small popover, not a context of its own (no vectors): `j`/`k`/`Down`/`Up` move, `CR` picks, `Esc`/`q` close, a status symbol typed picks that status, `!` `?` `*` toggle the modifier (they win over statuses with the same symbol, still reachable with `j`/`k`), `0` clears the modifier.
+
+**Project sheet** (`Space P …`, SPEC-PROJECTS §4): an overlay like the dates sheet. Its keys act only inside it, so they are not a context of the table above:
+
+| keys | where | does |
+|---|---|---|
+| `1`–`6` | sheet | Projeto, Backlog, Sprint, Roadmap, Issues, Relatórios |
+| `Esc`, `q` | sheet | close (a dialog or a field first) |
+| `j`/`k`, `gg`/`G` | every view | move through rows |
+| `CR` / `v` (or `⌘`/Ctrl-click) | rows | open the note / open it in a vsplit |
+| `x`, `Space` | Backlog in plan mode | select a card for the sprint |
+| `h`/`l` (`H`/`L` = 7 days) | Roadmap, an item selected | shift its dates by one day (one write after 600 ms idle) |
+| `w` / `m` / `t` | Roadmap | weeks / months / scroll to today |
+| `h`/`l`, `e`, `s`/`S`, `n` | Issues | move between cells, edit the cell, sort by the column (asc/desc), new issue |
 
 ## 5. Deliberate exceptions
 

@@ -195,12 +195,14 @@ cd site && npm install && npm run dev
   - `pane-tree.ts`, `link-open.ts`, `hover-preview.ts`, `session-pool.ts`, `note-views.ts`, `deeplink.ts`: splits, link routing, hover card, shared sessions, view registry, deep links.
   - `table-ops.ts`, `table-commands.ts`, `table-editor.ts`, `table-grid.ts`, `table-reader.ts`: GFM table editor (Tab/Enter re-align, `Space |` row/column/align/sort commands, editable grid in Live and Reading; SPEC-KEYMAP §4.2). Every gesture is one minimal multi-hunk edit and one undo unit (`undo-unit.ts`); tables in lists/quotes are left alone.
   - `kanban/`, `canvas/`, `text-diff.ts`, `live-text*.ts`: Kanban and JSON Canvas views over minimal ranged edits. Canvases commit as multi-hunk line diffs and tolerate exactly one missing comma between array objects (CRDT protocol §13.1).
+  - `components/projects/`, `lib/projects/`: the project sheet (SPEC-PROJECTS §4, lazy; `Space P …`, `:projeto`): Projeto, Backlog plan mode, Sprint, Roadmap, Issues, Relatórios and the create dialogs over the executor (`project.status`, `roadmap.read`, `issue.list`, `issue.set`, `sprint.*`); `TableViewPane` renders `lumi-view: table` notes.
   - `remote-caret-glide.ts`: collaborator carets glide on the glide spring (≤ 220 ms).
   - `motion.ts`, `remote-flash.ts`: spring motion and the remote-edit flash.
   - `pane-nav.ts`, `preview-keys.ts`: Ctrl-hjkl panes and keyboard reading of the split preview.
   - `legend.ts`, `hints.ts`, `palette.ts`, `context-actions.ts`: legend, hint mode, palette, context menu.
 - **Rendering:**
   - `markdown.ts`: renderer, sanitized by DOMPurify. Only disabled checkbox inputs and allow-listed iframes survive.
+  - Task statuses (SPEC-PROJECTS §2, LFM 1.3): `ops/status.ts` (registry, checkbox parser), `task-statuses.svelte.ts` (the book's registry from settings), `task-status-icons.ts`, `status-picker.ts` (`gS`, right-click, long-press), click-to-cycle via `task.setStatus` / `card.setStatus`; Configurações do livro → Tarefas edits the registry.
   - `transclusion/`: `![[nota#Título]]` / `#^id` fragments (pure `fragment.ts`, vector-tested), the DOM pass that fills note embeds (depth 3, cycle chip, 20 per note), heading/block link navigation and `Space y h`/`y b` (SPEC-LFM §3.16, SPEC-PARTE2 §14).
   - `scroll-sync.ts`: split preview.
   - `app.css`: one shared prose stylesheet for reader, split preview and Live Preview.
