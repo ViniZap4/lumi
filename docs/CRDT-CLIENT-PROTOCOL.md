@@ -914,3 +914,85 @@ both (a duplicated note) is only repaired by starting a new history (new
 from the incident, and a SyncStep2 recorded from ywasm 0.18.2 that the server
 must refuse). Server: `internal/crdt/clientid_test.go`,
 `internal/wsync/clientalias_test.go`. Apple: `LumiCRDTClientIDTests.swift`.
+
+### 15.2 Pending state in yrs 0.18 (Apple)
+
+yrs 0.18.2 mishandles updates that arrive before what they depend on.
+A delete range `[clock, end)` that straddles the local state is
+stashed as `(clock, end - state)` instead of `(state, end - state)`
+(`TransactionMut::apply_delete`). When the missing items arrive, yrs
+deletes the wrong clocks: the replica diverges. A shifted range can also
+end inside a surrogate pair and split it (§15.3). That leaves a block
+whose length no longer matches its content (the state then encodes an
+empty string), and later edits can panic. Separately, `apply_update`
+drops the stashed pending structs whenever a later update integrates
+completely. The vendored yrs 0.26 on the server has the same
+`apply_delete` line.
+
+**Apple rule.** yrs never holds anything pending. `LumiCRDT.applyRemote`
+decodes each update into its own gate (`RemoteUpdateGate`), then hands
+yrs, round by round, one update made of:
+
+- for each client, the chain of structs whose origins are integrated,
+  starting at the local state;
+- the delete ranges below the state those structs reach.
+
+Everything else waits in the gate, like Yjs' pending stores, and is
+retried on the next update. The gate lives in memory and is bounded
+(4 MiB). Losing it is safe: the server's next SyncStep2 resends the
+missing structs with its full delete set. Updates the gate does not
+model are applied as before: nested types, embeds, or a root other than
+`content`.
+
+### 15.3 Surrogate pairs
+
+Yjs indexes text in UTF-16 units, so an edit can cut between the two
+halves of a surrogate pair (an emoji). Yjs splits its own item and turns
+both halves into U+FFFD (`ContentString.splice`, yjs#248). The update it
+sends still names the cut: a delete set covering one half, or an origin
+or right origin between the halves. yrs cannot split a pair: `split_str`
+maps the UTF-16 offset past the pair. yrs 0.18 then panics in
+`TransactionMut::commit`, and across uniffi that aborts the Mac app.
+yrs 0.26 has the same `split_str`.
+
+**Sources.** Lumi's own planners and diffs never cut a pair
+(`text-diff.ts`, `ops/edits.ts`, the Swift `TextDiff`, composed-character
+editing). CodeMirror's DOM-change diff (`findDiff` in `@codemirror/view`)
+does not align to pairs: replacing 😀 with 😁 through the emoji picker or
+an IME keeps the shared high half and arrives as "replace the low half".
+y-codemirror.next forwards that verbatim.
+
+**Apple rule.** Before a batch reaches yrs, `LumiCRDT` lists the
+boundaries it will split at. Those are origins (after the unit), right
+origins (before), delete-range ends, and the offset where yrs trims a
+struct it partly holds. A boundary is unsafe when the unit before it is a
+high surrogate and the unit at it is a low one.
+
+- **The pair is in the replica.** The client repairs it the way Yjs
+  repairs its own. In the encoded state, the struct is split at the cut
+  and both halves become U+FFFD, keeping the same IDs and clocks. A fresh
+  doc is then loaded from that state and the batch is applied. The editor
+  gets one ranged edit for the repair. The undo history is dropped,
+  because it names items of the old doc. The replica converges with
+  every Yjs peer.
+- **The pair is still in the gate.** The pooled struct is split the
+  same way before it is applied.
+- **Anything else** (malformed input, or an empty string struct, which
+  is the signature of a corrupt split) is **quarantined**. It is never
+  handed to yrs and never persisted, and `applyRemote` throws. The
+  session keeps its replica, and the next SyncStep2 offers the update
+  again.
+
+Either outcome raises one calm toast (`NoteSyncSession.remoteNotice`).
+The client never aborts.
+
+**Conformance (Apple).**
+
+- `Tests/LumiKitTests/CRDT/SurrogateUpdateTests.swift` covers the
+  surrogate cases. `Fixtures/surrogate-updates.yjs.json`, from
+  `gen-surrogate-updates.cjs`, holds Yjs updates that cut each kind of
+  pair, in both delivery orders. The expected text and relative positions
+  are those of a receiving Yjs peer. An exit test shows raw yrs 0.18
+  aborting on the first case.
+- `Fixtures/relative-positions.yjs.json` holds three pending-delete
+  replays recorded by the item-index fuzz.
