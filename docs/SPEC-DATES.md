@@ -69,7 +69,7 @@ Rules (the vectors pin each):
 
 ### 3.2 `agenda.read {from, to, include?, done?, overdue?, undated?, limit?}`
 
-Scope `vault`, read, planned by a multi-note planner over every note of the book (local and sealed books, the vectors) and served by the server from its index with the same code (`AgendaNote` per note + `FilterAgenda`).
+Scope `vault`, read, planned by a multi-note planner over every note of the book (local and sealed books, the vectors) and served by the server from its index with the same code (`AgendaNote` per note, `LinkAgenda` over the book, then `FilterAgenda`).
 
 Items, per note (`AgendaNote`):
 - **daily**: the daily note of a date (`addr: {note: true}`), title = file stem. A daily note yields no `note` item.
@@ -77,14 +77,17 @@ Items, per note (`AgendaNote`):
 - **task** (markdown notes): every task line outside fences; `done` for `[x]`, `[X]`, `[-]`, `✅` or `❌`; addr `{h, n, id?}`; `line` (1-based).
 - **card** (boards): every card; `done` when checked, in a `**Complete**` lane, or `✅`/`❌`; addr `{lane, h, i, id?}`; `lane`, `board` (the note title).
 - **canvas** (canvases): text nodes with a date; addr `{node}`; `color`; title from the first non-empty line without heading marks.
-- Fields: `kind, note (path), addr, line?, order (document order), title (tokens stripped, collapsed spaces), date (the primary date: due, else scheduled, start, date, remind's date), due?, scheduled?, start?, end?, time?, remind?, recurrence?, done, overdue?, lane?, board?, priority?, tags?, assignees?, color?`. A task's `time` is its reminder's time when the reminder falls on the primary date.
+- Fields: `kind, note (path), addr, line?, order (document order), title (tokens stripped, collapsed spaces), date (the primary date: due, else scheduled, start, date, remind's date), due?, scheduled?, start?, end?, time?, remind?, recurrence?, done, overdue?, lane?, board?, priority?, tags?, assignees?, color?, status?, linked_note?`. A task's `time` is its reminder's time when the reminder falls on the primary date.
+
+Promoted items (`LinkAgenda`, over every item of the book): `task.promote` / `card.promote` leave the item's date tokens in place (SPEC-TEMPLATES T6) and copy them into the new note's frontmatter, so the same thing would be listed twice. A **task** or **card** whose text (a task: its line; a card: all its lines) links to a note, by a wikilink or a markdown link (embeds do not count), resolved with the shared resolver (`LinkIndex` over the book's files) relative to the item's note, where that note is itself a `note` item, **and** the two share the same `due` (date) or the same `remind` (date and time), gets `linked_note` = that note's path. The first matching link wins. Different dates (the user changed one side) link nothing: both items stay.
 
 Selection (`FilterAgenda`), `from ≤ to`, window ≤ 366 days:
 - `include` ⊆ `tasks, cards, canvas, notes, daily` (default all); `done` (default false) keeps done items.
 - An item is in when any of its dates is in `[from, to]`, or its span (start or date … due or end) crosses the window; else, with `overdue` (default true), an undone item due before `from` (filed under its due date); else, with `undated`, a task or card without any date.
 - `overdue` on an item = not done and `due < today`.
+- Dedupe: a `note` item is dropped when a **selected** task or card has it as `linked_note`; that task or card (it has the checkbox) stands for both, and clients open the note from it ("abrir nota"). When the task or card is not selected (done with `done: false`, or `include` without it) the note item stays.
 - Sort: dated before undated, then `date`, then `time` (all-day first), then `note`, then `order`. At most `limit` (default and max 2000) items; `truncated: true` when cut.
-- Result `{from, to, today, items, truncated?}`. The server adds `note_id` to each item.
+- Result `{from, to, today, items, truncated?}`. The server adds `note_id` to each item, and `linked_note_id` to items with `linked_note`.
 
 ### 3.3 `daily.open {date?, template?}`
 
@@ -188,3 +191,4 @@ Agenda, calendar, Kanban and canvas views, the Kanban Reading-mode moves and rem
 | D5 | A task's time is the reminder's time (Tasks has no time token); `time` on a note target is refused (write a datetime instead). |
 | D6 | The feed includes done items (`✓ ` prefix) and skips daily notes; `RRULE` and `VALARM` only on undone items. |
 | D7 | Registry 1.2.0 (after links 1.1.0); `metaKey` gains `scheduled`, `date`, `remind`, `recurrence`; vector `ctx` gains `daily`. |
+| D8 | (2026-12-03, lead decision) `agenda.read` dedupes promoted items: a task or card linking a dated note with the same due or remind carries `linked_note` and the note's own item is dropped (§3.2). Registry unchanged (`agenda.read` declares no result schema); vectors `agenda.read/dedupe-*` in `ops/vectors/dates-multi.json`. Clients: web agenda/Início "↗ abrir nota" + calendar ↗ mark, TUI `lumi agenda` "↗ <nota>", Mac agenda rows "↗ abrir nota" and the item menu. |
