@@ -246,6 +246,8 @@ HOME2 (owner 2026-12-03): the books level gets the explorer's motions; web imple
 
 Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`). HOME2 (same day): Início moves like the explorer (counts, `gg`/`G`, `Ctrl-d`/`Ctrl-u`, `/` `n` `N`, `h`/`l`, `o`) and `b` narrows Recentes to one book (`f` stays hint mode, Q7). On the empty book (context `reader`, no note open) `<Esc>`/`q` go back to Início and a motion opens the explorer.
 
+Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, TUI catches up). Início is one cursor over Hoje → Recentes → Livros → **Ações** (the quick actions are the last section; `⏎`/`l` runs one). The cursor is always visible and holds keyboard focus; it stays on the first row until the user moves it (Hoje arriving late does not push it into Recentes), then follows its item, and Início remembers it for the session (`Space g h` comes back to the same row; sign-out forgets it). Nothing on Início needs the mouse: `f`/`F` label every clickable thing (rows, actions, section links, a toast's "Desfazer"); `m` (and the menu key, `<S-F10>`) opens the cursor row's menu under it, with one letter per action (Hoje: `⏎` abrir, `o` ao lado, `n` abrir nota, `x` concluir, `s` mudar status, `h` reagendar para hoje when overdue, `a` amanhã, `w` próxima semana, `t` transformar em nota; Recentes/Livros: `⏎`, `o`, `b` recentes do livro; `j`/`k`/`Tab` move, `Esc`/`q` close; right click opens the same actions); `g S` opens the status picker of a Hoje task or card (`task.setStatus`/`card.setStatus`, one op). `<Esc>` with nothing left to clear goes back to the open book (none open: Início stays). `?` opens on the Início section; the legend follows the cursor's section.
+
 | keys | contexts | command | label | clients | status |
 |---|---|---|---|---|---|
 | `j` | Hm | `cursor.down` n=1 | descer | all | parity |
@@ -255,13 +257,20 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | `3` `j` | Hm | `cursor.down` n=3 | descer | all | parity |
 | `<C-d>` | Hm | `scroll.half` n=1 | meia página | all | parity |
 | `<C-u>` | Hm | `scroll.half` n=-1 | meia página | all | parity |
-| `<Tab>` | Hm | `home.section.next` | próxima seção | all | parity |
+| `<Tab>` | Hm | `home.section.next` | próxima seção (Hoje → Recentes → Livros → Ações) | all | parity |
 | `<S-Tab>` | Hm | `home.section.prev` | seção anterior | all | parity |
 | `<CR>` | Hm | `home.item.open` | abrir | all | parity |
 | `l` | Hm | `home.item.open` | abrir | all | parity |
 | `o` | Hm | `explorer.open.split` dir=vertical | abrir em divisão (nota de Hoje / Recentes) | all | parity |
 | `h` | Hm | `explorer.parent` | voltar (limpa o filtro, depois o livro de Recentes) | all | parity |
-| `<Esc>` | Hm | `explorer.back` | limpar filtro | all | parity |
+| `<Esc>` | Hm | `explorer.back` | voltar (limpa o filtro, depois o livro de Recentes, depois volta ao livro aberto) | all | parity |
+| `q` | Hm | `explorer.back` | voltar (como Esc) | all | parity (tui) · keyboard pass 2026-12-03 |
+| `e` / `i` | Hm | `home.item.open` | abrir | all | parity (tui) · keyboard pass 2026-12-03 |
+| `f` / `F` | Hm | `hints.start` | dicas (tudo o que dá para clicar no Início) | all | parity (tui) · keyboard pass 2026-12-03 |
+| `m` | Hm | `menu.open` | menu do item (letras executam) | all | parity (tui) · keyboard pass 2026-12-03 |
+| `<S-F10>` | Hm | `menu.open` | menu do item | web apple | keyboard pass 2026-12-03 |
+| `g` `S` | Hm | `task.status.pick` | status da tarefa (item de Hoje) | all | parity (tui) · keyboard pass 2026-12-03; `g s` stays `sync.details` elsewhere |
+| `[` / `]` | Hm | `books.prev` / `books.next` | livro anterior / próximo | all | parity (tui) · keyboard pass 2026-12-03 |
 | `/` | Hm | `explorer.filter` | filtrar (as três seções) | all | parity |
 | `n` | Hm | `explorer.match.next` | próximo resultado | all | parity |
 | `N` | Hm | `explorer.match.prev` | resultado anterior | all | parity |
