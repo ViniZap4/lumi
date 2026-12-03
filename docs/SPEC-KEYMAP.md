@@ -68,7 +68,7 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space \|` … | table: rows, columns, alignment, sort, format | only while the cursor is inside a GFM table (§4.2); owner 2026-12-01 |
 | `Space y h` / `y b` | copy a link to the caret's heading / block (`[[nota#Título]]`, `[[nota#^id]]`) | editor NORMAL, web and Mac; SPEC-PARTE2 §14; owner 2026-12-01 |
 | `Space w …` | aliases of `<C-w> …` | |
-| `Space a a` / `a s` / `a d` / `a c` / `a k` / `a r` | AI: ask / summarize / document / canvas from selection / cards from selection / review | wave 3; hidden when AI is off |
+| `Space a a` / `a s` / `a d` / `a c` / `a k` / `a r` | AI: ask / summarize / document / canvas from selection / cards from selection / review | wave 3; hidden when AI is off. Mac (R2, 2026-12-03): `a a` (`ai.ask`), `a s` (`ai.summarize`: the panel asked for a summary of the note), `a k` (`ai.cards`: the selection, else the caret's paragraph, becomes task lines after it, one undo step); `a d`, `a c`, `a r` reserved |
 | `Space s` | sync and share (opens `gs`) | |
 | `Space l` | link helper | exists |
 | `Space p` | split preview | exists |
@@ -147,6 +147,8 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `<PageUp>` | R P | `scroll.page` n=-1 | página | all |  |
 | `K` | R P | `hover.open` | prévia do link | all |  |
 | `g` `f` | R P | `link.follow` split=none | seguir link | all |  |
+| `g` `a` | R P (state selection) | `ai.operator` motion=selection | IA no trecho | all | Q7 · the selected rendered text; the client places it in the note source when it occurs there exactly once, else the proposal stays read-only (copy, no apply). Mac 2026-12-03 |
+| `g` `A` | R P | `ai.ask` | perguntar à IA | all | Q7 · the conversation about the open note |
 | `<CR>` | R P | `link.follow` split=none | seguir link | all |  |
 | `y` | R P | `note.yank` | copiar nota | web, apple |  |
 | `q` | R | `note.close` | fechar painel | all |  |
@@ -303,6 +305,8 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | `g` `a` | V | `ai.operator` motion=selection | IA no trecho | all | Q7 |
 | `g` `A` | N | `ai.ask` | perguntar à IA | all | Q7 |
 | `Space` `a` `a` | N | `ai.ask` | perguntar à IA | all | Q7 |
+| `Space` `a` `s` | N | `ai.summarize` | resumir com IA | all | Q7 · Mac 2026-12-03 |
+| `Space` `a` `k` | N | `ai.cards` | cartões com IA | all | Q7 · Mac 2026-12-03 |
 | `g` `c` | N | `widget.source` | ir ao bloco lumi | all | Q7 |
 | `Space` `f` `f` | N | `palette.open` scope=notes | comandos | all | Q7 |
 | `Space` `t` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
@@ -433,6 +437,20 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | `r` | AI | `proposal.retry` | tentar de novo | all | Q7 |
 | `e` | AI | `proposal.edit` | editar instrução | all | Q7 |
 | `<Esc>` | AI | `proposal.reject` | rejeitar tudo | all | Q7 |
+
+**The `ga` menu** (after `ga` / `gaa` / `gai{w,W,s,p}` / reader `ga`, before the proposal; part of the `ai.proposal` context). The action is picked by its letter or its position; the menu never edits by itself:
+
+| key | action | proposal |
+|---|---|---|
+| `s` / `1` | resumir | a `> [!summary]` callout inserted after the selection |
+| `r` / `2` | reescrever | replaces the selection (diff) |
+| `t` / `3` | traduzir (pt ⇄ en; `e` names another language) | replaces the selection (diff) |
+| `c` / `4` | continuar | inserted after the selection |
+| `e` / `5` | explicar | an answer to read; "Inserir abaixo" on request |
+| `o` / `6` | corrigir (ortografia e gramática) | replaces the selection (diff) |
+| `<Esc>` | close the menu | — |
+
+Accepting (`<CR>`, `a`) or a hunk (`s`) is ONE minimal ranged edit list in one transaction (local origin `ai:mac`), one undo step; when the note moved under the proposal the client re-locates the original text once (unique match) or refuses, never guesses. Normal-mode `ga` objects on the Mac: `gaa` (line), `gaiw`, `gaiW`, `gais`, `gaip`; `ga` followed by anything else is dropped. Vim's own `ga` (print the character code) is not offered.
 
 ### 4.1 Ex commands and palette entries added
 
