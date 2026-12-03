@@ -460,6 +460,21 @@ No SVG, HTML or anything scriptable in v1. Notes (`.md`, `.canvas`) are never re
 
 **Audit.** `file.put` `{path,size,sha256,mime,created}` and `file.delete` `{path,size}`.
 
+### Site icons (favicon proxy)
+
+Clients never contact a linked site themselves (privacy, CSP `img-src 'self' data: blob:`). The server fetches a site's icon for the signed-in user.
+
+**GET** `/api/favicons/:host`, session only (`X-Lumi-Token`/Bearer session; `lpk_` agent tokens and anonymous callers are refused; the public reader always shows a generic globe). `:host` is a lowercase ASCII (punycoded) DNS name without port; IP literals, an all-numeric last label and invalid names → `400 {"error":"invalid_host"}`.
+- **Fetch.** `https://<host>/favicon.ico`, then the homepage (HTML read up to 256 KB) for `<link rel="icon" | "shortcut icon" | "apple-touch-icon">`. Only http/https on ports 80/443; at most 3 redirects, each re-validated; 3 s per upstream request; image cap 64 KB; no cookies, no Referer, no env proxy.
+- **SSRF guard.** The server resolves DNS itself and dials only the vetted address: loopback, private (RFC 1918, ULA), link-local, CGNAT/tailnet `100.64.0.0/10`, Tailscale `fd7a:115c:a1e0::/48`, unspecified, multicast, broadcast and the v4-mapped/NAT64/6to4 forms of these are refused, as are private suffixes (`.local`, `.internal`, `.lan`, `.home.arpa`, `.ts.net`, …).
+- **Types.** Sniffed, served as is: `image/png`, `image/x-icon`, `image/gif`, `image/webp`, `image/jpeg`. SVG and everything else are refused.
+- **200** headers: `Cache-Control: private, max-age=86400`, strong `ETag`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`. `If-None-Match` → 304.
+- **404** `{"error":"favicon_not_found"}` for no icon, a refused host or a failed fetch alike (no oracle about the internal network).
+- **429** `{"error":"rate_limited"}` + `Retry-After`: 120 upstream lookups per user per minute (cache hits are free), 16 at once server-wide, one fetch per host at a time.
+- **Cache.** On disk under `LUMI_FAVICON_CACHE_DIR` (default `$LUMI_ROOT/.cache/favicons`, outside every book), keyed by `sha256(host)`: 7 days for an icon, 1 day for "none". Logs carry the host only, never a URL path or query.
+
+Clients: a setting "Mostrar ícones de sites nos links" (default on; off = globe). Web loads icons with the session into blob: URLs held in an in-memory LRU; Apple through URLSession with an in-memory cache. Local-only books (no account) always show the globe.
+
 ## API surface (REST, summary)
 
 ```
@@ -467,6 +482,8 @@ POST   /api/auth/login                      → session
 POST   /api/auth/logout
 POST   /api/auth/register                   → session (only if open registration)
 POST   /api/invites/:token/accept           → session (or attaches membership if logged in)
+
+GET    /api/favicons/:host                → site icon via the server (session only; SSRF-guarded, cached)
 
 GET    /api/users/me
 PATCH  /api/users/me                          → update display_name
