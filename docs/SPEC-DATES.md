@@ -88,7 +88,7 @@ Selection (`FilterAgenda`), `from ≤ to`, window ≤ 366 days:
 
 ### 3.3 `daily.open {date?, template?}`
 
-Multi-note, `note.create`, idempotent. `date` defaults to `ctx.today`. Path = `DailyPath(date, ctx.daily)`. If the note exists → no steps, `{path, date, created: false}`. Else one create step from the template (`template` arg, else `ctx.daily.template`; a missing template → `not_found`; none → an empty note) with `{{date}}` (the daily format), `{{date:FORMAT}}` and `{{title}}` (the file stem) substituted in the body and in string frontmatter values; `{{time}}` is left as written (planners have no clock). Result `{path, date, created: true}`.
+Multi-note, `note.create`, idempotent. `date` defaults to `ctx.today`. Path = `DailyPath(date, ctx.daily)`. If the note exists → no steps, `{path, date, created: false}`. Else one create step from the template (`template` arg, else `ctx.daily.template`, found like every template: a bare name in the templates folder, SPEC-TEMPLATES §1; a missing template → `not_found`; none → an empty note), rendered by the shared renderer (SPEC-TEMPLATES §2, 1.4.0): `{{date}}` (the daily format), `{{date:FORMAT}}` (pt-BR names), `{{title}}` (the file stem), `{{time}}` from `ctx.now` (left as written without a clock), `{{book}}`, `{{folder}}`, `{{cursor}}`, in the body and in the frontmatter's string values (a literal template `title` is dropped). Folder rules do not apply. Result `{path, date, created: true, cursor?}`.
 
 ### 3.4 Recurrence in `task.toggle` / `card.toggle`
 
@@ -119,7 +119,7 @@ RRULE (calendar feed): `FREQ=DAILY|WEEKLY|MONTHLY|YEARLY[;INTERVAL=N]`, weekday 
 
 - Defaults: timezone `America/Sao_Paulo`; daily folder `Diário`, format `YYYY-MM-DD`, no template.
 - `format` tokens: `YYYY`, `YY`, `MM`, `M`, `DD`, `D`, `[literal]`; `/` makes sub-folders. It MUST contain year, month and day (a format that does not round-trip a date is refused).
-- **Bound books:** `vaults.book_settings` (migration 0017). `GET /api/vaults/:vault/settings` (`note.read`) returns the settings with defaults applied; `PATCH` (`vault.manage`, sessions only) takes `{timezone?, daily?}`, validates (IANA zone, safe relative folder/template, format), audits `book_settings.set` and emits `vault.updated` with `fields: ["settings"]`. The executor plans with `ctx.today` in the book's zone and `ctx.daily` from these settings.
+- **Bound books:** `vaults.book_settings` (migration 0017). `GET /api/vaults/:vault/settings` (`note.read`) returns the settings with defaults applied; `PATCH` (`vault.manage`, sessions only) takes `{timezone?, daily?, templates?, rules?}` (the last two: SPEC-TEMPLATES §3), validates (IANA zone, safe relative folder/template, format), audits `book_settings.set` and emits `vault.updated` with `fields: ["settings"]`. The executor plans with `ctx.today` in the book's zone and `ctx.daily` from these settings.
 - **Local books:** `<book>/.lumi/book.yaml` with the same shape (YAML). Clients that create a local book MAY omit it.
 
 ## 6. Calendar feeds (ICS)

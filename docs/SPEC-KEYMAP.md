@@ -209,11 +209,21 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `l` | Bk | `explorer.enter` | abrir | all |  |
 | `<CR>` | Bk | `explorer.enter` | abrir | all |  |
 | `h` | Bk | `explorer.parent` | pasta acima | all |  |
-| `<Esc>` | Bk | `explorer.back` | voltar / fechar | all |  |
+| `<Esc>` | Bk | `explorer.back` | voltar / fechar (limpa o filtro primeiro) | all |  |
+| `3` `j` | Bk | `cursor.down` n=3 | descer | all | parity |
+| `g` `g` | Bk | `cursor.top` | início | all | parity |
+| `G` | Bk | `cursor.bottom` | fim | all | parity |
+| `<C-d>` | Bk | `scroll.half` n=1 | meia página | all | parity |
+| `<C-u>` | Bk | `scroll.half` n=-1 | meia página | all | parity |
+| `/` | Bk | `explorer.filter` | filtrar | all | parity |
+| `n` | Bk | `explorer.match.next` | próximo resultado | all | parity |
+| `N` | Bk | `explorer.match.prev` | resultado anterior | all | parity |
+
+HOME2 (owner 2026-12-03): the books level gets the explorer's motions; web implements them, Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`).
 
 ### Início
 
-Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`).
+Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`). HOME2 (same day): Início moves like the explorer (counts, `gg`/`G`, `Ctrl-d`/`Ctrl-u`, `/` `n` `N`, `h`/`l`, `o`) and `b` narrows Recentes to one book (`f` stays hint mode, Q7). On the empty book (context `reader`, no note open) `<Esc>`/`q` go back to Início and a motion opens the explorer.
 
 | keys | contexts | command | label | clients | status |
 |---|---|---|---|---|---|
@@ -221,9 +231,20 @@ Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI 
 | `k` | Hm | `cursor.up` n=1 | subir | all | parity |
 | `g` `g` | Hm | `cursor.top` | início | all | parity |
 | `G` | Hm | `cursor.bottom` | fim | all | parity |
+| `3` `j` | Hm | `cursor.down` n=3 | descer | all | parity |
+| `<C-d>` | Hm | `scroll.half` n=1 | meia página | all | parity |
+| `<C-u>` | Hm | `scroll.half` n=-1 | meia página | all | parity |
 | `<Tab>` | Hm | `home.section.next` | próxima seção | all | parity |
 | `<S-Tab>` | Hm | `home.section.prev` | seção anterior | all | parity |
 | `<CR>` | Hm | `home.item.open` | abrir | all | parity |
+| `l` | Hm | `home.item.open` | abrir | all | parity |
+| `o` | Hm | `explorer.open.split` dir=vertical | abrir em divisão (nota de Hoje / Recentes) | all | parity |
+| `h` | Hm | `explorer.parent` | voltar (limpa o filtro, depois o livro de Recentes) | all | parity |
+| `<Esc>` | Hm | `explorer.back` | limpar filtro | all | parity |
+| `/` | Hm | `explorer.filter` | filtrar (as três seções) | all | parity |
+| `n` | Hm | `explorer.match.next` | próximo resultado | all | parity |
+| `N` | Hm | `explorer.match.prev` | resultado anterior | all | parity |
+| `b` | Hm | `home.recents.book` | recentes por livro | all | parity |
 | `x` | Hm | `task.toggle` | concluir (item de Hoje) | all | parity |
 | `g` `b` | Hm | `books.open` | livros (vai à seção Livros) | all | parity |
 | `g` `1` | Hm | `books.goto` n=1 | ir ao livro | all | parity |
