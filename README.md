@@ -2,7 +2,7 @@
 
 A local-first, markdown-based note-taking system. **v2** is multi-tenant and collaborative: an Obsidian-style vault is either fully local or bound to a self-hosted server with live Yjs CRDT sync. The filesystem (markdown + YAML frontmatter) stays the source of truth on disk; the server projects it through a CRDT for real-time collaboration.
 
-> Full v2 spec: [`SPEC.md`](./SPEC.md) · Docs site: [lumi-note.vercel.app/#/docs](https://lumi-note.vercel.app/#/docs)
+> Full v2 spec: [`SPEC.md`](./SPEC.md) · Docs site: [lumi-note.vercel.app/docs](https://lumi-note.vercel.app/docs)
 
 ## Download
 
