@@ -16,3 +16,6 @@
 [submodule "spec"]
 	path = spec
 	url = https://github.com/ViniZap4/lumi-spec.git
+[submodule "lab"]
+	path = lab
+	url = https://github.com/ViniZap4/lumi-lab.git
