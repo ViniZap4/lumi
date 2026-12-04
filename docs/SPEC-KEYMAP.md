@@ -28,7 +28,7 @@ Machine-readable copies in `lumi-spec`:
 | `reader` | R | a markdown note in Reading, and the empty book home |
 | `preview` | P | the split preview with keyboard focus |
 | `explorer` | X | the floating explorer at the files level |
-| `books` | Bk | the floating explorer at the books level (accounts → books) |
+| `books` | Bk | the book switcher: the dropdown under the shell's book chip, list focus (SPEC-PARTE2 §2 "Books"; it replaced the explorer's books level on 2026-12-04) |
 | `editor.normal` / `editor.visual` | N / V | the vim editor (Source, Live); only **lumi-owned** keys are listed here, the rest is the vim engine (§8) |
 | `board.read` / `board.edit` | BR / BE | a Kanban note in Reading / Edit |
 | `canvas.read` / `canvas.edit` | CR / CE | a canvas in Reading / Edit |
@@ -221,7 +221,7 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `<Esc>` | X | `explorer.back` | voltar / fechar | all |  |
 | `g` `a` | X | `accounts.open` | contas | tui | Q7, transition |
 
-### Books level
+### Book switcher
 
 | keys | contexts | command | label | clients | status |
 |---|---|---|---|---|---|
@@ -229,7 +229,7 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `k` | Bk | `cursor.up` n=1 | subir | all |  |
 | `l` | Bk | `explorer.enter` | abrir | all |  |
 | `<CR>` | Bk | `explorer.enter` | abrir | all |  |
-| `h` | Bk | `explorer.parent` | pasta acima | all |  |
+| `h` | Bk | `explorer.parent` | — (nada acima) | all |  |
 | `<Esc>` | Bk | `explorer.back` | voltar / fechar (limpa o filtro primeiro) | all |  |
 | `3` `j` | Bk | `cursor.down` n=3 | descer | all | parity |
 | `g` `g` | Bk | `cursor.top` | início | all | parity |
@@ -241,6 +241,8 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `N` | Bk | `explorer.match.prev` | resultado anterior | all | parity |
 
 HOME2 (owner 2026-12-03): the books level gets the explorer's motions; web implements them, Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`).
+
+Owner 2026-12-04: the explorer's books level is replaced by the **book switcher** under the shell's book chip (SPEC-PARTE2 §2 "Books"). Command ids are unchanged: `gb` is still `books.open` (it now drops the switcher; `h` at the explorer's book root opens it too), and the `Bk` rows above describe the switcher's list (after `Tab` leaves its filter). `h` keeps `explorer.parent` for the conformance vectors but has nothing above it (the accounts are the list's headers); `/` focuses the filter. Switcher-only keys, not in the vectors: arrows and `<C-n>`/`<C-p>` always move, `j`/`k`, `g1`–`g9` and `[`/`]` also work in the filter while it is empty, `<Tab>` leaves the filter, `<CR>` opens from the filter too, `o` opens the book's last note in a cross-book pane, `q` closes, any other letter types into the filter.
 
 ### Início
 
@@ -656,7 +658,7 @@ Old keys keep working for one release where they do not collide with a new meani
 | canvas.edit | `a` | add text node | prefix `at af al ag` (the which-key popup lists them; double-click on empty space still adds text in Edit, and in Reading switches to Edit when the user may write — SPEC-PARTE2 §5a) | *at texto · af arquivo · al link · ag grupo* |
 | canvas.edit | `d` | delete node | prefix: `dd` deletes, `x` cuts | *dd apaga · x recorta* |
 | canvas (both) | `hjkl` with a node selected | pan | spatial focus (arrows still pan) | — |
-| TUI explorer, reader | `ga` | accounts | accounts stay one release; then unbound (accounts are the first level of `gb`) | *contas agora em gb* |
+| TUI explorer, reader | `ga` | accounts | accounts stay one release; then unbound (accounts are the group headers of the `gb` switcher) | *contas agora em gb* |
 | TUI board.edit | `Space` | toggle done | leader (`x` toggles) | *x conclui · Space é líder* |
 | web, Mac | `gs` | — | sync details + agent activity | — |
 

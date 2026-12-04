@@ -227,7 +227,7 @@ cd site && npm install && npm run dev
 The clients are keyboard-first but mouse-friendly, with the same keymap everywhere (contract: `docs/SPEC-PARTE2.md`). Changing a key in one client means changing it in all of them.
 - **Navigation is the floating explorer, and only that** (owner decision, 2026-11-24): there is no full-screen explorer or books sidebar.
   - Opening a book restores the saved split layout, else the last opened note, else a calm home with the explorer auto-opened.
-  - Open the explorer with `-`, `<leader>e`, `:explore`, the toolbar button or the palette. `gb` opens the books level (accounts → books); `[`/`]` cycle books.
+  - Open the explorer with `-`, `<leader>e`, `:explore`, the toolbar button or the palette. A book chip at the top of the shell shows the open book; `gb`, a click on it or `h` at the explorer's book root drop the book switcher under it (filter, books grouped by account; a top sheet on narrow screens); `[`/`]` cycle books.
   - Narrow screens get a full-height sheet.
 - **Explorer:** `j/k/h/l`, `gg/G`, counts, `/` filter with `n/N`, `a` new (`dir/name` creates folders, `name.canvas` creates a canvas), `r` rename/move, `d` delete with an inline confirm, `y/p` duplicate. `Enter` opens here; `Ctrl-v`/`Ctrl-s` open in a split.
 - **Notes:** Reading | Live | Source, plus the split preview beside Source. Kanban notes (Obsidian format) open as a Board and `.canvas` files (JSON Canvas 1.0) as a Canvas; both are registered note views with a Source switch.
