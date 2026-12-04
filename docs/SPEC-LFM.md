@@ -35,7 +35,7 @@ LFM 1.3 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list item
 
 Nothing else is part of LFM 1.3. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
 
-**One renderer per client, one tree.** Each client keeps its own parser (marked on the web, swift-markdown/cmark-gfm on Apple, goldmark via glamour in the TUI). Phase 3 does not unify them (§6 of the proposal). Each client instead ships an adapter that maps its own output onto the render tree (§5), and its CI runs the shared vectors (§7). "Pinned" in this spec means: the vector encodes it, and a client that differs is non-conformant until it changes or the vector is revised by a spec change.
+**One renderer per client, one tree.** Each client keeps its own parser (marked on the web, swift-markdown/cmark-gfm on Apple, goldmark in the TUI, drawn by its own renderer). Phase 3 does not unify them (§6 of the proposal). Each client instead ships an adapter that maps its own output onto the render tree (§5), and its CI runs the shared vectors (§7). "Pinned" in this spec means: the vector encodes it, and a client that differs is non-conformant until it changes or the vector is revised by a spec change.
 
 ---
 
@@ -76,7 +76,7 @@ Where this section is silent, CommonMark 0.31.2 and the GFM spec apply.
 - Inside a code span a newline is a space (CommonMark).
 - Block-level interruption rules are CommonMark's: an ATX heading, a fence, a thematic break, a bullet list, or an ordered list **starting at 1** interrupts a paragraph; `2. x` after a paragraph line is a break plus literal text.
 
-Consequence for Mac and TUI: notes reflow once (the proposal accepted this). The TUI must also stop glamour from re-wrapping a paragraph across breaks.
+Consequence for Mac and TUI: notes reflow once (the proposal accepted this). The TUI renders soft breaks as line breaks since 2026-12-04.
 
 ### 3.2 Headings and code
 
@@ -222,7 +222,7 @@ Order of operations for `![[…]]`: split the fields, take the parameter run, th
 - `WxH` on an image, video or PDF sets a box the media fits inside with its aspect ratio kept (`object-fit: contain`); a PDF viewer or iframe uses the box as is. YouTube/Vimeo without a height keep 16:9.
 - Alignment places the block embed in the measure: `left` at the start, `center` centred, `right` at the end. Text never wraps around it (no floats in 1.1). Without an alignment the client keeps its pre-1.1 placement.
 - Sizes and alignments MUST NOT become author-controlled markup or CSS: a renderer emits only its own classes for the alignment and numeric values it validated itself (web: clamped `width`/`height` presentation or a custom property set from the validated number, never a style string from the note).
-- The TUI MAY ignore sizes; it SHOULD keep the alignment of the placeholder line when it draws one.
+- The TUI MAY ignore sizes. A drawn image keeps its alignment; a placeholder (a chip naming the file, kind, size and alignment) starts at the margin, since centred or right-aligned placeholders scatter the page (owner request 2026-12-04).
 - Editors that offer resize/align controls MUST write **only the parameter run** as a minimal ranged edit (CRDT protocol: ranged ops, never replace-all), one transaction per gesture, so one undo reverts it. Removing every parameter removes the run's `|` separators with it. They write the canonical order `|size|align`, and never touch the target, alias, alt or destination.
 
 ### 3.15 Table formatting (editors, 2026-12-01)

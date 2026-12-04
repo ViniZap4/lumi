@@ -356,19 +356,19 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `i` | BR | `note.edit` | editar | all |  |
 | `e` | BR | `note.edit` | editar | all |  |
 | `x` | BR | `board.card.toggle` | concluir | all | parity: apple, tui · owner 2026-12-02 (Reading toggles and moves cards, SPEC-PARTE2 §5a) |
-| `g` `t` | BR | `board.card.toggle` | concluir | all | parity: apple, tui |
+| `g` `t` | BR | `board.card.toggle` | concluir | all | parity: apple, tui (TUI landed 2026-12-04) |
 | `g` `S` | BR BE | `task.status.pick` | status da tarefa | all | the focused card's status picker (SPEC-PROJECTS §2.3); TUI 2026-12-03 |
-| `H` | BR | `board.card.move` dir=left | mover cartão | all | parity: apple, tui |
-| `L` | BR | `board.card.move` dir=right | mover cartão | all | parity: apple, tui |
-| `J` | BR | `board.card.move` dir=down | mover cartão | all | parity: apple, tui |
+| `H` | BR | `board.card.move` dir=left | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
+| `L` | BR | `board.card.move` dir=right | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
+| `J` | BR | `board.card.move` dir=down | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
 | `<S-Left>` `<S-Right>` `<S-Down>` `<S-Up>` | BR BE | `board.card.move` dir=… | mover cartão | all | parity: apple, tui (`K` stays `hover.open` in BR: up is Shift-Up there) |
 | `h` | BE | `cursor.left` | coluna à esquerda | all |  |
 | `l` | BE | `cursor.right` | coluna à direita | all |  |
 | `j` | BE | `cursor.down` n=1 | descer | all |  |
 | `k` | BE | `cursor.up` n=1 | subir | all |  |
 | `3` `j` | BE | `cursor.down` n=3 | descer | all | Q7 |
-| `G` | BE | `cursor.bottom` | fim | all | parity: tui |
-| `g` `g` | BE | `cursor.top` | início | all | parity: tui |
+| `G` | BE | `cursor.bottom` | fim | all | parity: tui (landed 2026-12-04) |
+| `g` `g` | BE | `cursor.top` | início | all | parity: tui (landed 2026-12-04) |
 | `H` | BE | `board.card.move` dir=left | mover cartão | all |  |
 | `L` | BE | `board.card.move` dir=right | mover cartão | all |  |
 | `J` | BE | `board.card.move` dir=down | mover cartão | all |  |
@@ -376,7 +376,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `g` `h` | BE | `hover.open` | prévia do link | all | Q7 |
 | `a` | BE | `board.card.new` where=end | novo cartão | all |  |
 | `o` | BE | `board.card.new` where=below | novo cartão | all |  |
-| `O` | BE | `board.card.new` where=above | novo cartão | all | parity: tui |
+| `O` | BE | `board.card.new` where=above | novo cartão | all | parity: tui (landed 2026-12-04) |
 | `A` | BE | `board.lane.new` | nova coluna | all |  |
 | `<CR>` | BE | `board.card.edit` | editar cartão | all |  |
 | `i` | BE | `board.card.edit` | editar cartão | all |  |
@@ -384,11 +384,12 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `g` `t` | BE | `board.card.toggle` | concluir | all | Q7 |
 | `d` `d` | BE | `board.card.delete` | apagar cartão | all |  |
 | `/` | BE | `board.filter` | filtrar quadro | all |  |
-| `r` | BE | `board.lane.rename` | renomear coluna | all | parity: tui |
-| `<` | BE | `board.lane.move` dir=left | mover coluna | all | parity: tui |
-| `>` | BE | `board.lane.move` dir=right | mover coluna | all | parity: tui |
+| `r` | BE | `board.lane.rename` | renomear coluna | all | parity: tui (landed 2026-12-04) |
+| `<` | BE | `board.lane.move` dir=left | mover coluna | all | parity: tui (landed 2026-12-04) |
+| `>` | BE | `board.lane.move` dir=right | mover coluna | all | parity: tui (landed 2026-12-04) |
+| `z` `a` | BR BE | `board.lane.fold` | dobrar coluna | tui | TUI 2026-12-04: the focused lane folds to a narrow strip (view only, nothing is written) |
 | `u` | BE | `history.undo` | desfazer | all |  |
-| `<C-r>` | BE | `history.redo` | refazer | all | parity: tui |
+| `<C-r>` | BE | `history.redo` | refazer | all | parity: tui (landed 2026-12-04) |
 | `.` | BE | `history.repeat` | repetir (a última mudança — `H`/`L`/`J`/`K`, `x`/`g t`, `d d`, `<`/`>` — no cartão sob o cursor) | web | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
 | `<Esc>` | BE | `mode.reading` | voltar à leitura | all |  |
 | `g` `w` | BE | `board.swimlanes` | raias | all | Q7 |
@@ -402,20 +403,21 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `<Tab>` | CR CE | `canvas.cycle` dir=1 | próximo nó | all |  |
 | `<S-Tab>` | CR CE | `canvas.cycle` dir=-1 | próximo nó | all |  |
 | `g` `f` | CR CE | `canvas.file.open` split=none | abrir arquivo do nó | all |  |
-| `<C-w>` `f` | CR CE | `canvas.file.open` split=vertical | abrir arquivo do nó | web, apple |  |
-| `+` | CR CE | `canvas.zoom` dir=in | zoom | web, apple |  |
-| `_` | CR CE | `canvas.zoom` dir=out | zoom | web, apple |  |
-| `z` `i` | CR CE | `canvas.zoom` dir=in | zoom | web, apple |  |
-| `z` `o` | CR CE | `canvas.zoom` dir=out | zoom | web, apple |  |
-| `0` | CR CE | `canvas.fit` | enquadrar | web, apple |  |
-| `z` `f` | CR CE | `canvas.fit` | enquadrar | web, apple |  |
-| `<Left>` | CR CE | `canvas.pan` dir=left | mover a vista | web, apple |  |
-| `h` | CR CE | `canvas.pan` dir=left (selection: false) | mover a vista | web, apple |  |
-| `l` | CR CE | `canvas.pan` dir=right (selection: false) | mover a vista | web, apple |  |
-| `h` | CR CE | `canvas.focus` dir=left (selection: true) | ir ao nó | web, apple | Q7 |
-| `j` | CR CE | `canvas.focus` dir=down (selection: true) | ir ao nó | web, apple | Q7 |
-| `j` | CR | `canvas.cycle` dir=1 | próximo nó | tui |  |
+| `<C-w>` `f` | CR CE | `canvas.file.open` split=vertical | abrir arquivo do nó | all | TUI 2026-12-04 (drawn canvas) |
+| `+` | CR CE | `canvas.zoom` dir=in | zoom | all | TUI 2026-12-04 (drawn canvas) |
+| `_` | CR CE | `canvas.zoom` dir=out | zoom | all | TUI 2026-12-04 (drawn canvas) |
+| `z` `i` | CR CE | `canvas.zoom` dir=in | zoom | all | TUI 2026-12-04 (drawn canvas) |
+| `z` `o` | CR CE | `canvas.zoom` dir=out | zoom | all | TUI 2026-12-04 (drawn canvas) |
+| `0` | CR CE | `canvas.fit` | enquadrar | all | TUI 2026-12-04 (drawn canvas) |
+| `z` `f` | CR CE | `canvas.fit` | enquadrar | all | TUI 2026-12-04 (drawn canvas) |
+| `<Left>` | CR CE | `canvas.pan` dir=left | mover a vista | all | TUI 2026-12-04 (drawn canvas) |
+| `h` | CR CE | `canvas.pan` dir=left (selection: false) | mover a vista | all | TUI 2026-12-04 (drawn canvas) |
+| `l` | CR CE | `canvas.pan` dir=right (selection: false) | mover a vista | all | TUI 2026-12-04 (drawn canvas) |
+| `h` | CR CE | `canvas.focus` dir=left (selection: true) | ir ao nó | all | Q7 · TUI landed 2026-12-04 (`changes_for: [web, apple]`) |
+| `j` | CR CE | `canvas.focus` dir=down (selection: true) | ir ao nó | all | Q7 · TUI landed 2026-12-04 (`changes_for: [web, apple]`) |
 | `K` | CR | `hover.open` | prévia do link | all | Q7 |
+| `z` `z` | CR | `canvas.center` (selection: true) | centralizar nó | tui | TUI 2026-12-04 |
+| `g` `O` | CR | `canvas.outline` | contorno | tui | TUI 2026-12-04: the drawing ↔ the outline (groups → nodes, edges); panes too small to draw in show the outline |
 | `i` | CR | `note.edit` | editar | web, apple |  |
 | `H` | CE | `canvas.nudge` dir=left (selection: true) | empurrar nó | web, apple |  |
 | `<S-Left>` | CE | `canvas.nudge` dir=left (selection: true) | empurrar nó | web, apple |  |
@@ -629,7 +631,7 @@ Context `calendar` (web, Apple, TUI; `change: Q7`). `Space d c` / `:calendario` 
 | E1 | In `board.edit` and `canvas.edit` the capitals `H J K L` move the card / nudge the node; hover there is `gh` (elsewhere `K` is hover). | Vim lets a key change meaning by mode; it is documented, never silent. |
 | E2 | In `board.edit`, `m*` is card metadata (`md` due, …; wave 2.5). Marks (`m{a-z}`) exist only in text buffers. | C17. |
 | E3 | The TUI reader and split preview are read-only **vim buffers**: vim motions apply there (`j/k` move a cursor line, `w b e`, `H M L`, `y` yanks), and lumi-owned keys override them (`f F K gf - q Space gs gb <C-w>`, `Enter` on a link, `d/u` half page). Web and Mac readers scroll instead of moving a cursor, keep `b` = page up and `H/L` = note history. | The TUI has no pointer-free scrolling model other than a cursor. |
-| E4 | The TUI canvas is an outline: `j/k/Tab` walk rows, `Enter`/`gf` open; no pan, zoom or edit. | SPEC-PARTE2 §6. |
+| E4 | The TUI canvas has no Edit mode (canvas.edit runs as canvas.read): it draws the canvas (pan, zoom, fit, `Tab` and spatial `hjkl` focus, `Enter`/`gf` open, `K` cards) and `g O` shows the outline; node edits stay on web and Mac. A selection exists from the start (the first node in reading order); `Esc` clears it, then `hjkl` pan. | SPEC-PARTE2 §6. |
 | E5 | In the explorer, `y`/`p` duplicate and paste files (yazi), not yank text. | yazi convention. |
 | E6 | `[` and `]` cycle books in the reader and explorer, but are motion prefixes in the preview and editor (`]]`, `]t`, `]l`, `]c`). | Books cycling predates the motions and is single-key where no motion exists. |
 | E7 | Board `x` toggles done (Obsidian habit); canvas `x` cuts the node. `gt` toggles everywhere. | Q7. |

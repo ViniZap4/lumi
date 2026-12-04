@@ -117,7 +117,18 @@ Setting **"Cor do texto": calma (padrão) · rica**, on all three clients. `lib/
 
 On a typical note this drops the colour roles from about 11 to 5. The 2026-11-26 complaint *"está só com uma cor"* is still answered: links, code, callouts, tags and marks keep their hue.
 
-**Rica** is the v2 palette, unchanged (h1 primary with the primary→secondary bar, h2 secondary rule, warm bold, secondary italic, primary list markers, tinted tables and quotes; the full table is in git history at v2 of this file). Mac computes both palettes once per theme. TUI maps calma to lipgloss as: headings bold in ink, colour only on links, code and callout titles; rica maps the heading ramp 1:1 as before.
+**Rica** is the v2 palette, unchanged (h1 primary with the primary→secondary bar, h2 secondary rule, warm bold, secondary italic, primary list markers, tinted tables and quotes; the full table is in git history at v2 of this file). Mac computes both palettes once per theme. TUI maps calma to terminal cells (owner request 2026-12-04, "hard to see and understand"; `tui-client/ui/prose_*.go` draws goldmark's tree directly, no glamour):
+- **headings:** a terminal has one type size, so hierarchy is weight, colour and rules: H1 bold primary over a heavy rule (`━`) across the measure; H2 bold primary with a light rule (`─`) to the measure's end; H3 bold ink; H4 bold secondary; H5 bold ink-3; H6 italic ink-3. Two blank rows above H1/H2, one above H3+; one row below H1/H2 and none below H3+, so a heading binds to its section;
+- **inline code:** no padding; accent on a `surface-1` (`SelectedBg`) tint at 256 colours and up, accent only on 16 colours, backticks under `NO_COLOR`; it never breaks while it fits the measure, and its background never ends on a blank cell;
+- **code blocks:** a full-measure `surface-1` box (256 colours and up) or a `│` gutter, chroma highlighting (text and punctuation keep the terminal's foreground), the language dimmed on the first row's right, long lines wrapped with `↪`/`┆`;
+- **lists, quotes, callouts, footnotes:** hanging indents (wrapped lines continue under the text, not the marker); list markers ink-3, task boxes ink-3 / accent when done (done text ink-3); quotes a `│` ink-3 bar, italic; callouts a `┃` bar in the kind's colour, icon + bold title, `▾`/`▸` when foldable (the body always shows: the reader is a searchable buffer);
+- **tables:** columns sized to their content (each column gets its longest word, the rest goes to the columns with the most text), cells wrap, alignment within the column, `│`/`─`/`┼` in the border colour, header bold; ASCII `|`/`-`/`+`;
+- **links:** accent underline; an external link's host follows, ink-3 (`texto (example.com)`); wikilinks show the alias, else `nota › Título`;
+- **==mark==** a 32 % warning tint (reverse video under `NO_COLOR`); **#tags** in one of five hues by FNV-1a(name);
+- **embeds** the terminal cannot draw: a one-line chip at the margin, `▣ foto.png  imagem · 480px · centro` (icon accent, meta ink-3); alignment is told, not drawn. Drawn images keep their alignment;
+- **measure:** 88 columns, centred in a wide pane.
+
+Rica maps the heading ramp 1:1 as before.
 
 ### 2.6 Prose ornaments: calm by default (Personalização de tema)
 

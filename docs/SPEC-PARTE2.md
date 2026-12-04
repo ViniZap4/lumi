@@ -148,7 +148,7 @@ Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit 
 - **Mouse:** drag cards between and within columns (Reading and Edit, §5a), and drag columns (Edit); a click (or Enter) opens the card details in Edit, `i` edits the card text inline.
 - **Dates (SPEC-DATES, 2026-12-02):** card chips show the due date (and time), ⏳ scheduled, 🛫 start, 🔔 reminder, 🔁 recurrence and priority; the raw tokens stay in the text. The detail panel edits Prazo (date + time), **Repetir** (a Tasks rule, `date.set recurrence`) and **Lembrete** (date + time, `date.set remind`, written `(@YYYY-MM-DD HH:MM)`); the first reminder a user sets asks for notification permission. Concluding a recurring card inserts its next occurrence above it in the same op. The toolbar adds **Vencendo** (due today … +7 days, not done) and **Atrasados** (past due, not done) filters, and **Calendário** shows the board's cards on the shared month/week calendar (tinted by lane; a drop on another day or hour is `date.set` on the card, a move gesture, so Reading allows it).
 - Every change is a minimal ranged edit of the markdown text (CRDT-safe). A move is a delete plus an insert in one transaction.
-- **TUI:** board view with columns side by side and the same keys.
+- **TUI:** board view with columns side by side and the same keys. Lanes show their card count (and `n/limit` with a WIP limit, flagged when over), cards their status glyph, a title wrapped to three lines, dim chips (due with overdue/soon tone, scheduled, start, reminder, recurrence, priority, tags, estimate, assignees) and a subtask count; lanes that do not fit scroll sideways with `‹ ›`, `za` folds a lane (view only), the archive count shows in the footer. `Enter`/`K` on a card without a link open its detail card (`x` concludes, `i` edits); a click focuses a card and a drag to another lane moves it.
 
 ## 6. Canvas (JSON Canvas 1.0)
 
@@ -164,7 +164,7 @@ Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit 
   - Legend: in Reading the line starts with `e` edit; in Edit with `a` new card.
   - Dates (SPEC-DATES §3.5): a text node with a date token (or a file node pointing at a daily note) shows a small date chip on its top edge (overdue in red, done struck through). Edit's add bar has **Linha do tempo**: `canvas.layout {algo: "timeline"}` over the selection (2+ nodes) or the whole canvas, columns by date, rows by colour, one undo step.
   - Keys: `Tab`/`Shift-Tab` cycle nodes, `hjkl` move spatial focus while a node is selected, `H/J/K/L` or Shift-arrows nudge it, `Enter` edit or open, `gf` opens a file node, `Ctrl-w f` opens it in a split, `f` is hint mode.
-- **TUI:** read-only canvas outline (groups → nodes, edges listed), with `Enter` on a file node opening the note. Full graphical canvas is out of scope for the terminal.
+- **TUI (2026-12-04):** the canvas is drawn in the terminal, read-only. Nodes are boxes at their scaled positions (text nodes show a wrapped markdown snippet, file nodes the note's title and first lines, link nodes the host and URL, groups dashed frames with their label), edges are box-drawing elbows with arrowheads and labels, colours follow the node and edge colours (presets and hex, degraded to 256 / 16 colours, none under NO_COLOR; the selection is a heavy border, so it reads without colour). Pan: arrows, `hjkl` with nothing selected, `Ctrl-d`/`Ctrl-u`, a mouse drag on empty space, the wheel (Shift: sideways). Zoom: `+`/`=`/`zi`, `_`/`zo`, Ctrl-wheel; `0`/`zf` fit, `zz` centres the selection. `Tab`/`Shift-Tab` cycle in reading order and `hjkl` move the selection spatially; `Esc` clears it. `Enter` opens a file node (`Ctrl-w f` in a split) or a link, frames a group, or shows a text node's card; `K` shows the note's hover card, the URL card or the node's own card; a click selects, a double-click opens. An info line shows the selection, the nodes off screen per direction and the zoom. `g O` toggles the outline (groups → nodes, edges listed), also shown when the pane is too small to draw in. Editing stays on web and Mac (`i` says so; `zv` shows the JSON).
 
 ## 7. Rendered markdown
 
@@ -188,13 +188,13 @@ The TUI gets, terminal-natively:
 - a built-in editor with the same vim engine semantics as far as practical (modes, motions, operators, text objects, registers, `.`, undo), with `$EDITOR` still available via `:edit!` or a setting;
 - a reader and a source+preview split;
 - the hover-card equivalent via `K`;
-- the kanban board and the canvas outline;
+- the kanban board and the canvas (drawn, read-only; the outline on `g O`);
 - in-TUI account management: login form, account list, sign-out, server add/remove;
 - a books screen with the sync status;
 - `lumi open`;
 - zen mode (the legend and status line hide and return while a key prefix is pending or on `?`).
 
-Key-level differences (the TUI reader as a read-only vim buffer, the canvas outline) are SPEC-KEYMAP §5 exceptions E3 and E4.
+Key-level differences (the TUI reader as a read-only vim buffer, the read-only drawn canvas) are SPEC-KEYMAP §5 exceptions E3 and E4.
 
 The TUI sync remains REST 3-way `/diff` with epoch checks (no live WS) unless a later wave adds it.
 
