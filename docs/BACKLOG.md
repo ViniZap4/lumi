@@ -66,6 +66,36 @@ A ideia é um painel único por livro, no Mac, na web e no terminal, para decidi
   - um painel que mostra, por livro, em quais servidores ele está, o estado de cada um e o último envio.
 - **Visão geral:** uma tela "Livros e servidores" que lista cada livro com onde ele está (local, servidor A, B), quem acessa e o estado. As ações acima ficam num menu por livro.
 
+## Configurações
+
+**Melhorar o sistema de configurações em todos os clientes** (web, Mac e TUI).
+
+- **A mesma estrutura em todos:**
+  - as mesmas seções, nomes e ordem: Geral, Aparência, Editor, Teclado, Livros, Contas e servidores, IA, Sincronização, Privacidade e Sobre;
+  - um registro único das configurações em `spec/`, com id, tipo, padrão, valores e texto pt-BR/en;
+  - os clientes geram ou validam a partir dele, com vetores de paridade.
+- **Fácil de achar:**
+  - busca em todos os clientes;
+  - cada opção com uma linha explicando o que faz;
+  - um link direto por id (`:settings editor.vim`, `lumi://settings/...`);
+  - todas as opções também na paleta.
+- **Pelo teclado:**
+  - `j`/`k` entre opções, `h`/`l` ou `Enter` para mudar, `/` para buscar;
+  - `u` desfaz a última mudança;
+  - a legenda na parte de baixo mostra as teclas.
+- **Mudanças:**
+  - toda mudança vale na hora, sem botão "Salvar";
+  - um indicador marca o que difere do padrão;
+  - "Restaurar padrão" por opção e por seção.
+- **Níveis:**
+  - o que vale **neste aparelho**, o que vale **na minha conta** (sincroniza entre aparelhos pelo servidor) e o que vale **neste livro** (configurações do livro);
+  - a tela mostra de onde vem cada valor.
+- **Exportar e importar** as configurações (YAML), e um perfil inicial na primeira execução (vim ou não, tema, idioma).
+- **Consistência entre os clientes:**
+  - os arquivos `config.yaml` (TUI), `apple.yaml` (Mac) e as configurações da web usam as mesmas chaves;
+  - se possível, um arquivo de configurações compartilhado no Mac entre app e TUI, como já acontece com `books.yaml`.
+- **Organização:** juntar coisas que hoje estão espalhadas, como IA, tokens de agente, calendário ICS, temas, `.vimrc`, Reduzir movimento e idioma.
+
 ## Leitura
 
 **Leitura assistida e animada.** É inspirada no projeto Focus, mas deve ser melhor do que ele.
