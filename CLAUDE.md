@@ -213,6 +213,7 @@ cd site && npm install && npm run dev
 - `account/`, `books/`, `feed/`: accounts, books.yaml, SSE, lineage.
 - `ui/`: Bubbletea explorer with Miller columns, glamour/chroma prose preview, legend, palette and mouse; goldens in `ui/testdata/golden/`.
 - `theme/` has the same 12 themes as the web.
+- `i18n/`: pt-BR and English copy (typed keys, `def` pt/en pairs per area in `msg_*.go`, CLDR pt/en plurals, `dates.go` for month/weekday names and relative times). Language: `--lang` > config `language: auto|pt-BR|en` (Ajustes → Geral → Idioma / Language, live) > `LUMI_LANG`/`LC_ALL`/`LC_MESSAGES`/`LANG`. `--json` and piped output never change. Tests pin pt-BR (`LUMI_LANG=pt-BR` in TestMain; English goldens use `withLang`); `ui/i18n_lint_test.go` flags new hard-coded pt-BR literals (allowlist `ui/testdata/i18n-allow.txt`).
 
 ### Apple client (`apple-client/`)
 - `Sources/LumiKit/`: platform-agnostic core.
