@@ -150,6 +150,39 @@ A ideia é um painel único por livro, no Mac, na web e no terminal, para decidi
   - ações perigosas nunca rodam só pelo teclado sem confirmação.
   - Entram vetores de teclado para o admin em `spec/vectors/keymap`.
 
+## Livros com git
+
+**Livros que são repositórios git, com commit e push automáticos.**
+
+- **Compatibilidade com `.git`:**
+  - reconhecer um livro que já é um repositório: mostrar a branch, o remoto e o estado (limpo, alterado, à frente/atrás);
+  - ignorar `.git/` e respeitar o `.gitignore` em explorador, busca, sync e anexos;
+  - nunca enviar `.git/` ao servidor;
+  - histórico de uma nota a partir do `git log` (ver versões e restaurar uma versão como uma nova edição);
+  - funcionar em livros locais e ligados, no Mac, no TUI e no servidor (a pasta do livro no disco).
+- **Auto commit e push configuráveis:**
+  - **Quando:** a cada N minutos de inatividade, ao fechar a nota ou o livro, num horário fixo, ou manual (`:commit`, palavra-chave na paleta).
+  - **Mensagem por modelo:**
+    - título: `{autor}: {data}` ou `{nota} — {data}`;
+    - descrição: lista de arquivos criados, alterados e apagados, e a contagem de linhas;
+    - placeholders no padrão de `SPEC-TEMPLATES` (`{{date}}`, `{{author}}`, `{{files}}`…);
+    - conventional commits opcional.
+  - **Push:** automático ou só commit; escolher o remoto e a branch; pull com rebase antes do push.
+  - **Filtros:** pastas ou padrões fora do auto commit; anexos grandes avisam (ou usam Git LFS se configurado).
+  - **Credenciais:** usar o git e o SSH do sistema; nunca guardar senha no livro.
+  - **Configuração por livro:** em "Configurações do livro → Git", com padrão por aparelho.
+- **Sem conflito com o servidor e com várias pessoas ao mesmo tempo:**
+  - **Um só escritor git por livro.** Quando o livro está ligado a um servidor, quem faz commit é o **servidor** (o espelho em disco, que já é a fonte da verdade e já junta as edições ao vivo de todo mundo pelo CRDT), ou um aparelho eleito. Nunca vários aparelhos commitando a mesma pasta.
+    - Um "líder de commit" por livro, guardado no servidor.
+  - **Os commits nascem do estado já mesclado pelo CRDT,** nunca do texto de um cliente só. Assim um commit nunca briga com uma edição ao vivo: ele só fotografa o disco num momento estável, com debounce e uma janela sem escrita.
+  - **Autoria:** o servidor sabe quem editou cada trecho (origins por usuário e `op:*`/`ai:*`) e pode colocar `Co-authored-by` dos editores do período, ou um commit por pessoa, conforme configurado.
+  - **Mudanças que chegam pelo git** (pull, outro clone, edição externa) entram pelo mesmo caminho do `fswatch`: diff mínimo para o CRDT, sem replace-all, sem quebrar quem está editando. Conflito de merge no git vira uma cópia "(conflito git)", como o "(conflito offline)" de hoje, e nunca marcadores `<<<<<<<` dentro da nota.
+  - **Livro local sem servidor:** o próprio cliente commita, com lock para não rodar dois commits ao mesmo tempo (app e TUI no mesmo Mac).
+- **Segurança e LGPD:**
+  - avisar antes do primeiro push que o conteúdo vai para o remoto;
+  - nunca commitar `.lumi/` com tokens ou segredos;
+  - livros selados nunca fazem push em texto claro.
+
 ## Leitura
 
 **Leitura assistida e animada.** É inspirada no projeto Focus, mas deve ser melhor do que ele.
