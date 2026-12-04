@@ -316,16 +316,16 @@ Engine unchanged from v2: `Spring` (semi-implicit Euler, ≤ 4 ms sub-steps, fra
 |---|---|---|---|---|---|
 | 1 | Explorer open | the panel grows from its trigger (scale 0.86 → 1, bouncy 7.6 %); columns dealt in 35 ms apart; the lamp flies from the pane edge and becomes the row slab | bouncy · glide | `.scaleEffect(anchor:)` + glass (26) | box draws at once |
 | 2 | Explorer close | ghost collapses toward the trigger; the lamp flies back | snappy · glide | `.transition(.scale(0.86, anchor:))` | instant |
-| 3 | Open note from explorer | row name flies to the page h1 (shared element); the old page leaves (110 ms); the new page's blocks rise | snappy · glide · gentle | `matchedGeometryEffect` | title flashes accent 2 frames |
-| 4 | Folder travel (l/h) | carousel with momentum (repeated presses add) | glide | velocity-preserving offset | 2-frame shift |
+| 3 | Open note from explorer | row name flies to the page h1 (shared element); the old page leaves (110 ms); the new page's blocks rise | snappy · glide · gentle | `matchedGeometryEffect` | title accent for one 150 ms beat |
+| 4 | Folder travel (l/h) | carousel with momentum (repeated presses add) | glide | velocity-preserving offset | instant |
 | 5 | Cursor travel (j/k) | the lamp's row shape stretches along its travel with speed (scaleY ≤ 1.55) | glide | `scaleEffect(y:)` | highlight moves |
-| 6 | Note opens (content) | first 10 visible blocks rise (y 18 → 0), 26 ms apart, only when a different note arrives | gentle | per-paragraph offset | lines revealed 1 frame apart (≤ 6) |
-| 7 | Pane split | the new pane unfolds from the divider; neighbours spring to size (FLIP) | glide | scale from the shared edge | border draws (3 frames) |
+| 6 | Note opens (content) | first 10 visible blocks rise (y 18 → 0), 26 ms apart, only when a different note arrives | gentle | per-paragraph offset | instant |
+| 7 | Pane split | the new pane unfolds from the divider; neighbours spring to size (FLIP) | glide | scale from the shared edge | instant |
 | 8 | Pane focus | the lamp's edge travels from the old pane's top edge to the new one | glide | one `matchedGeometryEffect` lamp | border colour moves |
 | 9 | Pane zoom | the pane expands from its box; the others recede (0.9, fade) | glide | `matchedGeometryEffect` | instant + badge |
 | 10 | Vim mode change | colour sweep down the edge (320 ms); pill kick 1.08 | snappy · ease | sweep + pill scale | gutter colour |
 | 11 | Presence | name tag pops (0.55 → 1); a peer's caret arrives with a short grow | glide | overlay label | "● Maya" in status line |
-| 12 | Sync / remote change | **one** ring (to 2.6×, 900 ms); the glyph takes a 1.3 → 1 hit on snappy | snappy · 900 ms | `Circle().stroke` | glyph flips 2 frames |
+| 12 | Sync / remote change | **one** ring (to 2.6×, 900 ms); the glyph takes a 1.3 → 1 hit on snappy | snappy · 900 ms | `Circle().stroke` | dot accent for one 400 ms beat |
 | 13 | Toasts (failures only) | spring up from the margin line (y 32, scale 0.9) | glide | `.move(edge: .bottom)` | status message |
 | 14 | Palette | opens from just above (scale 0.94, y −12); results ripple (first 10, 18 ms); the lamp is the selection | bouncy · glide | `.scaleEffect(anchor: .top)` | instant |
 | 15 | Hover card | grows out of the link (scale 0.3 × 0.2 from the link's x) | bouncy | popover from link point | box draws |
@@ -337,7 +337,7 @@ Engine unchanged from v2: `Spring` (semi-implicit Euler, ≤ 4 ms sub-steps, fra
 | 21 | **Lamp** (new) | one light travels between targets, shapes row · edge · line (§8.4) | glide | one overlay | accent border/gutter |
 | 22 | **Rest states** (new) | writing: chrome to `ink-4` on soft 520 ms; waking: **instant** (§8.3) | soft · 0 ms | `.animation(nil)` on wake | legend hides |
 | 23 | **Check snap** (new) | a task tick fills the box on snappy and draws a 1 px strike over the line in 180 ms | snappy | same | `[x]` + dim |
-| 24 | **Save breath** (new) | when the local replica persists, the sync glyph exhales once (scale 1 → 0.85 → 1, soft) | soft | same | glyph flips 2 frames |
+| 24 | **Save breath** (new) | when the local replica persists, the sync glyph exhales once (scale 1 → 0.85 → 1, soft) | soft | same | none (the glyph stays static) |
 | 25 | **Ink settle** (new, gated) | the last typed word eases `ink-2 → ink-1` over 140 ms via one CodeMirror mark decoration replaced per keystroke. **Ships only if typing p95 regresses < 0.5 ms**; otherwise cut | linear 140 | TextKit attribute | none |
 | 26 | **Zen reveal** (new) | traffic lights and corner dock fade in at once on corner entry; hide ~600 ms after the pointer leaves (§9) | fade 140 / exit 120 | `NSWindow` buttons alpha | legend on prefix |
 
@@ -542,19 +542,19 @@ Where a row overlaps §6.10, §6.10 wins. Token numbers are §6.1's.
 
 | # | UI event | web | token | Mac (SwiftUI) | TUI |
 |---|---|---|---|---|---|
-| 1 | Explorer opens | panel grows from trigger, glass | bouncy | `.scaleEffect(anchor:)`, glass (26) | draw immediately; rows ripple in 1 frame apart (≤ 8 frames) |
-| 2 | Explorer rows enter | `stagger()` 18 ms, ≤ 14 rows | gentle | `.delay(i*0.018)` | row i at frame ⌈i/2⌉ |
+| 1 | Explorer opens | panel grows from trigger, glass | bouncy | `.scaleEffect(anchor:)`, glass (26) | draws at once |
+| 2 | Explorer rows enter | `stagger()` 18 ms, ≤ 14 rows | gentle | `.delay(i*0.018)` | all rows at once |
 | 3 | Cursor moves (any list) | the lamp, row shape | glide | lamp overlay | highlight moves at once |
-| 4 | Folder in/out (l/h) | carousel | glide | velocity-preserving offset | 2-frame shift |
-| 5 | Note opens from explorer | row → h1 shared element | snappy · glide | `matchedGeometryEffect` | title flashes 2 frames |
-| 6 | Pane split opens | unfold from divider | glide | scale from edge | border draws (3 frames) |
+| 4 | Folder in/out (l/h) | carousel | glide | velocity-preserving offset | instant |
+| 5 | Note opens from explorer | row → h1 shared element | snappy · glide | `matchedGeometryEffect` | title accent for one 150 ms beat |
+| 6 | Pane split opens | unfold from divider | glide | scale from edge | instant |
 | 7 | Pane focus moves | the lamp, edge shape | glide | lamp overlay | border colour → accent; others `ink-4` |
 | 8 | Pane zoom / unzoom | expand from box / FLIP back | glide | `matchedGeometryEffect` | instant + badge |
 | 9 | Hover card | grows from the link | bouncy | popover from link point | box draws |
 | 10 | Palette / sheets | opens from above | bouncy | `.scaleEffect(anchor: .top)` | instant |
 | 11 | Toast (failure) | up from the margin line | glide | `.move(edge: .bottom)` | status message, 2.4 s |
-| 12 | Error | shake 360 ms | shake | `.modifier(Shake)` | error colour, 1 frame invert |
-| 13 | Press | scale 0.96 / 0.985 | tap → snappy | `ButtonStyle` | reverse video 1 frame |
+| 12 | Error | shake 360 ms | shake | `.modifier(Shake)` | error colour |
+| 13 | Press | scale 0.96 / 0.985 | tap → snappy | `ButtonStyle` | none |
 | 14 | Hover | lift + tint; `.glow` on lists | snappy · tap | `.onHover` | none |
 | 15 | Vim mode change | edge sweep 320 ms, pill | snappy · ease | edge + pill | gutter colour |
 | 16 | Caret | 80 ms glide; eased blink | ease | TextKit caret glide | terminal caret |
@@ -562,7 +562,7 @@ Where a row overlaps §6.10, §6.10 wins. Token numbers are §6.1's.
 | 18 | Remote edit | range flash 700 ms; one sync ring | flash | highlight fade | accent gutter mark 700 ms |
 | 19 | Presence arrives / leaves | disc pop / fade (static after) | glide | scale/opacity | "● Maya" in status line, static |
 | 20 | Sync in flight | glyph breathes 1.6 s (≤ 10 s) | breath | Core Animation ≤ 30 fps | `↻` static |
-| 21 | Saved | glyph exhales once | soft | same | glyph flips 2 frames |
+| 21 | Saved | glyph exhales once | soft | same | none |
 | 22 | Kanban drag / drop | lift, lean, land | bouncy · glide | rotation from velocity + haptic | reverse video |
 | 23 | Canvas pan release | coast τ 260 ms | friction | predicted end + decay | none |
 | 24 | Canvas node / edge | pop / draw | bouncy · soft | scale + `trim` | instant |
@@ -571,7 +571,7 @@ Where a row overlaps §6.10, §6.10 wins. Token numbers are §6.1's.
 | 27 | Rest: writing / wake | soft 520 ms out / instant in | soft | `.animation(nil)` on wake | legend hides / shows |
 | 28 | Zen reveal / hide | fade 140 / exit 120 after 600 ms | fade · exit | button `alphaValue` | legend on prefix |
 | 29 | Explorer drag-out to split | overlay steps aside, edge ghost glides | gentle · glide | drop delegate | n/a (keys) |
-| 30 | Reduce Motion | §7.4 dissolves | dissolve | `accessibilityReduceMotion` | `--reduce-motion`: no frames |
+| 30 | Reduce Motion | §7.4 dissolves | dissolve | `accessibilityReduceMotion` | `--reduce-motion`: no beats, a static `…` for waits |
 
 ---
 
@@ -584,13 +584,15 @@ Where a row overlaps §6.10, §6.10 wins. Token numbers are §6.1's.
 4. Glass: `glassEffect` (macOS 26) on the explorer, palette and hover card, behind a setting. Haptics ("Tato", on by default, off under reduzido): `.alignment` on kanban drop and canvas snap, `.levelChange` on the split divider detent.
 5. One `motionAllowed` helper honours `accessibilityReduceMotion` and the app setting.
 
-**TUI (Bubbletea).** Motion is frame stepping on a 60 Hz `tea.Tick`, only while something animates; the idle TUI never ticks.
-- springs from §6.1's ω0/ζ via harmonica;
+**TUI (Bubbletea), calm (owner 2026-12-04: "less exaggerated animations").** A terminal redraws whole cells, so multi-frame slides, growing boxes and staggered rows read as flicker, not life. Every state change draws at once (explorer, splits, zoom, toasts, the mode pill, the hover card, rows); there is no frame loop.
+- what stays is one timer per event: an opened note's title in accent for 150 ms, the sync dot in accent for 400 ms after a remote change, remote edits' accent gutter mark for 700 ms;
+- the sync glyph is static in every state (`↻` while syncing, §8.5), never a spinner;
+- a braille spinner only for a real wait (clone, sign-in, server check), shown after 300 ms, at 10 fps, stopping with the wait;
+- the spring table (§6.1) stays pinned in `ui/motion.go` for parity (`design_port_test.go`); the TUI animates none of it;
 - the lamp is the accent on the focused element's border or gutter; mode colour on the pill and the cursor line's `▎`;
-- presence and sync are glyphs (§8.5), static; remote edits get an accent gutter mark for 700 ms;
-- the margin line is the existing single status row (`ui/chrome.go`) with the legend merged in;
-- zen per §9.4; rest: writing hides the legend;
-- `lumi --reduce-motion` (also `REDUCE_MOTION` or the setting): no frames.
+- the margin line is the single status row (`ui/chrome.go`) with the legend merged in; zen per §9.4; rest: writing hides the legend;
+- terminal-native: lumi draws on the terminal's own background and foreground (setting `background: auto|terminal|theme`; a theme may ask to fill), colours follow the terminal's profile (truecolor, 256, 16) and `NO_COLOR` keeps attributes only (selection in reverse video);
+- idle schedules nothing (0 wakeups/s); `lumi --reduce-motion` (also `REDUCE_MOTION` or the setting) drops the beats and spinner frames too.
 
 **Web.** `rest.ts` sets `data-rest="awake|writing|idle"` on `<html>`; CSS keys every chrome fade off it, so the typing path does no JS work on a state change beyond one attribute write.
 

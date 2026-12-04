@@ -76,7 +76,7 @@ Tier: **block** = CI fails the PR; **warn** = CI/nightly reports, becomes block 
 
 | Metric | Budget | Tier |
 |---|---|---|
-| Reader note open | ≤ 50 ms | warn (today 44 ms at 20 KB, 350 ms at 200 KB) |
+| Reader note open | ≤ 50 ms | warn (2026-12-04: 9.5 ms at 20 KB, 38 ms at 200 KB) |
 | Idle | 0 ticks scheduled when nothing moves (`ui/motion.go`) | release (an idle-frame test lands with WP 0.10) |
 | Any benchmark | no significant regression > 10 % in `sec/op` or `allocs/op` | block (`scripts/bench-gate.sh`) |
 
@@ -156,8 +156,8 @@ Measured on an M2 shared with other build jobs, so treat wall times as ±20 %. T
 | Preview one-block edit, 100 KB dense | 342 ms | < 10 ms after WP 0.5 |
 | Server live commit, 200 KB (CPU floor) | 45 µs, 2.0 repo calls/update | ≤ 1 call after WP 0.5 |
 | Server eager `Text()+SV` per commit, 200 KB | 32 µs | removed by WP 0.5 |
-| TUI note open, 200 KB | ≈ 350 ms | ≤ 50 ms |
-| TUI explorer frame, 10k entries | 1.6 ms (80×24), 3 MB allocated per frame | first frame ≤ 16 ms |
+| TUI note open, 200 KB | ≈ 350 ms (2026-12-04: 38 ms) | ≤ 50 ms |
+| TUI explorer frame, 10k entries | 1.6 ms (80×24), 3 MB allocated per frame (2026-12-04: 0.32 ms, 139 KB) | first frame ≤ 16 ms |
 | Mac (debug build) vim typing at 200 KB | ≈ 2 ms/key in the engine alone | p99 ≤ 16 ms whole path |
 
 The first nightly e2e run (local, loaded machine) warned on explorer-open/folder-travel frame p95, typing p95 17.1 ms at 1×, and long tasks in the big-canvas scenarios (one of 2.9 s in "split: big | big Source (same Y.Doc)"), which is input for WP 0.5 and the canvas work.
