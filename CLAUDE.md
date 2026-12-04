@@ -296,7 +296,8 @@ Plain markdown files (no frontmatter) are accepted. Saving preserves the on-disk
 - **Svelte style:** Svelte 5 runes; one component per file; lazy-load heavy chunks (Yjs, CodeMirror).
 - **Auth:** `X-Lumi-Token`/Bearer on REST and `?ticket=` on WS. Check per-vault capabilities in every handler.
 - **Tests:** required for security-critical and CRDT paths. The CRDT protocol's conformance vectors are shared across clients.
-- **Language:** UI copy and ops docs (deploy, admin) are pt-BR; code, comments and specs are English.
+- **Language:** the apps ship pt-BR and English UI copy (the site adds Spanish). pt-BR is the source catalog; the setting "Idioma / Language" defaults to Automático (`pt*` → pt-BR, otherwise English). Note content, command ids, keys, file formats, frontmatter keys, spec/op names and server error codes are never translated. Ops docs (deploy, admin) are pt-BR; code, comments and specs are English.
+  - Web: catalogs in `web-client/src/lib/i18n/catalog/<area>.ts` (pt-BR, with its reactive accessor) and `<area>.en.ts` (typed `satisfies Catalog<…>`, so a missing key is a type error); the English catalog is one lazy chunk. `fmt`, `plural` (Intl.PluralRules), `formatDate`, locale-aware `relTime`. Tests pin pt-BR; `catalog-parity.test.ts` and the `hardcoded-copy.test.ts` lint guard new copy.
 - **Pillars** (applied to every decision): Security/LGPD → performance → DX → scale → UX → UI → QA.
 
 ## Submodules
