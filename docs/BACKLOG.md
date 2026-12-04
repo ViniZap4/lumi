@@ -96,6 +96,60 @@ A ideia é um painel único por livro, no Mac, na web e no terminal, para decidi
   - se possível, um arquivo de configurações compartilhado no Mac entre app e TUI, como já acontece com `books.yaml`.
 - **Organização:** juntar coisas que hoje estão espalhadas, como IA, tokens de agente, calendário ICS, temas, `.vimrc`, Reduzir movimento e idioma.
 
+## Portal de admin
+
+**Melhorar o painel de administração** (`web-client/admin`, SvelteKit BFF, `/admin/v1`) em três frentes: mais gestão, design novo e teclado vim.
+
+- **Mais gestão e controle:**
+  - **Usuários:**
+    - criar, desativar, desbloquear e resetar a senha;
+    - forçar a saída de todas as sessões;
+    - ver os aparelhos e as sessões ativas;
+    - ver o último acesso;
+    - dar ou tirar `server_admin`, pelo painel e não só pelo CLI.
+  - **Livros:**
+    - lista com tamanho, número de notas, membros e última atividade;
+    - política de IA;
+    - publicação (`/p/<slug>`);
+    - transferir a posse;
+    - arquivar ou excluir, com confirmação dupla.
+  - **Convites:** criar, ver quem usou e revogar; limite de usos e validade.
+  - **Federação e espelhos:**
+    - servidores ligados e o estado de cada um;
+    - `mirror status/resync/pause/resume`, que hoje só existem no CLI;
+    - alertas de `erasure_lagging`.
+  - **IA:**
+    - tokens de agente de todos os usuários e as aprovações pendentes;
+    - consumo por agente;
+    - revogar em massa.
+  - **Auditoria:** busca e filtros no `audit` (por usuário, livro, ação e período) e exportação em CSV.
+  - **Saúde do servidor:**
+    - disco, Postgres e tamanho do estado Yjs;
+    - conexões WS e feed SSE;
+    - backups (último, tamanho e restaurar);
+    - versão e migrações aplicadas.
+  - **Limites e políticas:**
+    - cadastro aberto ou por convite;
+    - `LUMI_MAX_FILE_MB`;
+    - limites de conexão;
+    - tempo de sessão.
+    - Ajustáveis pelo painel quando for seguro; o resto fica só leitura, mostrando o valor do env.
+  - **LGPD:** exportar os dados de um usuário, apagar a conta com tudo o que é dela, e um registro dos pedidos.
+- **Design:**
+  - adotar a linguagem visual dos apps (`DESIGN-LANGUAGE.md`): temas, tipografia, molas, ponto de status "vivo", listas escalonadas;
+  - um painel inicial com números e gráficos simples (usuários ativos, livros, uso de disco, sincronizações);
+  - tabelas densas e legíveis, com estados vazios e de erro bem feitos;
+  - funcionar no celular.
+  - Também adotar o i18n (pt-BR/en), como no web.
+- **Vim motion e teclado:**
+  - o mesmo mapa de teclas dos apps (`SPEC-KEYMAP.md`):
+    - `j`/`k` nas listas, `gg`/`G`, `/` para filtrar com `n`/`N`, `Enter` para abrir, `Esc` para voltar;
+    - `Espaço Espaço` para a paleta, `f` para o modo de dicas, `?` para a ajuda;
+  - atalhos de ação seguindo o explorador: `d` desativar/excluir com confirmação em linha, `r` renomear;
+  - legenda de teclas embaixo, como nos apps;
+  - ações perigosas nunca rodam só pelo teclado sem confirmação.
+  - Entram vetores de teclado para o admin em `spec/vectors/keymap`.
+
 ## Leitura
 
 **Leitura assistida e animada.** É inspirada no projeto Focus, mas deve ser melhor do que ele.
