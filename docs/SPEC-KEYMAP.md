@@ -33,8 +33,8 @@ Machine-readable copies in `lumi-spec`:
 | `board.read` / `board.edit` | BR / BE | a Kanban note in Reading / Edit |
 | `canvas.read` / `canvas.edit` | CR / CE | a canvas in Reading / Edit |
 | `home` | Hm | Início, the launch view (SPEC-PARTE2 §2.1) |
-| `project` | Pj | the project note view (`project.md` in Reading, SPEC-PROJECTS §4.0); `state.tab` = `home` \| `backlog` \| `sprint` \| `roadmap` \| `issues` \| `reports` (web, Apple) |
-| `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple) |
+| `project` | Pj | the project note view (`project.md` in Reading, SPEC-PROJECTS §4.0); `state.tab` = `home` \| `backlog` \| `sprint` \| `roadmap` \| `issues` \| `reports` (web, Apple, TUI) |
+| `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple, TUI) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
@@ -106,20 +106,20 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `g` `s` | R P N BR BE CR CE X | `sync.details` | sincronização e atividade | all | Q7 |
 | `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
 | `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
-| `Space` `g` `h` | R P X Bk BR BE CR CE N | `home.open` | início | all | parity (apple, tui) · owner 2026-12-03 |
-| `Space` `P` `p` | R P X BR BE CR CE N Hm | `project.open` view=home | projeto | all | parity (apple, tui) · owner 2026-12-03 |
-| `Space` `P` `b` | R P X BR BE CR CE N Hm | `project.open` view=backlog | backlog | all | parity (apple, tui) |
-| `Space` `P` `l` | R P X BR BE CR CE N Hm | `project.open` view=backlog plan=true | planejar sprint | all | parity (apple, tui) |
-| `Space` `P` `s` | R P X BR BE CR CE N Hm | `project.open` view=sprint | sprint | all | parity (apple, tui) |
-| `Space` `P` `r` | R P X BR BE CR CE N Hm | `project.open` view=roadmap | roadmap | all | parity (apple, tui) |
-| `Space` `P` `i` | R P X BR BE CR CE N Hm | `project.open` view=issues | issues | all | parity (apple, tui) |
-| `Space` `P` `g` | R P X BR BE CR CE N Hm | `project.open` view=reports | relatórios | all | parity (apple, tui) |
+| `Space` `g` `h` | R P X Bk BR BE CR CE N | `home.open` | início | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
+| `Space` `P` `p` | R P X BR BE CR CE N Hm | `project.open` view=home | projeto | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
+| `Space` `P` `b` | R P X BR BE CR CE N Hm | `project.open` view=backlog | backlog | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `P` `l` | R P X BR BE CR CE N Hm | `project.open` view=backlog plan=true | planejar sprint | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `P` `s` | R P X BR BE CR CE N Hm | `project.open` view=sprint | sprint | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `P` `r` | R P X BR BE CR CE N Hm | `project.open` view=roadmap | roadmap | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `P` `i` | R P X BR BE CR CE N Hm | `project.open` view=issues | issues | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `P` `g` | R P X BR BE CR CE N Hm | `project.open` view=reports | relatórios | all | parity (apple) · TUI 2026-12-03 |
 | `Space` `P` `o` `p`…`g` | R P X BR BE CR CE N Hm | `project.open` view=… split=vertical | … (ao lado) | all | Q7 · projects v2 (the view in a vsplit) |
-| `Space` `n` `p` | R P X BR BE CR CE N Hm | `project.new` | novo projeto | all | parity (apple, tui) |
-| `Space` `n` `s` | R P X BR BE CR CE N Hm | `sprint.new` | novo sprint | all | parity (apple, tui) |
-| `Space` `n` `m` | R P X BR BE CR CE N Hm | `milestone.new` | novo marco | all | parity (apple, tui) |
-| `Space` `n` `e` | R P X BR BE CR CE N Hm | `epic.new` | novo épico | all | parity (apple, tui) |
-| `Space` `n` `i` | R P X BR BE CR CE N Hm | `issue.new` | nova issue | all | parity (apple, tui) |
+| `Space` `n` `p` | R P X BR BE CR CE N Hm | `project.new` | novo projeto | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `n` `s` | R P X BR BE CR CE N Hm | `sprint.new` | novo sprint | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `n` `m` | R P X BR BE CR CE N Hm | `milestone.new` | novo marco | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `n` `e` | R P X BR BE CR CE N Hm | `epic.new` | novo épico | all | parity (apple) · TUI 2026-12-03 |
+| `Space` `n` `i` | R P X BR BE CR CE N Hm | `issue.new` | nova issue | all | parity (apple) · TUI 2026-12-03 |
 
 ### Hint mode
 
@@ -246,7 +246,7 @@ HOME2 (owner 2026-12-03): the books level gets the explorer's motions; web imple
 
 Owner decision 2026-12-03 (SPEC-PARTE2 §2.1). Web implements it; Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`). HOME2 (same day): Início moves like the explorer (counts, `gg`/`G`, `Ctrl-d`/`Ctrl-u`, `/` `n` `N`, `h`/`l`, `o`) and `b` narrows Recentes to one book (`f` stays hint mode, Q7). On the empty book (context `reader`, no note open) `<Esc>`/`q` go back to Início and a motion opens the explorer.
 
-Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, TUI catches up). Início is one cursor over Hoje → Recentes → Livros → **Ações** (the quick actions are the last section; `⏎`/`l` runs one). The cursor is always visible and holds keyboard focus; it stays on the first row until the user moves it (Hoje arriving late does not push it into Recentes), then follows its item, and Início remembers it for the session (`Space g h` comes back to the same row; sign-out forgets it). Nothing on Início needs the mouse: `f`/`F` label every clickable thing (rows, actions, section links, a toast's "Desfazer"); `m` (and the menu key, `<S-F10>`) opens the cursor row's menu under it, with one letter per action (Hoje: `⏎` abrir, `o` ao lado, `n` abrir nota, `x` concluir, `s` mudar status, `h` reagendar para hoje when overdue, `a` amanhã, `w` próxima semana, `t` transformar em nota; Recentes/Livros: `⏎`, `o`, `b` recentes do livro; `j`/`k`/`Tab` move, `Esc`/`q` close; right click opens the same actions); `g S` opens the status picker of a Hoje task or card (`task.setStatus`/`card.setStatus`, one op). `<Esc>` with nothing left to clear goes back to the open book (none open: Início stays). `?` opens on the Início section; the legend follows the cursor's section.
+Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; the TUI caught up the same day: hint labels on every row, the row menu without `n` abrir nota and `t` transformar em nota, the status picker). Início is one cursor over Hoje → Recentes → Livros → **Ações** (the quick actions are the last section; `⏎`/`l` runs one). The cursor is always visible and holds keyboard focus; it stays on the first row until the user moves it (Hoje arriving late does not push it into Recentes), then follows its item, and Início remembers it for the session (`Space g h` comes back to the same row; sign-out forgets it). Nothing on Início needs the mouse: `f`/`F` label every clickable thing (rows, actions, section links, a toast's "Desfazer"); `m` (and the menu key, `<S-F10>`) opens the cursor row's menu under it, with one letter per action (Hoje: `⏎` abrir, `o` ao lado, `n` abrir nota, `x` concluir, `s` mudar status, `h` reagendar para hoje when overdue, `a` amanhã, `w` próxima semana, `t` transformar em nota; Recentes/Livros: `⏎`, `o`, `b` recentes do livro; `j`/`k`/`Tab` move, `Esc`/`q` close; right click opens the same actions); `g S` opens the status picker of a Hoje task or card (`task.setStatus`/`card.setStatus`, one op). `<Esc>` with nothing left to clear goes back to the open book (none open: Início stays). `?` opens on the Início section; the legend follows the cursor's section.
 
 | keys | contexts | command | label | clients | status |
 |---|---|---|---|---|---|
@@ -264,13 +264,13 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, T
 | `o` | Hm | `explorer.open.split` dir=vertical | abrir em divisão (nota de Hoje / Recentes) | all | parity |
 | `h` | Hm | `explorer.parent` | voltar (limpa o filtro, depois o livro de Recentes) | all | parity |
 | `<Esc>` | Hm | `explorer.back` | voltar (limpa o filtro, depois o livro de Recentes, depois volta ao livro aberto) | all | parity |
-| `q` | Hm | `explorer.back` | voltar (como Esc) | all | parity (tui) · keyboard pass 2026-12-03 |
-| `e` / `i` | Hm | `home.item.open` | abrir | all | parity (tui) · keyboard pass 2026-12-03 |
-| `f` / `F` | Hm | `hints.start` | dicas (tudo o que dá para clicar no Início) | all | parity (tui) · keyboard pass 2026-12-03 |
-| `m` | Hm | `menu.open` | menu do item (letras executam) | all | parity (tui) · keyboard pass 2026-12-03 |
+| `q` | Hm | `explorer.back` | voltar (como Esc) | all | keyboard pass 2026-12-03 (TUI landed) |
+| `e` / `i` | Hm | `home.item.open` | abrir | all | keyboard pass 2026-12-03 (TUI landed) |
+| `f` / `F` | Hm | `hints.start` | dicas (tudo o que dá para clicar no Início) | all | keyboard pass 2026-12-03 (TUI landed) |
+| `m` | Hm | `menu.open` | menu do item (letras executam) | all | keyboard pass 2026-12-03 (TUI landed) |
 | `<S-F10>` | Hm | `menu.open` | menu do item | web apple | keyboard pass 2026-12-03 |
-| `g` `S` | Hm | `task.status.pick` | status da tarefa (item de Hoje) | all | parity (tui) · keyboard pass 2026-12-03; `g s` stays `sync.details` elsewhere |
-| `[` / `]` | Hm | `books.prev` / `books.next` | livro anterior / próximo | all | parity (tui) · keyboard pass 2026-12-03 |
+| `g` `S` | Hm | `task.status.pick` | status da tarefa (item de Hoje) | all | keyboard pass 2026-12-03 (TUI landed); `g s` stays `sync.details` elsewhere |
+| `[` / `]` | Hm | `books.prev` / `books.next` | livro anterior / próximo | all | keyboard pass 2026-12-03 (TUI landed) |
 | `/` | Hm | `explorer.filter` | filtrar (as três seções) | all | parity |
 | `n` | Hm | `explorer.match.next` | próximo resultado | all | parity |
 | `N` | Hm | `explorer.match.prev` | resultado anterior | all | parity |
@@ -283,6 +283,8 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, T
 | `Space` `d` `h` / `d` `a` | Hm | `daily.today` / `agenda.open` | nota de hoje / agenda (livro padrão) | all | parity |
 | `,` | Hm | `settings.open` | ajustes | all | parity |
 | `?` | Hm | `help.open` | ajuda | all | parity |
+| `u` | Hm | `history.undo` | desfazer (a última escrita do Início: `x`, status, reagendar) | web | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
+| `.` | Hm | `history.repeat` | repetir no item de Hoje sob o cursor | web | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
 
 ### Panes and links
 
@@ -324,7 +326,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, T
 | `Space` `f` `f` | N | `palette.open` scope=notes | comandos | all | Q7 |
 | `Space` `t` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
 | `g` `t` | N (state task) | `task.toggle` | marcar tarefa | all | parity (tui) · SPEC-PROJECTS §2.3: on a task line; keeps the compound modifier |
-| `g` `S` | N R P (state task) | `task.status.pick` | status da tarefa | all | parity (tui) · SPEC-PROJECTS §2.3 (lead 2026-12-03): a task line in the editor, a focused marker in the reader / split preview; `g s` stays `sync.details` |
+| `g` `S` | N R P (state task) | `task.status.pick` | status da tarefa | all | parity (tui: N only; R P landed 2026-12-03) · SPEC-PROJECTS §2.3 (lead 2026-12-03): a task line in the editor, a focused marker in the reader / split preview; `g s` stays `sync.details` |
 | `Space` `p` | N | `pane.split` dir=vertical kind=preview | dividir | all |  |
 | `Space` `y` `h` | N | `link.copy.heading` | copiar link do título | web, apple |  |
 | `Space` `y` `b` | N | `link.copy.block` | copiar link do bloco | web, apple |  |
@@ -355,7 +357,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, T
 | `e` | BR | `note.edit` | editar | all |  |
 | `x` | BR | `board.card.toggle` | concluir | all | parity: apple, tui · owner 2026-12-02 (Reading toggles and moves cards, SPEC-PARTE2 §5a) |
 | `g` `t` | BR | `board.card.toggle` | concluir | all | parity: apple, tui |
-| `g` `S` | BR BE | `task.status.pick` | status da tarefa | all | parity (tui) · the focused card's status picker (SPEC-PROJECTS §2.3) |
+| `g` `S` | BR BE | `task.status.pick` | status da tarefa | all | the focused card's status picker (SPEC-PROJECTS §2.3); TUI 2026-12-03 |
 | `H` | BR | `board.card.move` dir=left | mover cartão | all | parity: apple, tui |
 | `L` | BR | `board.card.move` dir=right | mover cartão | all | parity: apple, tui |
 | `J` | BR | `board.card.move` dir=down | mover cartão | all | parity: apple, tui |
@@ -387,6 +389,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, T
 | `>` | BE | `board.lane.move` dir=right | mover coluna | all | parity: tui |
 | `u` | BE | `history.undo` | desfazer | all |  |
 | `<C-r>` | BE | `history.redo` | refazer | all | parity: tui |
+| `.` | BE | `history.repeat` | repetir (a última mudança — `H`/`L`/`J`/`K`, `x`/`g t`, `d d`, `<`/`>` — no cartão sob o cursor) | web | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
 | `<Esc>` | BE | `mode.reading` | voltar à leitura | all |  |
 | `g` `w` | BE | `board.swimlanes` | raias | all | Q7 |
 | `m` `d` | BE | `board.card.meta` key=due | metadados do cartão | all | Q7 |
@@ -428,6 +431,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple, T
 | `<CR>` | CE | `canvas.node.activate` (selection: true) | editar / abrir nó | web, apple |  |
 | `u` | CE | `history.undo` | desfazer | web, apple |  |
 | `<C-r>` | CE | `history.redo` | refazer | web, apple |  |
+| `.` | CE | `history.repeat` | repetir (empurrar, apagar, cor) na seleção | web | `change: Q7`, `changes_for: [apple]` · 2026-12-03 |
 | `<Esc>` | CE | `mode.escape` | cancelar | web, apple |  |
 
 ### Hover card, palette, AI proposal
@@ -555,7 +559,7 @@ The picker is a small popover, not a context of its own (no vectors): `j`/`k`/`D
 
 ### 4.4 The project note view (projects v2, owner 2026-12-03)
 
-Context `project` (web, Apple; `change: Q7`, `changes_for: [web, apple]`). The global layer (palette, `Space ;`, `?`, `,`, `-`, `Space e`, `g b`, `g s`, `Space z`, `f`/`F`, `<C-w> …`, `Ctrl-h/j/k/l`, `Space P …`, `Space n …`, `Space d …`, `Space g h`) applies too. Rows with a `tab` win over the plain row on that tab.
+Context `project` (web, Apple, TUI; `change: Q7`, `changes_for: [web, apple]`; the TUI joined on 2026-12-03, see below). The global layer (palette, `Space ;`, `?`, `,`, `-`, `Space e`, `g b`, `g s`, `Space z`, `f`/`F`, `<C-w> …`, `Ctrl-h/j/k/l`, `Space P …`, `Space n …`, `Space d …`, `Space g h`) applies too. Rows with a `tab` win over the plain row on that tab.
 
 | keys | tab | command | label |
 |---|---|---|---|
@@ -587,9 +591,11 @@ Context `project` (web, Apple; `change: Q7`, `changes_for: [web, apple]`). The g
 
 `gt`/`gT` are not tab keys (`gt` is the task toggle everywhere). In Backlog plan mode `x` selects a card (Space stays the leader). The legend line shows the current tab's keys; `?` lists them.
 
+**TUI (2026-12-03).** project.md in Reading shows the view in its pane (`q`, `zv` or `:reader` show the note; it then stays the note until `Space P …`). Every row above applies except hint mode (`f`/`F`), `Space z` and `Space e` (the TUI's leader runs through the palette, which has no one-letter sequences; `<leader>z`/`<leader>e` and `:zen`/`:explore` stay). Writes plan with the shared go/ops planners over the project folder like the TUI's project boards; `u`/`<C-r>` restore the files the verb wrote and refuse when a note changed since. `dd` archives a board card (`card.archive`) and gives an issue the status Arquivada. The roadmap has two zooms: months (a cell is a week, `h`/`l` move a day) and weeks (a cell is a day, `h`/`l` move a week).
+
 ### 4.5 The calendar and agenda pane (owner 2026-12-03, calendar redesign)
 
-Context `calendar` (web, Apple; `change: Q7`). `Space d c` / `:calendario` and `Space d a` / `:agenda` open Calendário / Agenda **in the current pane** like the project view (the view is remembered per pane); no modal. The global layer applies, except `-` (here −15 min; the explorer stays on `Space e`).
+Context `calendar` (web, Apple, TUI; `change: Q7`). `Space d c` / `:calendario` and `Space d a` / `:agenda` open Calendário / Agenda **in the current pane** like the project view (the view is remembered per pane); no modal. The global layer applies, except `-` (here −15 min; the explorer stays on `Space e`).
 
 | keys | command | label |
 |---|---|---|
@@ -609,8 +615,12 @@ Context `calendar` (web, Apple; `change: Q7`). `Space d c` / `:calendario` and `
 | `b` | `calendar.books.toggle` | todos os livros (every book on this device, like Início's Hoje; the `/` filters gain a book chip) |
 | `q` | `pane.view.close` | fechar a vista: the pane shows its note again (the book's home when it had none) |
 | `f` / `?` | `hints.start` / `help.open` | dicas / teclas |
+| `u` | `history.undo` | desfazer (a última escrita feita aqui: `x`, `>`/`<`, `+`/`-`, adicionar, redimensionar; um movimento de dia e hora é um passo) |
+| `.` | `history.repeat` | repetir `x` / `>` `<` / `+` `-` no item focado (uma contagem substitui a anterior) |
 
-`<Tab>`, `z`, `b` and `q` arrived on 2026-12-03 (projects v2b) on the web and the Mac; parity for the TUI pending (`change: parity`, `changes_for: [tui]`). Space is the leader here as in every pane view (canvas, board, project, calendar, agenda): it never clicks the focused row button. `:` stays unbound here. The focus ring follows the cursor day or item; the legend shows these keys.
+`<Tab>`, `z`, `b` and `q` arrived on 2026-12-03 (projects v2b) on the web and the Mac; the TUI has the whole table since the same day except hint mode (`f`): the calendar opens in the focused pane, or on its own when no note is open (then `q` goes back where it was opened from, Início included), and Início's Agenda / Calendário actions open it. Space is the leader here as in every pane view (canvas, board, project, calendar, agenda): it never clicks the focused row button. `:` stays unbound here. The focus ring follows the cursor day or item; the legend shows these keys.
+
+`u` and `.` (2026-12-03, `change: Q7`, `changes_for: [apple]`) also apply in the Agenda (`x`, `r`, drags; `.` on the cursor row). **Undo across executor writes:** a verb that writes through the operations executor (a changeset) and one that writes the note's CRDT are undone by the same `u`, newest first: on a project board an issue move across lanes (`issue.move`) is reverted in order with the board's own steps; a write applied to a live session is undone only while it is still that session's newest step (else a toast says to undo it in the editor). **`.` in the project view** (§4.4) also repeats the tab's own last change at its cursor: a roadmap date move (`h`/`l`/`H`/`L`, a drag) by the same days, an Issues cell edit with the same value (never a title); sprint plans and closes are undoable but not repeatable.
 
 ## 5. Deliberate exceptions
 
