@@ -264,7 +264,8 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `o` | Hm | `explorer.open.split` dir=vertical | abrir em divisão (nota de Hoje / Recentes) | all | parity |
 | `h` | Hm | `explorer.parent` | voltar (limpa o filtro, depois o livro de Recentes) | all | parity |
 | `<Esc>` | Hm | `explorer.back` | voltar (limpa o filtro, depois o livro de Recentes, depois volta ao livro aberto) | all | parity |
-| `q` | Hm | `explorer.back` | voltar (como Esc) | all | keyboard pass 2026-12-03 (TUI landed) |
+| `q` | Hm | `explorer.back` | voltar (como Esc) | web, apple | keyboard pass 2026-12-03 |
+| `q` | Hm | `app.quit` | sair (nada a limpar) | tui | owner 2026-12-04: Início is the top of the terminal app, so `q` climbs note → explorer → book → Início and quits there (after saving; a filter or the Recentes book is cleared first). `Esc` still goes back to the book. `Ctrl-c` quits from any view and `:sair`/`:qa` from the command line. |
 | `e` / `i` | Hm | `home.item.open` | abrir | all | keyboard pass 2026-12-03 (TUI landed) |
 | `f` / `F` | Hm | `hints.start` | dicas (tudo o que dá para clicar no Início) | all | keyboard pass 2026-12-03 (TUI landed) |
 | `m` | Hm | `menu.open` | menu do item (letras executam) | all | keyboard pass 2026-12-03 (TUI landed) |
