@@ -31,6 +31,41 @@ Atualizado em 2026-12-04, depois da v0.2.0.
     - ao falhar, tentar de novo uma vez com o id certo.
   - **Mistura de idiomas no cabeçalho:** ele mostra "AI · … Apple Intelligence (on this Mac)" em inglês, enquanto a resposta vem em português. Ver também o item da IA que responde sempre em pt-BR.
 
+## Livros entre local e servidor
+
+**Gerenciar onde um livro mora.** Hoje um livro local não sobe para o servidor:
+- o Mac não tem a opção;
+- `lumi books link` só liga a um livro que já existe no servidor;
+- `lumi vault sync` pula notas que o servidor não conhece.
+
+A ideia é um painel único por livro, no Mac, na web e no terminal, para decidir onde ele está e quem acessa. A SPEC-LIVROS §"Ligar" é o ponto de partida, mas é preciso escrever uma spec nova antes do código.
+
+- **Levar um livro local para um servidor ("Ligar a um servidor…"):**
+  - escolher a conta e criar o livro no servidor (ou escolher um que já existe e mesclar);
+  - enviar todas as notas e anexos, preservando frontmatter, datas, pastas e `.canvas`;
+  - mostrar progresso, permitir retomar se cair e fazer um relatório no fim;
+  - a pasta local nunca é apagada: ela passa a ser a cópia ligada;
+  - no terminal: `lumi books link <pasta> --server <url> --create`.
+- **Automático ou perguntando:**
+  - **Ajuste por conta:** "Novos livros locais: perguntar / subir automaticamente para <servidor> / manter só locais".
+  - **Ajuste por livro:** "Sempre local" ou "Sincronizar com…".
+  - **Notas novas criadas fora do app** (pasta ligada, editor externo): o padrão é enviar sozinho, com opção de perguntar antes.
+  - Sempre mostrar o que vai sair do aparelho antes da primeira subida (LGPD).
+- **Pessoas e acesso, pelo próprio app:**
+  - membros, convites por link ou usuário, e papéis (Admin, Editor, Viewer, Commenter e papéis próprios);
+  - níveis de acesso por livro e, talvez no futuro, por pasta;
+  - ver quem tem acesso e desde quando, trocar o papel e remover;
+  - um histórico de quem mudou o quê (o `audit` do servidor).
+- **Tirar do servidor:**
+  - **"Desligar"** (já existe): o servidor fica intacto e a pasta vira um livro local.
+  - **"Tirar do servidor e manter local":** primeiro baixa tudo, depois apaga no servidor, com confirmação dupla e `vault.manage`. Os outros membros são avisados.
+  - **"Transferir a posse"** para outra pessoa antes de sair.
+- **Mais de um servidor:**
+  - o mesmo livro sincronizado em dois servidores, por federação ou por espelho de mão única, com um servidor "casa";
+  - mudar a casa do livro de um servidor para outro (migrar), mantendo o histórico do CRDT (`crdt_epoch`);
+  - um painel que mostra, por livro, em quais servidores ele está, o estado de cada um e o último envio.
+- **Visão geral:** uma tela "Livros e servidores" que lista cada livro com onde ele está (local, servidor A, B), quem acessa e o estado. As ações acima ficam num menu por livro.
+
 ## Leitura
 
 **Leitura assistida e animada.** É inspirada no projeto Focus, mas deve ser melhor do que ele.
