@@ -222,7 +222,11 @@ Applied to every design decision, in order: Security/LGPD → performance → DX
 
 ## License
 
-MIT
+lumi is free software, made for the community, under the [GNU Affero General Public License v3.0](./LICENSE) (`AGPL-3.0-only`).
+You can use, study, change and share it at no cost, as long as you keep the credit and the license.
+Anyone who distributes a modified lumi, or offers it to others as a network service, must publish the complete source of that version under the same license.
+
+Copyright (C) 2026 ViniZap4 and the lumi contributors.
 
 ## Credits
 
