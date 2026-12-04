@@ -15,6 +15,21 @@ Atualizado em 2026-12-04, depois da v0.2.0.
 - **IA do Mac responde sempre em pt-BR**, mesmo com a interface em inglês. O prompt deveria seguir o idioma escolhido.
 - **Docs do site:** os rótulos em inglês foram escritos antes do catálogo do app existir. É preciso conferir se batem com o texto real.
 - **TUI:** o nome do livro aparece duas vezes, no chip e na linha de status.
+- **IA do Mac com Apple Intelligence não lê a nota aberta.**
+  - **Como reproduzir:**
+    1. Abrir o livro Exemplos, na nota "Comece aqui".
+    2. Abrir a conversa (`gA`), com o provedor Apple Intelligence.
+    3. Pedir "consegue resumir".
+  - **O que acontece:**
+    - o modelo chama `note.read` com o id `"abrir"`, que ele inventou;
+    - a chamada falha com "Nota não encontrada";
+    - a resposta final é "Não foi possível encontrar a nota 'abrir'".
+  - **Causa provável:** o modelo pequeno da Apple não recebe ou não usa o id da nota atual.
+  - **Correção sugerida:**
+    - quando a conversa é sobre uma nota, mandar o texto da nota já no contexto inicial;
+    - num `note.read` com id desconhecido, resolver por título ou cair na nota atual;
+    - ao falhar, tentar de novo uma vez com o id certo.
+  - **Mistura de idiomas no cabeçalho:** ele mostra "AI · … Apple Intelligence (on this Mac)" em inglês, enquanto a resposta vem em português. Ver também o item da IA que responde sempre em pt-BR.
 
 ## Leitura
 
