@@ -80,6 +80,18 @@ Tier: **block** = CI fails the PR; **warn** = CI/nightly reports, becomes block 
 | Idle | 0 ticks scheduled when nothing moves (`ui/motion.go`) | release (an idle-frame test lands with WP 0.10) |
 | Any benchmark | no significant regression > 10 % in `sec/op` or `allocs/op` | block (`scripts/bench-gate.sh`) |
 
+### 3.6 Projects v2 (SPEC-PROJECTS-V2 §11)
+
+| Metric | Budget | Clients | Tier |
+|---|---|---|---|
+| Open a project view, 5 000 issues | first paint ≤ 100 ms from the first index page (virtualised rows), 60 fps scroll | web, Mac | warn |
+| Filter keystroke to repaint, 5 000 issues | ≤ 50 ms | web, Mac | warn |
+| `issue.move` | optimistic paint ≤ 16 ms; durable ≤ 300 ms p95 on the executor | web, Mac / server | warn / release |
+| Server read op over 5 000 rows (`issue.list`, `project.status`, `roadmap.read`) | ≤ 150 ms p95 | server | release |
+| Issue index update after a note change | ≤ 5 ms | server | block (bench) |
+| TUI project screen, first render at 5 000 issues | ≤ 150 ms | TUI | warn |
+| Web bundle | no new eager weight; the view is one lazy chunk ≤ 25 KB gz | web | block |
+
 ## 4. Corpora
 
 Every harness measures the same deterministic text, generated rather than committed:

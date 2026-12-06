@@ -136,7 +136,7 @@ Frontmatter is not in the CRDT (protocol §1). The server's `Y.Text` holds the b
 
 - **`external`** (server executor, live clients bound to a server): `text` is the body. Ops that change frontmatter (`note.meta.set`, `lane.setWip`, `lane.rename` with a WIP limit, `sprint.close`) return `meta`. The executor applies it through PATCH meta (per-key last-writer-wins, the existing YAML re-read path in `notes.go`), audits it as `note.meta`, and carries it in federation `noteMeta2`.
 - **`inline`** (local books, the TUI, sealed books on the client): `text` is the whole file and the planner lowers the patch into minimal edits of the YAML block: an existing key's lines are replaced (trimmed), new keys are appended after the last non-blank line of the block, unset keys are deleted, and a block is created at offset 0 when there is none.
-- **Allow-listed keys:** `title`, `tags`, `lumi`, `status`, `due`, `start`, `end`, `scheduled`, `date`, `remind`, `recurrence` (1.2.0), `goal`, `capacity`, `key`, `owner`, `assignee`, `workflow`, `lumi-wip`, `lumi-view`, `cadence`, `kanban-plugin`, `milestone`, `epic`, `sprint`, `priority`, `labels`, `target`, `color`, `est`, `columns` (1.5.0, SPEC-PROJECTS). `id` and `created_at` are immutable (`immutable_key`). At most 64 keys and 4 KB of rendered YAML per patch. Values: string, number, bool, a flat list of scalars, or a flat map of string → number|string (`lumi-wip`).
+- **Allow-listed keys:** `title`, `tags`, `lumi`, `status`, `due`, `start`, `end`, `scheduled`, `date`, `remind`, `recurrence` (1.2.0), `goal`, `capacity`, `key`, `owner`, `assignee`, `workflow`, `lumi-wip`, `lumi-view`, `cadence`, `kanban-plugin`, `milestone`, `epic`, `sprint`, `priority`, `labels`, `target`, `color`, `est`, `columns` (1.5.0, SPEC-PROJECTS), and, in 1.7.0 (SPEC-PROJECTS-V2): `type`, `projects`, `parent`, `rank`, `cycle`, `release`, `closed_at`, `released_at`, `aliases`, `scope`, `filter`, `legacy`, `legacy_key`, `legacy_workflow`. `id` and `created_at` are immutable (`immutable_key`). At most 64 keys and 4 KB of rendered YAML per patch. Values: string, number, bool, a flat list of scalars, or a flat map of string → number|string (`lumi-wip`).
 - **YAML written:** `key: value` lines; strings plain when safe (letters, digits, space, `_ . / ( ) + -`, not a YAML keyword or number), else double-quoted JSON strings; ISO dates plain; lists as `  - item` blocks; maps as `  key: value` blocks with sorted keys; new keys in sorted order.
 
 ### 4.4 Multi-note plans
@@ -237,6 +237,7 @@ Nodes and edges are addressed by their JSON `id`. A missing id → `stale_addres
 | `immutable_key` | 422 | 2 | `note.meta.set` on `id` / `created_at` |
 | `wrong_kind` | 422 | 2 | The op does not apply to this note kind |
 | `unknown_op` | 422 | 2 | Not in the registry |
+| `unsupported_model` | 422 | 2 | A projects v1 op or v1 argument on a `projects.model: 2` book, or a v2 op on a model-1 book (SPEC-PROJECTS-V2 §7); the planner changes nothing |
 | `stale_address` | 409 | 5 | The address no longer resolves. `details.fresh` holds a fresh read (`board.read`, `note.outline` or `canvas.read`) |
 | `ambiguous` | 409 | 5 | The address resolves to several targets. `details.fresh` included |
 | `conflict` | 409 | 5 | A create target exists, or a generated id collides |

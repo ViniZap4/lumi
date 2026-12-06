@@ -714,6 +714,38 @@ Context `reading` (group `readmode`, all three clients; cases carry `change: "pa
 
 Entry: `Space v r` (`reading.enter`, args mode=last) in `reader`, `preview` and `editor.normal`, `:ler` / `:read`, the palette ("Ler com foco") and the toolbar. Ex commands: `:ler [focus|rsvp|follow|paced]`, `:ppm N` (wpm, 60 to 900). The legend line is `espaço pausa · h/l frase · +/- ppm · s voz · esc sair`.
 
+### 4.9 The v2 project view (SPEC-PROJECTS-V2 §6, wave P0, 2026-12-06)
+
+Context `projects2` (web, Apple, TUI; group `project`; `change: parity` on every row and case, `changes_for: [web, apple, tui]`, so each client runs them report-only until its project view lands: TUI P1, web P2, Apple P3). `state.tab` is the view: `list`, `board`, `tree` or `roadmap`. The global layer (palette, `Space ;`, `?`, `,`, `-`, `Space e`, `g b`, `g s`, `Space n p/i`, hint mode) is shared with `project`. v1's `project` rows stay valid for model-1 books and go away at P4; outside the project view `Space P …` follows the book's `projects.model`.
+
+| keys | tab | command | label |
+|---|---|---|---|
+| `1` … `4` | any | `project.tab` view=list/board/tree/roadmap | lista … roadmap |
+| `]` `v` / `[` `v` | any | `project.tab.next` / `project.tab.prev` | próxima / anterior visão |
+| `Space P p` | any | `project.open` pick | escolher projeto |
+| `Space P l/b/k/t/r/v` | any | `project.open` view=list / list+lens backlog / board / tree / roadmap / list scope=all | lista, backlog, quadro, árvore, roadmap, visão geral |
+| `Space P o l/b/k/t/r/v` | any | the same with split=vertical | ao lado |
+| `s` `b/c/m/o/n/a` | any | `project.lens` backlog/cycle/mine/open/none/all | lentes |
+| `s` `g` | any | `project.group` by=next | agrupar |
+| `j k` `gg` `G` `C-d` `C-u` `h` `l` `/` `n` `N` | any | the `project` meanings | |
+| `<CR>` / `o` | any | `project.item.open` split=none / vertical | abrir / ao lado |
+| `H` `L` | list, board | `board.card.move` dir=left/right | status anterior / próximo |
+| `J` `K` | list, board | `board.card.move` dir=down/up | descer / subir na ordem (`issue.move`) |
+| `x` | any | `project.item.toggle` | concluir / reabrir |
+| `m`, `g` `S` | any | `task.status.pick` | status |
+| `t` | list, board, tree | `issue.type` | tipo |
+| `p` | any | `issue.projects` | projetos (multi) |
+| `>` / `<` | any | `issue.parent` action=set / clear | pai |
+| `c` / `r` | any | `issue.cycle` / `issue.release` | ciclo / release |
+| `V` / `d` `d` / `y` `y` | any | `project.select` / `project.item.delete` (cancel, inline confirm) / `project.item.yank` | |
+| `e` / `a` / `A` | any | `project.item.edit` / `project.item.add` (capture) / `project.item.add` child | |
+| `R` | any | `project.reports` | relatórios (drawer) |
+| `z` `o/c/a` | tree | `project.fold` open/close/toggle | dobrar |
+| `u` `C-r` `:` | any | `history.undo/redo`, `cmdline.open` | |
+| `t` `h` `l` `H` `L` `J` `K` `+` `-` | roadmap | `project.today`, `project.date.shift`, `cursor.down/up`, `project.zoom` | v1's roadmap meanings |
+
+`s` is a prefix here (the v1 sort lived only on the removed Issues tab); `g` keeps `gg`, `gS` and `gp`; `m`, `c`, `p` are edit hands only. Eight command ids join the table: `issue.type`, `issue.projects`, `issue.parent`, `issue.cycle`, `issue.release`, `project.fold`, `project.lens`, `project.reports`.
+
 ## 5. Deliberate exceptions
 
 | id | exception | why |
