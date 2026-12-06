@@ -35,6 +35,7 @@ Machine-readable copies in `lumi-spec`:
 | `home` | Hm | Início, the launch view (SPEC-PARTE2 §2.1) |
 | `project` | Pj | the project note view (`project.md` in Reading, SPEC-PROJECTS §4.0); `state.tab` = `home` \| `backlog` \| `sprint` \| `roadmap` \| `issues` \| `reports` (web, Apple, TUI) |
 | `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple, TUI) |
+| `admin.list` / `admin.detail` / `admin.audit` | AdL / AdD / AdA | the admin panel (`web-client/admin`, SPEC-ADMIN §6): a list page, a detail page, the audit log. Admin client only (`clients: ["admin"]`) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
@@ -632,6 +633,31 @@ Context `calendar` (web, Apple, TUI; `change: Q7`). `Space d c` / `:calendario` 
 `<Tab>`, `z`, `b` and `q` arrived on 2026-12-03 (projects v2b) on the web and the Mac; the TUI has the whole table since the same day, hint mode (`f`/`F`) included: the calendar opens in the focused pane, or on its own when no note is open (then `q` goes back where it was opened from, Início included), and Início's Agenda / Calendário actions open it. Space is the leader here as in every pane view (canvas, board, project, calendar, agenda): it never clicks the focused row button. `:` stays unbound here. The focus ring follows the cursor day or item; the legend shows these keys.
 
 `u` and `.` (2026-12-03, `change: Q7`, `changes_for: [apple]`) also apply in the Agenda (`x`, `r`, drags; `.` on the cursor row). **Undo across executor writes:** a verb that writes through the operations executor (a changeset) and one that writes the note's CRDT are undone by the same `u`, newest first: on a project board an issue move across lanes (`issue.move`) is reverted in order with the board's own steps; a write applied to a live session is undone only while it is still that session's newest step (else a toast says to undo it in the editor). **`.` in the project view** (§4.4) also repeats the tab's own last change at its cursor: a roadmap date move (`h`/`l`/`H`/`L`, a drag) by the same days, an Issues cell edit with the same value (never a title); sprint plans and closes are undoable but not repeatable.
+
+### 4.6 The admin panel (SPEC-ADMIN §6, wave A1, 2026-12-06)
+
+Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail page such as `/usuarios/:id`, the audit log). The vectors carry `group: admin` and `clients: ["admin"]`: web, Apple and the TUI skip them; the panel runs them in `web-client/admin/src/lib/keys/keymap.vectors.test.ts`. Keys never fire inside inputs, selects or an open dialog; `Enter` on a focused link or button keeps its native meaning. Space is the leader as everywhere (`Space Space` palette, `Space ;` the same palette; `:` stays unbound).
+
+| keys | contexts | command | notes |
+|---|---|---|---|
+| `j` / `k` (counts) | all | `cursor.down` / `cursor.up` | row cursor; with no rows the page scrolls |
+| `gg` / `G` | all | `cursor.top` / `cursor.bottom` | |
+| `<C-f>` / `<C-b>` | all | `scroll.page` n=1 / n=-1 | |
+| `/` | list, audit | `explorer.filter` | focuses the page's search field when it has one, else a local row filter (`Enter` keeps it, `Esc` clears) |
+| `n` / `N` | list, audit | `explorer.match.next` / `explorer.match.prev` | |
+| `<CR>` | all | `admin.row.open` | opens the cursor row's link |
+| `<Esc>` | all | `admin.back` | clears the filter, then goes to the parent list, then drops the cursor |
+| `h` / `l` | all | `admin.rail.focus` / `admin.content.focus` | |
+| `Space Space`, `Space ;` | all | `palette.open`, `cmdline.open` | |
+| `f` / `F` | all | `hints.start` | `f` clicks, `F` only focuses |
+| `?` / `,` | all | `help.open` / `settings.open` | `,` focuses the theme/language pickers |
+| `g d u s b i f t l` | all | `admin.goto` section = overview, users, sessions, vaults, invites, federations, tokens, audit | owner decision 9 of SPEC-ADMIN; `g a`, `g h`, `g p`, `g r` are reserved for AI, health, policies and LGPD (waves A3-A5) |
+| `d` | all | `admin.row.delete` | disable, delete or revoke the cursor row, else the page's main action |
+| `r` / `e` / `u` | all | `admin.row.reset` / `admin.row.enable` / `admin.row.unlock` | |
+| `y` | all | `admin.row.copy` | copies the row id (or the id in a detail page's path) |
+| `x` | audit | `admin.audit.export` | CSV with the current filters |
+
+**No action runs on one key.** `d`, `r`, `e`, `u` only find a control the page marked and either open the page's own confirm dialog or ask in the inline confirm first (`y` confirms, `n` and `Esc` cancel, focus trapped; a dangerous prompt opens on Cancel and one that needs the typed name ignores `y` and `Enter` until the exact text is typed). Hint mode on such a control goes through the same confirm.
 
 ## 5. Deliberate exceptions
 
