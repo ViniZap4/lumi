@@ -197,7 +197,8 @@ Spec: `docs/SPEC-GIT.md`.
 
 **Leitura assistida e animada.** É inspirada no projeto Focus, mas deve ser melhor do que ele.
 
-> A definir: o link e o que exatamente se quer aproveitar do Focus.
+- **Focus:** o app web em https://focus-vz.vercel.app (código: `github.com/ViniZap4/focus-web`). Aproveitamos os quatro modos, a rampa de velocidade, a ênfase biônica, a pausa em pontuação e a voz com plano B por temporizador; melhoramos com ponto de fixação (ORP), pausas por tipo de bloco e tempo restante real.
+- **Spec:** `docs/SPEC-LEITURA.md` (modelo puro com vetores, teclas no contexto `reading`, acessibilidade, voz, IA opcional, ondas R0 a R3). Código ainda pendente.
 
 Ideias iniciais:
 
