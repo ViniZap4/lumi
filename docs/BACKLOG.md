@@ -145,6 +145,8 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 
 **Livros que são repositórios git, com commit e push automáticos.**
 
+Spec: `docs/SPEC-GIT.md`.
+
 - **Compatibilidade com `.git`:**
   - reconhecer um livro que já é um repositório: mostrar a branch, o remoto e o estado (limpo, alterado, à frente/atrás);
   - ignorar `.git/` e respeitar o `.gitignore` em explorador, busca, sync e anexos;
