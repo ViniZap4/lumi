@@ -36,8 +36,9 @@ Machine-readable copies in `lumi-spec`:
 | `project` | Pj | the project note view (`project.md` in Reading, SPEC-PROJECTS §4.0); `state.tab` = `home` \| `backlog` \| `sprint` \| `roadmap` \| `issues` \| `reports` (web, Apple, TUI) |
 | `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple, TUI) |
 | `admin.list` / `admin.detail` / `admin.audit` | AdL / AdD / AdA | the admin panel (`web-client/admin`, SPEC-ADMIN §6): a list page, a detail page, the audit log. Admin client only (`clients: ["admin"]`) |
-| `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web only for now, `clients: ["web"]`); `j/k`, `Enter`, `Esc` keep their `books` meaning, `p` is the only key added so far (`s`, `u`, `m`, `x` and the `gs` landing come later) |
+| `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web and Apple, the TUI later); `j/k`, `Enter`, `Esc` keep their `books` meaning; `p` and, on Apple since L2 (2026-12-06), `m`/`.` (the per-book menu) are the keys added so far. Inside the open menu `j/k`, `Enter` and each entry's own letter act (`o` open, `u` link, `p` people, `r` rename, `s` switch server, `x` unlink/remove with an inline confirm: `Enter`/`y` confirms, anything else cancels); `Esc` backs out one level (confirm, menu, screen). `s` (servers), the direct `u`/`x` keys and the `gs` landing come later |
 | `settings` | Se | the settings screen (SPEC-SETTINGS §7; all clients, wave S2); `state.stepper` = the inline number stepper is open |
+| `reading` | Rd | a reading mode is open (assisted reading, SPEC-LEITURA §6; all clients, wave R0); the leader is suspended there (E13) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
@@ -78,6 +79,7 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space s` | sync and share (opens `gs`) | |
 | `Space l` | link helper | exists |
 | `Space p` | split preview | exists |
+| `Space v r` | ler com foco: opens the reading mode (`reading.enter`, last mode) | `reader`, `preview`, `editor.normal`; SPEC-LEITURA §6; `v` is the "ver" group shared with SPEC-SLIDES `Space v f`; also `:ler`, `:read` and the palette. Inside the mode `1` to `4` pick Foco, RSVP, Voz, Ritmo |
 | `Space ?` | searchable keymap | |
 
 AI entries never show when AI is unconfigured (no upsell, no disabled items); `ga`, `gA` and `Space a` then show the legend line *"IA não configurada · :settings ia"* once per session and do nothing else.
@@ -101,7 +103,9 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `Space` `e` | R P N BR BE CR CE | `explorer.open` | explorar | all | Q7 |
 | `g` `b` | R P N BR BE CR CE | `books.open` | livros | all |  |
 | `g` `b` | X | `books.open` | livros | all |  |
-| `p` | BkO | `books.people` | pessoas e acesso | web | `change: L2`, `changes_for: [apple, tui]` · 2026-12-06 · opens the book's settings on Pessoas |
+| `p` | BkO | `books.people` | pessoas e acesso | web apple | `change: L2`, `changes_for: [tui]` · 2026-12-06 · opens the book's settings on Pessoas (Apple L2 landed 2026-12-06) |
+| `m` | BkO | `menu.open` | menu de contexto | apple | 2026-12-06 · the per-book action menu (SPEC-LIVROS-SERVIDORES §7) |
+| `.` | BkO | `menu.open` | menu de contexto | apple | 2026-12-06 · same as `m` |
 | `[` | R X | `books.prev` | livro anterior | all |  |
 | `]` | R X | `books.next` | próximo livro | all |  |
 | `g` `1` | X | `books.goto` n=1 | ir ao livro | all |  |
@@ -685,6 +689,31 @@ Context `settings` (group `settings`, all three clients; cases carry `change: "p
 
 `R` is `explorer.refresh` only in the explorer; `u` is undo here and in the editor's lumi keys. `d`, `a`, `y`, `p`, `q` and `i` are unbound: the screen never deletes, and a reset always asks first. The legend for the focused row is generated from these rows: `l alterar · u desfazer · R padrão · / buscar · Tab escopo`.
 
+### 4.8 Assisted reading (SPEC-LEITURA §6, wave R0, 2026-12-06)
+
+Context `reading` (group `readmode`, all three clients; cases carry `change: "parity"`, report-only until each client's R1 lands). Active while a reading mode is open; `Esc` leaves it. Keys not listed fall through to the context the note was in (`reader` or `preview`), except the ones E13 suspends.
+
+| keys | command | notes |
+|---|---|---|
+| `<Space>` | `reading.toggle` | pausar / retomar; the leader is suspended (E13), `Space Space` is not bound here |
+| `<Esc>`, `q` | `reading.exit` | sair |
+| `j` / `<Down>`, `l` / `<Right>` | `reading.sentence` n=1 | next sentence (Paced: guided scroll by line; RSVP: next word) |
+| `k` / `<Up>`, `h` / `<Left>` | `reading.sentence` n=-1 | previous |
+| `]` `]` / `[` `[` | `reading.section` n=1 / n=-1 | headings |
+| `}` / `{` | `reading.paragraph` n=1 / n=-1 | |
+| `+`, `=` / `-` | `reading.wpm` d=25 / d=-25 | `-` is explorer.open in `reader`/`preview`; here it is slower (E13) |
+| `1` `2` `3` `4` | `reading.mode` mode=focus / rsvp / follow / paced | there are no counts in this context |
+| `s` | `reading.tts.toggle` | voz (TUI only with `reading.tts.command`) |
+| `b` | `reading.bionic.toggle` | web, apple |
+| `r` | `reading.ramp.toggle` | |
+| `g` `g` / `G` | `reading.seek` to=start / end | |
+| `<CR>` | `reading.open` | follow the link, open the code or table unit, or show the context |
+| `a` `s` | `reading.ai.summary` | only with AI on; legend line *"IA não configurada · :settings ia"* otherwise |
+| `f` | `hints.start` | links in the overlay |
+| `?` | `help.open` | |
+
+Entry: `Space v r` (`reading.enter`, args mode=last) in `reader`, `preview` and `editor.normal`, `:ler` / `:read`, the palette ("Ler com foco") and the toolbar. Ex commands: `:ler [focus|rsvp|follow|paced]`, `:ppm N` (wpm, 60 to 900). The legend line is `espaço pausa · h/l frase · +/- ppm · s voz · esc sair`.
+
 ## 5. Deliberate exceptions
 
 | id | exception | why |
@@ -701,6 +730,7 @@ Context `settings` (group `settings`, all three clients; cases carry `change: "p
 | E10 | On web outside macOS, `Ctrl-f`/`Ctrl-b` are taken in reading contexts and the explorer only; browser find stays on the browser menu / F3, and in the editor `Ctrl-f` is vim's. | Q7 `Ctrl-f` page down. |
 | E11 | In the project view (`project`) `:` opens lumi's command line (`cmdline.open`), as `Space ;` does. | The view has no vim buffer, and the owner asked for `:` ex commands there (projects v2, 2026-12-03); elsewhere outside the editor `:` stays unbound. |
 | E12 | In the project view `1`–`6` pick the tab at once; a count starts with `7`–`9` and later digits continue it (`7j`, `71j`). | Tab keys (owner, projects v2); counts keep working for long lists. |
+| E13 | While a reading mode is open (`reading`) the leader is suspended: `Space` pauses and resumes, `Space Space` is unbound (the palette is ⌘K on web and Mac, or `Esc` then `Space Space`), digits `1`-`4` pick the mode (no counts), `-` is wpm down (not `explorer.open`), `r` is the ramp and `s`/`a s` are voice and summary. The leader and every reader key return on `Esc`. | A pacer needs one key that stops it at once (SPEC-LEITURA §6). |
 
 ## 6. Transition (one release)
 
