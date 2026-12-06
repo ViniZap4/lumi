@@ -246,7 +246,9 @@ In `lumi-spec`, `vectors/settings/`:
 - Each client also keeps a screen test: section order and labels match the registry; every setting is reachable by `/` search and by the palette; no row has `restart: true`; the TUI goldens include the settings screen in pt-BR and English.
 - The hard-coded copy lints (`hardcoded-copy.test.ts`, `ui/i18n_lint_test.go`, `L10nTests`) cover the generated catalogs.
 
-## Open decisions for the owner
+## Owner decisions
+
+Decided 2026-12-06: the owner accepted every recommended option below. Each item is normative as recommended; the alternatives are kept for the record.
 
 1. **Shared file name and scope.** A new `~/.config/lumi/settings.yaml` for device scope (recommended), versus keeping `config.yaml` for the TUI and `apple.yaml` for the app with identical keys and no shared file. Recommended: the new file, with dual write for one release.
 2. **Account sync default.** Whether account sync is on for every account-scoped id once the user signs in (recommended: on, but only after the one-time "sync these settings?" prompt per device) or an explicit opt-in per setting.
