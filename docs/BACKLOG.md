@@ -55,6 +55,8 @@ A ideia é um painel único por livro, no Mac, na web e no terminal, para decidi
 
 ## Configurações
 
+Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopos, arquivo compartilhado, ondas S0–S4, decisões abertas).
+
 **Melhorar o sistema de configurações em todos os clientes** (web, Mac e TUI).
 
 - **A mesma estrutura em todos:**
