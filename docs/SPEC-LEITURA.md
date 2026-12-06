@@ -296,7 +296,7 @@ Each wave ships behind `reading.enabled` (hidden setting) until its vectors pass
 
 ## Owner decisions
 
-Status 2026-12-06: the recommended options below are adopted as defaults until the owner reviews them. The first three are hard to reverse once vectors and clients ship.
+Decided 2026-12-06: the owner accepted every recommended option below. Each item is normative as recommended; the alternatives are kept for the record.
 
 1. **The model is pinned by vectors.** Recommended: the ORP table, the punctuation factors and the holds of §3 are normative constants in `spec/vectors/reading/`; clients cannot tune them, only `wpm`, `chunk`, `pause-scale` and `ramp`. Alternative: leave the constants per client. Changing a constant later breaks parity and every saved ETA.
 2. **Where positions live.** Recommended: device-local only; never in the note, never synced through the server (§5). Alternative: sync positions through the account store. It adds cross-device resume, but a "last read" per note becomes server data and visible to admins in shared books.
