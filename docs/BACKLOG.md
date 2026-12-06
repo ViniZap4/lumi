@@ -17,7 +17,6 @@ Atualizado em 2026-12-06.
   - "Pendente": a web usa "Pending", o Mac usa "pending", e nenhum dos dois tem a forma com contagem que o site cita ("Pending N");
   - o site cita o onboarding "How do you like to write?" (Vim / Standard keyboard / Teach me), que não existe em nenhum catálogo.
 - **Teste do Mac falhando antes das mudanças de 2026-12-06:** `DatesRenderTests` "card detail with recurrence and reminder".
-- **Cabeçalho da IA do Mac com idiomas misturados** ("AI · … Apple Intelligence (on this Mac)" com a interface em pt-BR): as strings já passam por `L(...)` e não foi possível reproduzir. Reabrir com um print se aparecer de novo.
 
 ## Livros entre local e servidor
 
