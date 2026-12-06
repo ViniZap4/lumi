@@ -85,6 +85,7 @@ Attachments reuse `PUT /api/vaults/:vault/files/*`: the client skips an entry wh
 
 - **Create**: the vault is empty, so no conflicts; the job is a pure upload.
 - **Merge** into an existing vault: the dry-run lists conflicts. Default policy `keep_both` (no data loss on either side; consistent with the "(conflito offline)" rule of CRDT §12). The client shows the conflict list (path, which side is newer, sizes) and lets the person choose per conflict: keep both, keep local (`overwrite`), keep server, or skip, with "apply to all remaining" (owner decision 1). Merge never deletes a server note.
+- **After `keep_both`** the server holds its own note at the original path and the local text as a new note at `<stem> (importado).md`. The client mirrors that on disk: the local file moves (never deleted) to the `(importado)` path with that note's id, and the server's original is pulled into the freed path, both recorded as synced, so the first sync neither conflicts nor writes a `.conflict-` copy.
 - Notes whose frontmatter `id` is missing: the client asks once per job (default yes, D6) to write the id the server derives into the local file; otherwise the file is left untouched and the client records the path→id mapping in the base store, so sync keys that file by path.
 
 ### 2.6 Progress and final report
