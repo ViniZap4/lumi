@@ -36,6 +36,7 @@ Machine-readable copies in `lumi-spec`:
 | `project` | Pj | the project note view (`project.md` in Reading, SPEC-PROJECTS §4.0); `state.tab` = `home` \| `backlog` \| `sprint` \| `roadmap` \| `issues` \| `reports` (web, Apple, TUI) |
 | `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple, TUI) |
 | `admin.list` / `admin.detail` / `admin.audit` | AdL / AdD / AdA | the admin panel (`web-client/admin`, SPEC-ADMIN §6): a list page, a detail page, the audit log. Admin client only (`clients: ["admin"]`) |
+| `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web only for now, `clients: ["web"]`); `j/k`, `Enter`, `Esc` keep their `books` meaning, `p` is the only key added so far (`s`, `u`, `m`, `x` and the `gs` landing come later) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
@@ -99,6 +100,7 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `Space` `e` | R P N BR BE CR CE | `explorer.open` | explorar | all | Q7 |
 | `g` `b` | R P N BR BE CR CE | `books.open` | livros | all |  |
 | `g` `b` | X | `books.open` | livros | all |  |
+| `p` | BkO | `books.people` | pessoas e acesso | web | `change: L2`, `changes_for: [apple, tui]` · 2026-12-06 · opens the book's settings on Pessoas |
 | `[` | R X | `books.prev` | livro anterior | all |  |
 | `]` | R X | `books.next` | próximo livro | all |  |
 | `g` `1` | X | `books.goto` n=1 | ir ao livro | all |  |
