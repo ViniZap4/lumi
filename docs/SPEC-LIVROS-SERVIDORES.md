@@ -20,9 +20,11 @@
 | Link to a server | `tui-client/cmd_books.go` (`lumi books link`), legacy `lumi vault link` | Binds a folder to a vault that **already exists** on the server and records `vault_id` in `books.yaml`. It does not create the vault and does not upload a folder with unknown notes. |
 | Clone | `tui-client/cmd_vault_clone.go` | Downloads a vault into a folder, rejects unsafe note paths, skips existing files. |
 | Unlink | `tui-client/cmd_books.go` `runBooksUnlink` | Removes the binding; the server vault stays intact. |
-| Sync | `tui-client/cmd_vault_sync.go` | 3-way `/diff` against bases in `<UserCacheDir>/lumi/books/<id>.bases/`. `scanLocalNotes` keys local files by frontmatter `id`; a file whose id the server does not know is counted in `skipped` ("SkippedNoID") and left alone, because `/diff` can only patch an existing note and sync was never given a create path. Attachments sync by sha256 (`PUT /files/*`). |
-| Transfer, copy | `tui-client/cmd_vault_transfer.go`, `cmd_vault_copy.go` | Ownership transfer (server `POST /api/vaults/:vault/transfer-ownership`) and vault copy (new epochs). |
-| Server | `server/internal/{vaults,members,roles,invites,audit,notes,federation}` | `GET/POST/PATCH/DELETE /api/vaults/:vault/members[/:user]`, `.../roles[/:role]`, `.../invites[/:token]`, `GET .../audit`, `POST .../notes`, `PUT/GET/DELETE .../files/*`, `POST .../transfer-ownership`, federation (`/vaults/:vault/federations`, `federated-members`, `federation-invites`) and one-way mirrors (`lumi-server mirror ...`, CLI only). |
+| Sync | `tui-client/cmd_vault_sync.go` | 3-way `/diff` against bases in `<UserCacheDir>/lumi/books/<id>.bases/`. `scanLocalNotes` keys local `.md` files by frontmatter `id` (a canvas by its book-relative path). A file with no id is counted in `SkippedNoID`; a file whose id the server does not know is counted in `PushSkippedUnknownID` and left alone ("sync does not create"), because `/diff` only patches an existing note. Attachments sync by sha256 (`PUT /files/*`). |
+| Transfer, copy | `tui-client/cmd_vault_transfer.go`, `cmd_vault_copy.go` | Ownership transfer (server `POST /api/vaults/:vault/transfer-ownership`) and vault copy (`POST .../copies`, new epochs). |
+| Server | `server/internal/{vaults,members,roles,invites,audit,notes,files,federation}` | `GET/POST/PATCH/DELETE /api/vaults[/:vault]`; `GET .../members`, `PATCH/DELETE .../members/:user`; `GET/POST .../roles`, `PATCH/DELETE .../roles/:role`; `GET/POST .../invites`, `DELETE .../invites/:token`; `GET .../audit` (only `limit`/`offset`); `GET/POST .../notes`, `GET/PATCH/DELETE .../notes/:id`, `/diff`, `/snapshot`, `/state-vector`, `GET .../changes`; `GET .../files`, `PUT/GET/DELETE .../files/*`; `POST .../transfer-ownership`; federation (`.../federations`, `federated-members`, `federation-invites`) and one-way mirrors (`lumi-server mirror ...`, CLI only). |
+
+`POST .../notes` cannot serve as an import path: it takes `{title, body, tags, kind, frontmatter}` (frontmatter allow-listed to `kanban-plugin`), derives the id and path from the title slug at the book root (`allocateNoteID`) and writes its own frontmatter. It preserves neither id, folder, frontmatter bytes nor timestamps.
 
 The gaps the backlog names are real: no client can create-and-fill a vault from a local folder, the Mac has no "link" action, and `vault sync` cannot introduce a note.
 
@@ -33,13 +35,13 @@ The gaps the backlog names are real: no client can create-and-fill a vault from 
 - Mac/web: book panel (§7) → **Ligar a um servidor...** (en: Link to a server...). Web has no local folder, so on web the action applies to books in the browser's "this device" store only if D8 is accepted; otherwise it is Apple/TUI only.
 - TUI/CLI: `lumi books link <dir> --server <url> [--account <user>] (--create [--name <n>] | --into <vault-slug|id>) [--dry-run] [--resume] [--json] [--yes]`.
   - `--create`: new vault named `--name` (default: the folder name). `--into`: merge into an existing vault the caller can write to.
-  - Without `--create`/`--into`, the legacy behaviour (bind to an existing vault, no upload) stays under `lumi books link <dir> --server <url> --slug <s>` and is documented as "bind only".
+  - Without `--create`/`--into`, the legacy behaviour (bind to an existing vault, no upload) stays as today's `lumi books link [--name <n>] [--server <url>] [--account <user>] [--vault <slug|id>]` and is documented as "bind only".
   - `--yes` skips the §3.4 disclosure prompt only if the disclosure for this (book, server) was already accepted (D3).
 
 ### 2.2 Flow
 
-1. **Choose**: account (a `server_url`+`username` pair), then *create* or *merge*. Merge lists vaults where the caller holds `note.create` and `note.write` (Editor or better).
-2. **Scan** the folder (client, no network): notes (`*.md`, `*.canvas`), attachments (everything else under the book that `PUT /files/*` accepts, honouring `LUMI_MAX_FILE_MB` from `GET /api/info`), skipping `.git`, `.obsidian`, `.trash`, dotfiles and the app's own state. Build the **manifest**.
+1. **Choose**: account (a `server_url`+`username` pair), then *create* or *merge*. Merge lists vaults where the caller holds `note.create` and `note.edit` (seed Editor or Admin).
+2. **Scan** the folder (client, no network): notes (`*.md`, `*.canvas`), attachments (everything else under the book that `PUT /files/*` accepts: extension allowlist, at most `LUMI_MAX_FILE_MB`, default 25; `GET /api/info` does not expose the limit today, so it gains `max_file_mb`, §8, and until then a `413` marks the entry `skipped`), skipping `.git`, `.obsidian`, `.trash`, `.lumi/`, dotfiles and the app's own state. Build the **manifest**.
 3. **Disclose** (§3.4) and confirm.
 4. **Dry-run** `POST /api/vaults/:vault/import?dry_run=1` with the manifest (§2.4). For `--create` the vault is created first (`POST /api/vaults`) only after the person confirms; a dry-run for a create targets no vault and reports only size and name conflicts.
 5. **Upload** in batches (§2.3), with progress.
@@ -48,7 +50,7 @@ The gaps the backlog names are real: no client can create-and-fill a vault from 
 
 ### 2.3 Manifest, per-file state, resume
 
-The client keeps `<UserCacheDir>/lumi/books/<book-id>.link.json` (0600, no secrets):
+The client keeps the job file at `<UserCacheDir>/lumi/books/<book-id>.link.json` by default, or, when the person picks the per-book option, inside the book as `.lumi/link.json` (portable; owner decision 2). Either way it is 0600 and holds no secrets:
 
 ```json
 {"v":1,"job":"01J...","server":"https://...","vault":"<id|null>","mode":"create|merge",
@@ -66,24 +68,24 @@ The client keeps `<UserCacheDir>/lumi/books/<book-id>.link.json` (0600, no secre
 
 `POST /api/vaults/:vault/import` (one new route; everything else reuses what exists).
 
-- Auth/capabilities: `note.create` always, plus `note.write` when any entry targets an existing note, plus `file.write` is not needed here because attachments keep using `PUT /files/*`. A caller with only `note.create` can import only new notes. Agent tokens (`lpk_`) are not allowed (default-deny allowlist, SPEC-AI).
-- Request: `{"job":"<ulid>","dry_run":false,"on_conflict":"keep_both|skip|overwrite","notes":[{"key","path","id?","content","created_at?","updated_at?"}]}`. `content` is the file text verbatim, frontmatter included (the on-disk format is preserved, CLAUDE.md "Note Format"). Max 100 notes or 8 MiB per request.
+- Auth/capabilities (`domain/capability.go`): `note.create` on the route; `note.edit` checked per entry for `overwrite` (an entry that needs it without it returns `skipped`, reason `forbidden`). There is no file capability: attachments keep using `PUT /files/*`, which already requires `note.create` for a new path and `note.edit` to replace one. Session-only: agent tokens (`lpk_`) are refused (default-deny allowlist, SPEC-AI).
+- Request: `{"job":"<ulid>","dry_run":false,"on_conflict":"keep_both|skip|overwrite","notes":[{"key","path","content","mtime?"}]}`. `content` is the file text verbatim, frontmatter included (the on-disk format is preserved, CLAUDE.md "Note Format"). Max 100 notes or 8 MiB per request.
 - Response (200, per entry, in request order): `{"key","note_id","status":"created|exists|conflict|skipped|invalid","epoch","conflict":{"kind":"id|path","other_note_id","other_path"}|null,"error":"..."}` plus `{"vault_head":N}`.
 - Semantics:
-  - **Idempotent on `(user, job, key)`**: replaying a key returns the stored result with `exists` and creates nothing (same table pattern as `op_requests`, migration 0013, so no new table is required if it is reused with a `import` action kind; otherwise a migration, D9).
-  - **Preserves** frontmatter exactly, `created_at`/`updated_at` from the request when present (the body wins over the file mtime; the server clamps future dates to now) and the folder path. A `.canvas` is a note with the `.canvas` path suffix and the id rule of CRDT protocol §13.
-  - **Conflict kinds**: `id` (a note with the same `id` exists with different content) and `path` (a different note holds that path). `exists` means identical content (sha256 of the normalised text equal). `on_conflict=keep_both` creates `<title> (importado)` at a free path with a fresh id; `skip` leaves the server note; `overwrite` replaces it, requires `note.write`, and goes through the normal write path so history/changesets record it. `dry_run` never writes and never consumes keys; it returns the same per-entry statuses it would produce.
-  - Each created note is **initialised from file**, which is a new CRDT history (§2.7). It is written through the same path as `POST .../notes` so the FS mirror, the agenda index, the SSE `vault.head` event and the audit entry (`import.batch`, count only, never content) all fire once per batch.
+  - **Idempotent per entry on `(user, key)`**, reusing `op_requests` (migration 0013; owner decision 9, no migration). That table has no action-kind column: the row's `idempotency_key` is `import:<key>`, `request_sha256` is the sha256 of `vault|path|content|on_conflict`, `response` holds the entry result and `note_ids` the note, with the existing `OpRequestTTL` expiry (24 h). A replay returns the stored entry with `status:"exists"`; the same key with a different hash or vault returns `invalid` with `error:"idempotency_mismatch"` (the ops executor's code). After expiry a replay still lands on `exists` through the content comparison, so a resume after 24 h is safe.
+  - **New service path**, not `POST .../notes` (§1): the server writes `content` byte for byte at `path` (validated by `domain.ValidateNotePath`; folders created) and inserts the note row. The id follows the rule the server applies to a file it finds on disk (fswatch/init): frontmatter `id` when present, else the path-derived id; a `.canvas` id is its book-relative path. Timestamps live in the frontmatter and are kept as sent; the row's `created_at`/`updated_at` come from them, else from `mtime`, else now, with future values clamped to now. The server never adds frontmatter.
+  - **Conflict kinds**: `id` (a note with the same `id` exists with different content) and `path` (a different note holds that path). `exists` means identical content (sha256 of the normalised text equal). `on_conflict=keep_both` creates `<stem> (importado).md` at a free path with a fresh id; `skip` leaves the server note; `overwrite` replaces its text as an edit (§2.7). `dry_run` never writes and never consumes keys; it returns the same per-entry statuses it would produce.
+  - Each created note is a new CRDT history (§2.7). The batch feeds the same side effects as a create: agenda index, one SSE `vault.head`, and one audit entry `import.batch` (new action; counts only, never content or paths).
   - Invalid paths (traversal, reserved names, over-long) return `invalid` for that entry, never fail the batch.
-- Errors: `403` missing capability, `413` batch too large, `409 vault_read_only` on mirror books (a mirror is read-only; importing into one is refused), `429` rate limit.
+- Errors: `403` missing capability, `403 mirror_read_only` on mirror books (capguard's existing denial), `413` batch too large, `429` rate limit.
 
-Attachments reuse `PUT /api/vaults/:vault/files/*` with `If-None-Match`-style skip by sha256 as `vault sync` already does.
+Attachments reuse `PUT /api/vaults/:vault/files/*`: the client skips an entry whose sha256 equals the server's (`GET .../files` list or the `ETag`, which is the sha256), sends `If-None-Match: *` for a new path (`412` means another device created it first: compare and treat as a conflict), and gets `413` over `LUMI_MAX_FILE_MB` and `415` off the allowlist (both `skipped`, never retried).
 
 ### 2.5 Create vs merge
 
 - **Create**: the vault is empty, so no conflicts; the job is a pure upload.
-- **Merge** into an existing vault: the dry-run lists conflicts. Default policy `keep_both` (no data loss on either side; consistent with the "(conflito offline)" rule of CRDT §12). The client shows the conflict list (path, which side is newer, sizes) and lets the person choose per conflict: keep both, keep server, keep local. Merge never deletes a server note.
-- Notes whose frontmatter `id` is missing get one assigned **by the client before upload** and written back to the local file only if the person agreed ("preserve on-disk format unless asked", D6); otherwise the server assigns the id and the client records the mapping in the base store, so sync keys by path until an id appears.
+- **Merge** into an existing vault: the dry-run lists conflicts. Default policy `keep_both` (no data loss on either side; consistent with the "(conflito offline)" rule of CRDT §12). The client shows the conflict list (path, which side is newer, sizes) and lets the person choose per conflict: keep both, keep local (`overwrite`), keep server, or skip, with "apply to all remaining" (owner decision 1). Merge never deletes a server note.
+- Notes whose frontmatter `id` is missing: the client asks once per job (default yes, D6) to write the id the server derives into the local file; otherwise the file is left untouched and the client records the path→id mapping in the base store, so sync keys that file by path.
 
 ### 2.6 Progress and final report
 
@@ -91,35 +93,36 @@ Progress: `n/N notes, m/M attachments, bytes`, per-file state in the job file, a
 
 ### 2.7 Epoch rules
 
-- A note created by import starts a **new CRDT history**: the server stamps a new `crdt_epoch` at creation (CRDT §12: create, init from file). No client holds a replica of it, so there is nothing to invalidate.
-- Merging into an existing note with `overwrite` is an edit, not a new history: the epoch is unchanged and the replacement is applied as minimal ranged ops by the server-side differ (never replace-all, CRDT rule 3).
-- Other devices that already had the local folder linked to the same vault (a clone made earlier) hold bases from a different lineage only if they had synced before; their next sync sees the epoch change on probe and uses the "(conflito offline)" copy rule. The report warns when it detects a second `books.yaml` entry for the same folder on this device.
+- A note created by import starts a **new CRDT history**: the server stamps a fresh `crdt_epoch` on the row (CRDT §12: create) and the Yjs doc is later built from the file (`lumi:init-from-file`). No client holds a replica of it, so there is nothing to invalidate.
+- `overwrite` of an existing note is an edit, not a new history: the epoch is unchanged and the text is applied as minimal ranged ops through the same diff-merge fswatch uses for external edits (never replace-all), so live editors keep their sessions.
+- Importing never deletes and recreates a note, so no existing epoch changes. A device holding an older clone of the same vault keeps its lineage and syncs normally. The report warns when it detects a second `books.yaml` entry for the same folder on this device.
 - A re-run of the same job never changes epochs (idempotency). A *new* job over the same folder and vault yields `exists` for identical notes, so epochs are stable.
 
 ### 2.8 `vault sync` after linking
 
-`vault sync` gains a **create path** for notes unknown to the server only when the book is linked and the setting of §3.3 allows it: unknown-id files are sent through `POST .../import` (single-entry batches, `on_conflict=keep_both`) instead of being skipped. With the setting "ask" they are listed as "N novas notas aguardando envio". The `skipped` counter stays for files that are not notes.
+`vault sync` gains a **create path** when the book is linked and the setting of §3.3 allows it: files counted today in `PushSkippedUnknownID` (id unknown to the server) and `SkippedNoID` (no id; the server derives one) are sent through `POST .../import` (batched, `on_conflict=keep_both`) instead of being skipped. With the setting "ask" they are listed as "N novas notas aguardando envio". Both counters stay for files the person chose to ignore.
 
 ## 3. Automatic or asking
 
-### 3.1 Settings (registered in `spec/settings/registry.yaml`, SPEC-SETTINGS)
+### 3.1 Settings
 
-| id | scope | values | default |
+SPEC-SETTINGS ids are `[a-z0-9.-]` (no underscores), and `books.*` ids are book scope, stored in `vaults.book_settings` and writable only with `vault.manage` (SPEC-SETTINGS §3.1, §4). A local-only book has no server row, and placement is a statement about one folder on one device, so only the account policy is a registry row:
+
+| Where | Key | Values | Default |
 |---|---|---|---|
-| `books.new_local_policy` | account | `ask` / `auto` / `local` | `ask` |
-| `books.new_local_server` | account | the server this account's `auto` targets (the account itself) | the account's server |
-| `book.placement` | book | `local` ("Sempre local") / `sync` ("Sincronizar com...") / `unset` | `unset` |
-| `book.external_new_files` | book | `send` / `ask` | `send` |
+| registry, section `accounts`, scopes `[account]` | `accounts.new-books` | `ask` / `auto` / `local` | `ask` |
+| `books.yaml` entry (per device) | `placement` | `local` ("Sempre local") / `sync` ("Sincronizar com...") / absent | absent |
+| `books.yaml` entry (per device) | `external_new_files` | `send` / `ask` | `send` |
 
-"Account scope" settings travel with the account (SPEC-SETTINGS scopes), so they follow a person across devices. `book.placement` is per device (it is a statement about this folder), stored in `books.yaml` next to the entry as `placement:` (byte-identical output between Apple and TUI, SPEC-LIVROS §2.3).
+The account row travels with the account (SPEC-SETTINGS §4.1), so it follows a person across devices; `auto` targets that account's own server. The two `books.yaml` fields are written byte-identically by Apple and TUI (SPEC-LIVROS §2.3) and are shown in the Books section next to the book.
 
 ### 3.2 New local books
 
-When a book is created locally (new folder, `lumi books new`, "Ligar pasta..."), `books.new_local_policy` decides: `ask` shows the choice sheet (Keep local / Upload to <server>), `auto` starts §2 in create mode with the disclosure already accepted for that account (§3.4), `local` does nothing. With several accounts, `auto` applies to the account marked default; if none is, it degrades to `ask`. Per-book `local` always wins over the account policy.
+When a book is created locally (new folder, `lumi books new`, "Ligar pasta..."), `accounts.new-books` decides: `ask` shows the choice sheet (Keep local / Upload to <server>), `auto` starts §2 in create mode with the disclosure already accepted for that account (§3.4), `local` does nothing. With several accounts, `auto` applies to the account marked default; if none is, it degrades to `ask`. Per-book `local` always wins over the account policy.
 
 ### 3.3 External new files in a linked folder
 
-New `.md`/`.canvas`/attachment files appearing in a linked folder (editor, Finder, git pull) are picked up by the existing file watchers/sync. `book.external_new_files=send` (default) uploads them on the next sync pass through `POST .../import`; `ask` batches them in the status line ("3 novas notas fora do app") with Send / Ignore / Always ignore this path. Ignored paths are stored per book. Files over the server size limit, or in paths the server refuses, are reported, never retried in a loop.
+New `.md`/`.canvas`/attachment files appearing in a linked folder (editor, Finder, git pull) are picked up by the existing file watchers/sync. `external_new_files: send` (default) uploads them on the next sync pass through `POST .../import`; `ask` batches them in the status line ("3 novas notas fora do app") with Send / Ignore / Always ignore this path. Ignored paths are stored in the `books.yaml` entry. Files over the server size limit, or in paths the server refuses, are reported, never retried in a loop.
 
 ### 3.4 First-upload disclosure (LGPD)
 
@@ -139,21 +142,21 @@ The panel's "Pessoas" tab uses what exists. Capabilities are the vault's; every 
 
 | Need | Endpoint (exists) | Capability |
 |---|---|---|
-| List members, role, since | `GET /api/vaults/:vault/members` (+ `GET .../federated-members`) | `member.read` |
-| Change role / remove | `PATCH`, `DELETE .../members/:user` | `member.manage` |
-| Roles, incl. custom | `GET/POST .../roles`, `PATCH/DELETE .../roles/:role` | `role.manage` |
-| Invites (link, or to a user) | `GET/POST .../invites`, `DELETE .../invites/:token` | `invite.manage` |
+| List members, role, since | `GET /api/vaults/:vault/members` (+ `GET .../federated-members`) | any member (no capability guard) |
+| Change role / remove | `PATCH`, `DELETE .../members/:user` | `members.manage` |
+| Roles, incl. custom | `GET .../roles` (any member); `POST .../roles`, `PATCH/DELETE .../roles/:role` | `roles.manage` |
+| Invites (links) | `GET/POST .../invites`, `DELETE .../invites/:token` | `members.invite` |
 | Access history | `GET /api/vaults/:vault/audit` | `audit.read` |
-| Transfer ownership | `POST .../transfer-ownership` | owner |
+| Transfer ownership | `POST .../transfer-ownership` | owner only (checked in the service) |
 
-(Exact capability names follow `server/internal/capguard`; the implementer MUST read them from there rather than from this table.)
+Names are the constants in `server/internal/domain/capability.go`. Seed roles: Admin `*`; Editor `note.read/create/edit/delete/move`; Viewer and Commenter `note.read`.
 
 UI contract: members sorted by role then name, each row with role chip, "desde <date>" (`joined_at`), and for federated members the home server. Role change is an inline select; remove has an inline confirm. The audit tab filters by actor, action class (access, content, settings, federation) and range, and never shows note content.
 
 **Gaps (to be built, in order of value):**
-1. `joined_at` and `invited_by` in the members payload (verify; add if missing).
-2. Audit filters (`actor`, `action`, `since`, `until`, cursor) on `GET .../audit`.
-3. Invite to a *user* (not a link): `POST .../invites {"user":"<username>"}` returning a pending invite delivered through the SSE feed as `vault.access`. If it does not exist, link invites remain the only path (D5).
+1. `invited_by` in the members payload (`joined_at` already exists).
+2. Audit filters (`actor`, `action`, `since`, `until`, cursor) on `GET .../audit`, which today takes only `limit`/`offset`.
+3. Invite to a *user* (not a link), accepted as D5: `POST .../invites {"user":"<username>"}` (today the body is `{role_id, max_uses, expires_at, email_hint}`, links only) creates a pending invite delivered through the SSE feed as `vault.access`; membership starts only when the invitee accepts.
 4. Per-folder access: **out of scope**; the panel states "acesso é por livro".
 5. A "who can see this book" summary (counts by role, pending invites, federation peers) in one call for the overview screen; clients may compose it from existing calls first.
 
@@ -162,19 +165,23 @@ UI contract: members sorted by role then name, each row with role chip, "desde <
 | Action | Effect | Guard |
 |---|---|---|
 | **Desligar** (exists) | Binding removed; the server vault is untouched; the folder becomes a local book. | none beyond a confirm |
-| **Tirar do servidor e manter local** | Verified full download, then deletion of the server vault. | `vault.manage` (owner), double confirm |
-| **Transferir a posse** | Ownership moves to a member, who must be an Admin; the caller becomes Admin. | owner |
+| **Tirar do servidor e manter local** | Verified full download, then deletion of the server vault. | `vault.manage` (the `DELETE /api/vaults/:vault` guard); clients offer it to the owner only; double confirm |
+| **Transferir a posse** | Ownership moves to any member; the service promotes them to Admin if needed; the former owner keeps their role. | owner |
 
 "Remove from server, keep local", in order:
 
 1. **Preflight**: refuse while a federation or mirror is active (list them; the owner must sever or promote first, §6) and while the book has unresolved sync conflicts.
-2. **Full download** into the bound folder (a normal `vault sync` plus attachments), then **verify**: every server note id and path present locally with equal normalised sha256, every attachment sha256 equal, counts match `GET /api/vaults/:vault/changes` head. Verification failure aborts with a list; nothing is deleted.
-3. **Optional export** (zip) offered, always, because the next step is irreversible.
-4. **Double confirm**: first the summary (members who lose access, notes and attachments to be erased on the server, and that other members' local copies are wiped by their clients), then typing the book name. Requires `vault.manage`.
-5. **Delete** via the existing vault delete. The server emits `vault.revoked` with `reason: "removed_by_owner"` to every member's feed and an audit entry `vault.delete`; `vault.revoked` already makes clients wipe replicas after offering an export (CLAUDE.md "Offline"). Members get a feed notice "O dono tirou <livro> do servidor" before the wipe, with the export offered.
-6. **Rebind**: the owner's `books.yaml` entry loses `vault_id`; the folder stays a local book. Other members' copies are not converted to local books by the app; their export is their choice. (D4 on whether members may keep a local copy automatically.)
+2. **Full download** into the bound folder (a normal `vault sync` plus attachments), then **verify**: every note in `GET .../notes` present locally by id and path with equal normalised sha256, and every entry of `GET .../files` present with equal sha256. Verification failure aborts with a list; nothing is deleted.
+3. **Optional export** (zip) offered, always, because the deletion is irreversible.
+4. **Members' outcome** (owner decision 4), chosen for all members at once or per member:
+   - access: `none` (deleted with the book), `read_only_until` (the book stays on this server, read-only for everyone, until a date the owner sets), or `moved` (the owner first moves the book to another server, §6.3, and grants them there);
+   - delivery: `none`, `export` (their client offers an export before wiping), or `local_copy` (where their client has a folder for the book, it writes the book there as a plain local book).
+5. **Double confirm**: first the summary (each member's outcome, notes and attachments to be erased on the server), then typing the book name.
+6. **Delete.** If any member has `read_only_until` or `local_copy`, the server first puts the vault in a **removal window** (new): every write is refused like a mirror's (`403 mirror_read_only`, WS `4403`), `GET /api/vaults/:vault` gains `removal: {delete_after, access, delivery}` (the caller's own outcome) and `vault.updated` fires so clients act (download for `local_copy`). The window lasts until the latest `read_only_until`, or 7 days when only `local_copy` was chosen. Then the existing vault delete runs, emitting `vault.revoked` with the existing `reason: "deleted"` and a new field `removal: {access, delivery}` per member, and the audit entry `vault.delete`. A member offline at that moment learns the outcome on reconnect from a small `vault_removals` tombstone (vault id, user id, outcome; no content), kept 30 days.
+7. **Client behaviour** on `vault.revoked` with `removal`: replicas are always wiped (LGPD, CLAUDE.md "Offline"); before the wipe the client offers an export when `delivery` is `export`, writes the local copy when `local_copy`, and does neither when the owner chose `none` (the owner's decision overrides the default export offer). Without `removal` (older servers, other reasons) the existing rule applies: offer an export, then wipe. Members get a notice "O dono tirou <livro> do servidor".
+8. **Rebind**: the owner's `books.yaml` entry loses `vault_id`; the folder stays a local book.
 
-Ownership transfer: the panel's "Transferir a posse..." lists members with a role at least Admin, needs a typed confirmation, calls `POST .../transfer-ownership`, and emits `vault.access` to both people. Leaving a book you own without transferring is refused with a pointer to transfer or remove.
+Ownership transfer: the panel's "Transferir a posse..." lists every member, says that a non-Admin becomes Admin, needs a typed confirmation and calls `POST .../transfer-ownership`, which audits `vault.transfer` and emits `vault.updated`. Leaving a book you own without transferring is refused with a pointer to transfer or remove.
 
 Data erasure on the server follows LGPD: deletion removes notes, Yjs updates, snapshots, files and FS mirror; backups age out under the server's retention (declared in `GET /api/info`, D10).
 
@@ -187,24 +194,24 @@ A book has exactly one **home** server (SPEC-LIVROS: a bound book syncs with a s
 - **Federation** (`/vaults/:vault/federations`): the other server is a full replica with its own members; edits flow both ways; the home enforces a capability ceiling per link.
 - **One-way mirror** (SPEC-ESPELHO-SELADO A1-A13): a read-only copy for backup, reading elsewhere or publishing; home only sends.
 
-The panel shows both under "Servidores" and offers **Adicionar espelho...** / **Federar...** wizards that call the existing admin/user flows (A13 user API, federation invites). A client binds to one home; it never writes to a mirror (the server answers `4403 read_only` / `409 vault_read_only`).
+The panel shows both under "Servidores" and offers **Adicionar espelho...** / **Federar...** wizards that call the existing admin/user flows (A13 user API, federation invites). A client binds to one home; it never writes to a mirror (the server answers WS `4403 read_only` / REST `403 mirror_read_only`).
 
 ### 6.2 Per-book server view
 
-For each server relation: URL, relation (home / federated / mirror / published), health in the 7 states of SPEC-LIVROS §4 mapped to the link (`live`, `lagging`, `paused`, `severed`, `erasure_lagging`), `home_seq` vs the follower's, **last push** timestamp, notes behind, and actions (pause, resume, resync, remove, promote). Data comes from the existing federation/mirror status endpoints; a single `GET /api/vaults/:vault/servers` aggregate is a convenience, not a requirement (§8).
+For each server relation: URL, relation (home / federated / mirror / published), link health from the A13 federation fields (`status`, `paused`, `lag_seq`, `erasure_lagging`; mirror side `home_seq`, `promoted`, `last_integrity_at`), `last_contact_at` as **last push**, notes behind, and actions (pause, resume, resync, remove, promote). Data comes from the existing federation/mirror status endpoints; a single `GET /api/vaults/:vault/servers` aggregate is a convenience, not a requirement (§8).
 
 ### 6.3 Changing the home ("migrate")
 
 Two supported paths; both preserve CRDT histories because they keep the same vault UUID and note epochs.
 
-**Planned migration (both servers up).** Add the target as a one-way mirror (full backfill, epochs adopted, A7), wait until `lagging == 0` and the integrity pass is clean, make the source read-only (stop writers: a vault-level freeze through role clamp), run `mirror promote <vault> --confirm` on the target (CLI only, as today), then on the old server turn the book into a mirror of the new home (it joins as a mirror per A12 "Re-linking is a new federation"). Clients use "Trocar servidor" (SPEC-LIVROS §2.4), keeping their Y.Docs and replicas.
+**Planned migration (both servers up).** Add the target as a one-way mirror (full backfill, epochs adopted, A7), wait until `lag_seq == 0` and the integrity pass is clean, make the source read-only (the §5 removal-window read-only state, which is new; no vault-level freeze exists today), run `mirror promote <vault> --confirm` on the target (CLI only, as today), then on the old server turn the book into a mirror of the new home (it joins as a mirror per A12 "Re-linking is a new federation"). Clients use "Trocar servidor" (SPEC-LIVROS §2.4), keeping their Y.Docs and replicas.
 
 **Disaster migration (old home gone).** `mirror promote` on the surviving mirror; same result minus whatever the mirror had not yet received.
 
 What is **kept**: vault UUID, note ids, CRDT histories and `crdt_epoch` values, files, role definitions (as local `vault_roles`).
 What is **lost or changes**, stated precisely:
-- members that are not `<username>@<new server>` and do not exist locally are **not carried over** (A12); they must be re-invited and re-sign in on the new server;
-- sessions, `lpk_`/`lpc_` tokens, publish settings, calendar tokens and AI consents are server-local and do not move;
+- members are carried over only when their key is `<username>@<new server>` and that user exists there (A12); everyone else, which on a mirror of another home is usually most members, is listed as "not carried over" and must be re-invited on the new server;
+- sessions, `lpk_`/`lpc_` tokens, pending invites, publish settings, AI consents and confirmations, changesets (headless "Desfazer" and revert) and the old home's other federation links are server-local and do not move;
 - audit history stays on the old server (the new home starts a new audit stream with a `mirror.promote` entry);
 - anything the mirror had not received at promotion time (visible as `lagging > 0` before the freeze);
 - clients that were on the old home and made edits after the freeze merge them on reconnect through the CRDT; the lineage is unchanged so no "(conflito offline)" copy is made.
@@ -224,7 +231,7 @@ One screen on every client, named **Livros e servidores** / **Books and servers*
 - Per-book action menu (same entries everywhere, disabled with a reason when not allowed): Abrir, Ligar a um servidor..., Pessoas e acesso..., Servidores..., Sincronizar agora, Sempre local / Sincronizar com..., Desligar, Tirar do servidor e manter local..., Transferir a posse..., Renomear, Remover da lista.
 - Web: a view in the book chip's switcher ("Gerenciar livros..."). Mac: a window/sheet plus the existing `CommandMenu("Livro")`. TUI: `lumi books` full-screen table and the same menu in the `lumi vault manage` view.
 
-**Keys.** Follow SPEC-KEYMAP: `Space s` already opens "sync and share" (`gs`); the overview is the *landing page of `gs`*, so no new leader is allocated. Inside the screen: `j/k` move, `/` filter, `Enter` open, `.` or `m` open the action menu, `p` People, `s` Servers, `u` Link (upload), `x` take off server (typed confirm, never a single key), `Esc` close. Palette entries and `:` commands: `:livros` (alias `:books`) opens the screen, `:ligar` runs §2 for the current book. A key change updates `docs/SPEC-KEYMAP.md` and `spec/vectors/keymap` together; before shipping, grep that `p`, `s`, `u`, `m`, `x` do not clash with the `gs` context's existing bindings (none found at the time of writing for a `Space b` prefix; `Space s` is taken as stated).
+**Keys.** Follow SPEC-KEYMAP: `Space s` is "sync and share (opens `gs`)", and `gs` is web/Mac only ("sync details + agent activity"; the TUI has none). On web and Mac the overview becomes the *landing page of `gs`*, with sync details and agent activity as its tabs, so no new leader is allocated; the TUI reaches it through `lumi books` and `:livros`. Inside the screen: `j/k` move, `/` filter, `Enter` open, `.` or `m` open the action menu, `p` People, `s` Servers, `u` Link (upload), `x` take off server (typed confirm, never a single key), `Esc` close. Palette entries and `:` commands: `:livros` (alias `:books`) opens the screen, `:ligar` runs §2 for the current book. A key change updates `docs/SPEC-KEYMAP.md` and `spec/vectors/keymap` together; the screen is a new keymap context, so `p`, `s`, `u`, `m`, `x` there do not clash with global keys; the change to the `gs` row lands in SPEC-KEYMAP with this wave.
 
 All screens are fully keyboard-operable and have mouse equivalents; motion follows DESIGN-LANGUAGE and turns off under Reduce Motion.
 
@@ -233,19 +240,21 @@ All screens are fully keyboard-operable and have mouse equivalents; motion follo
 | Route | New? | Purpose |
 |---|---|---|
 | `POST /api/vaults/:vault/import` | **new** | batch import with dry-run, idempotent, conflicts (§2.4) |
-| `GET /api/vaults/:vault/audit` filters, `joined_at` in members | extend | §4 gaps 1-2 |
-| `POST /api/vaults/:vault/invites {"user"}` | new if missing | §4 gap 3 |
+| `GET /api/vaults/:vault/audit` filters, `invited_by` in members | extend | §4 gaps 1-2 |
+| `POST /api/vaults/:vault/invites {"user"}` | new | §4 gap 3 |
+| `GET /api/info` `max_file_mb`, retention text | extend | §2.2, §3.4 |
+| Removal window: vault read-only state, `removal` on `GET /api/vaults/:vault`, `vault_removals` tombstone | **new** (migration) | §5, also the §6.3 freeze |
 | `GET /api/vaults/:vault/servers` | optional | aggregate home + federations + mirrors + last push (§6.2) |
-| Feed `vault.revoked` `reason:"removed_by_owner"` | extend | §5 |
+| Feed `vault.revoked` (existing `reason:"deleted"`) gains `removal:{access,delivery}` | extend | §5 |
 
-Everything else (notes, files, members, roles, invites, transfer, federation, mirrors, delete, changes) exists.
+Everything else (notes, files, members, roles, link invites, transfer, federation, mirrors, delete, changes) exists. Idempotency reuses `op_requests` (no migration).
 
 ## 9. Security, LGPD and failure modes
 
 - **Authorization**: every route checks per-vault capabilities; import never exceeds the caller's role; agent tokens are excluded; mirror books reject import.
 - **Data minimisation**: the manifest and job file hold paths, hashes and keys, no content and no secrets; reports never include note text; audit stores counts.
 - **Consent**: §3.4 is mandatory and per (book, server); `auto` policies record the consent once at policy-set time with the same disclosure text for the account, and the first actual upload still lists counts.
-- **Path safety**: server and client reject traversal, absolute paths and reserved names on import (same rules as `cmd_vault_clone.go`).
+- **Path safety**: the server validates every import path with `domain.ValidateNotePath`; clients apply the same rules as `cmd_vault_clone.go` when scanning.
 - **Erasure**: §5 removes server data; mirrors and published copies are erased through the A8 erasure pipeline within `LUMI_MIRROR_ERASURE_SLA`.
 - **Rate limits**: import is rate-limited per user and per vault; large jobs slow down rather than fail.
 
@@ -258,17 +267,17 @@ Everything else (notes, files, members, roles, invites, transfer, federation, mi
 | Folder edited during upload | changed entries return to `pending` on resume (§2.3) |
 | Server limit exceeded (size/count) | entry `skipped` with reason, never retried automatically |
 | Two devices upload the same folder | second gets `exists`/`conflict`, `keep_both` for differing content |
-| Download verify fails on removal | nothing deleted (§5.2) |
-| Member offline during removal | their replicas wipe on next feed connect; export offer shown first when possible |
+| Download verify fails on removal | nothing deleted (§5 step 2) |
+| Member offline during removal | on reconnect the `vault_removals` tombstone gives the owner's outcome; replicas wipe after the chosen delivery |
 | Mirror lagging at migration | UI blocks the final step |
 
 ## 10. Rollout waves
 
-- **L0 (server)**: `POST .../import` with dry-run, idempotency, conflicts, audit; `vault.revoked` reason; members/audit extensions; vectors (§11).
+- **L0 (server)**: `POST .../import` with dry-run, idempotency, conflicts, audit; `/api/info` `max_file_mb`; members/audit extensions; vectors (§11).
 - **L1 (TUI)**: `lumi books link --create/--into`, job file, resume, report, `vault sync` create path; disclosure prompt.
 - **L2 (Apple, web)**: link action, progress and report, "Pessoas" tab on existing endpoints, overview screen (shared state reducer reused).
 - **L3**: policies and settings (§3), external-file handling, "Sempre local".
-- **L4**: take-off flow (verify, double confirm, feed notice), ownership transfer UI.
+- **L4**: removal window + `vault.revoked` `removal` field (server), take-off flow (verify, members' outcome, double confirm, feed notice), ownership transfer UI.
 - **L5**: servers tab, mirror/federation wizards, migration guide and checks.
 
 Each wave ends with the three clients at parity; waves L0-L2 are the minimum to close the backlog's first bullet.
