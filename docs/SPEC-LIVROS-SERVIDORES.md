@@ -283,7 +283,20 @@ Vectors in `lumi-spec` under `vectors/books-servers/`:
 
 Server tests: capability matrix (Viewer, Commenter, Editor, Admin, agent token, mirror book), epoch stamping on imported notes, one `vault.head` and one audit row per batch, concurrent identical jobs. Client tests: job-file atomicity, resume after kill, disclosure gating (no network before acceptance), `books.yaml` byte-identity between Apple and TUI with the new `placement`/`disclosure` fields, `vault sync` create path. Integration: the two-server testcontainers suite gains migrate-via-mirror-promote with epoch equality asserted.
 
-## 12. Open decisions for the owner
+## 12. Owner decisions
+
+Decided 2026-12-06. These decisions are normative and win over any earlier section that says otherwise.
+
+- **1. Conflicts on merge: both.** The default is `keep_both`. The client also lists each conflict and lets the person resolve it one by one: keep both, keep local, keep server, or skip. There is an "apply to all remaining" shortcut. A job run without a person (CLI `--yes`, `auto`) uses `keep_both`.
+- **2. Job file location: the person chooses.** The default is `<UserCacheDir>/lumi/books/<id>.link.json`. A per-book option puts it inside the book folder as `.lumi/link.json` (portable). The job file never holds secrets in either place.
+- **3.** As recommended: `auto` may skip the per-upload disclosure after one explicit acceptance per account and server. Counts are still shown, and the 20 percent growth rule prompts again.
+- **4. Taking a book off the server: the owner decides what members get.** The confirm dialog asks the owner, for all members at once or per member:
+  - whether they keep access, for example by moving the book to another server or keeping a read-only copy on this server for a set time instead of deleting at once;
+  - what they receive: nothing, an export offer, or an automatic local copy where their client has a folder.
+
+  The feed event (`vault.revoked` with `reason`) carries the owner's choice for that member, and each client acts on it.
+- **5–11.** As recommended below.
+
 
 1. **Conflict default on merge.** Options: `keep_both` (recommended: no data loss), `skip`, ask every time.
 2. **Where does the job file live.** Options: `<UserCacheDir>/lumi/books/<id>.link.json` (recommended: no secrets, rebuildable), inside the book folder (portable, but pollutes a plain folder).
