@@ -212,6 +212,7 @@ Ideias iniciais:
   - tela cheia.
 - **Conteúdo vivo:** os blocos de kanban, canvas, gráficos e planilhas entram nos slides.
 - **Exportação:** PDF ou HTML estático, talvez pelo espelho de publicação.
+- **Spec:** `docs/SPEC-SLIDES.md`.
 
 ## Planilhas
 
