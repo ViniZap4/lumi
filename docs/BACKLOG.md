@@ -2,7 +2,7 @@
 
 Coisas para fazer depois, sem ordem fixa de execução. Cada item vira spec em `docs/` antes de virar código, como nas outras ondas.
 
-Atualizado em 2026-12-04, depois da v0.2.0.
+Atualizado em 2026-12-06.
 
 ## Pendências pequenas
 
@@ -12,24 +12,11 @@ Atualizado em 2026-12-04, depois da v0.2.0.
     - no macOS, ler também `AppleLanguages`, como o app faz;
     - ou só documentar `language: pt-BR` no `config.yaml`.
   - Adiado por decisão do dono.
-- **IA do Mac responde sempre em pt-BR**, mesmo com a interface em inglês. O prompt deveria seguir o idioma escolhido.
-- **Docs do site:** os rótulos em inglês foram escritos antes do catálogo do app existir. É preciso conferir se batem com o texto real.
-- **TUI:** o nome do livro aparece duas vezes, no chip e na linha de status.
-- **IA do Mac com Apple Intelligence não lê a nota aberta.**
-  - **Como reproduzir:**
-    1. Abrir o livro Exemplos, na nota "Comece aqui".
-    2. Abrir a conversa (`gA`), com o provedor Apple Intelligence.
-    3. Pedir "consegue resumir".
-  - **O que acontece:**
-    - o modelo chama `note.read` com o id `"abrir"`, que ele inventou;
-    - a chamada falha com "Nota não encontrada";
-    - a resposta final é "Não foi possível encontrar a nota 'abrir'".
-  - **Causa provável:** o modelo pequeno da Apple não recebe ou não usa o id da nota atual.
-  - **Correção sugerida:**
-    - quando a conversa é sobre uma nota, mandar o texto da nota já no contexto inicial;
-    - num `note.read` com id desconhecido, resolver por título ou cair na nota atual;
-    - ao falhar, tentar de novo uma vez com o id certo.
-  - **Mistura de idiomas no cabeçalho:** ele mostra "AI · … Apple Intelligence (on this Mac)" em inglês, enquanto a resposta vem em português. Ver também o item da IA que responde sempre em pt-BR.
+- **Rótulos que diferem entre os clientes** (achados na conferência das docs do site, 2026-12-06):
+  - sair da conta: o Mac diz "Sign out" / "Sign out on this Mac (app + Terminal)", e a web diz "Sign out of this device";
+  - "Pendente": a web usa "Pending", o Mac usa "pending", e nenhum dos dois tem a forma com contagem que o site cita ("Pending N");
+  - o site cita o onboarding "How do you like to write?" (Vim / Standard keyboard / Teach me), que não existe em nenhum catálogo.
+- **Cabeçalho da IA do Mac com idiomas misturados** ("AI · … Apple Intelligence (on this Mac)" com a interface em pt-BR): as strings já passam por `L(...)` e não foi possível reproduzir. Reabrir com um print se aparecer de novo.
 
 ## Livros entre local e servidor
 
