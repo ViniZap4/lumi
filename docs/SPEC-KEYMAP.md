@@ -259,8 +259,8 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `3` `j` | Hm | `cursor.down` n=3 | descer | all | parity |
 | `<C-d>` | Hm | `scroll.half` n=1 | meia página | all | parity |
 | `<C-u>` | Hm | `scroll.half` n=-1 | meia página | all | parity |
-| `<Tab>` | Hm | `home.section.next` | próxima seção (Hoje → Recentes → Livros → Ações) | all | parity |
-| `<S-Tab>` | Hm | `home.section.prev` | seção anterior | all | parity |
+| ~~`<Tab>`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| ~~`<S-Tab>`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
 | `<CR>` | Hm | `home.item.open` | abrir | all | parity |
 | `l` | Hm | `home.item.open` | abrir | all | parity |
 | `o` | Hm | `explorer.open.split` dir=vertical | abrir em divisão (nota de Hoje / Recentes) | all | parity |
@@ -272,13 +272,15 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `f` / `F` | Hm | `hints.start` | dicas (tudo o que dá para clicar no Início) | all | keyboard pass 2026-12-03 (TUI landed) |
 | `m` | Hm | `menu.open` | menu do item (letras executam) | all | keyboard pass 2026-12-03 (TUI landed) |
 | `<S-F10>` | Hm | `menu.open` | menu do item | web apple | keyboard pass 2026-12-03 |
-| `g` `S` | Hm | `task.status.pick` | status da tarefa (item de Hoje) | all | keyboard pass 2026-12-03 (TUI landed); `g s` stays `sync.details` elsewhere |
+| ~~`g` `S`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| `t` | Hm | `agenda.open` | agenda (tarefas de hoje) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| `a` | Hm | `books.create` | novo livro | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
 | `[` / `]` | Hm | `books.prev` / `books.next` | livro anterior / próximo | all | keyboard pass 2026-12-03 (TUI landed) |
-| `/` | Hm | `explorer.filter` | filtrar (as três seções) | all | parity |
+| `/` | Hm | `explorer.filter` | filtrar (livros e notas recentes; HOME3) | all | parity |
 | `n` | Hm | `explorer.match.next` | próximo resultado | all | parity |
 | `N` | Hm | `explorer.match.prev` | resultado anterior | all | parity |
-| `b` | Hm | `home.recents.book` | recentes por livro | all | parity |
-| `x` | Hm | `task.toggle` | concluir (item de Hoje) | all | parity |
+| ~~`b`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| ~~`x`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
 | `g` `b` | Hm | `books.open` | livros (vai à seção Livros) | all | parity |
 | `g` `1` | Hm | `books.goto` n=1 | ir ao livro | all | parity |
 | `r` | Hm | `explorer.refresh` | atualizar | all | parity |
@@ -286,8 +288,8 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `Space` `d` `h` / `d` `a` | Hm | `daily.today` / `agenda.open` | nota de hoje / agenda (livro padrão) | all | parity |
 | `,` | Hm | `settings.open` | ajustes | all | parity |
 | `?` | Hm | `help.open` | ajuda | all | parity |
-| `u` | Hm | `history.undo` | desfazer (a última escrita do Início: `x`, status, reagendar) | web | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
-| `.` | Hm | `history.repeat` | repetir no item de Hoje sob o cursor | web | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
+| ~~`u`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| ~~`.`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
 
 ### Panes and links
 
