@@ -287,6 +287,8 @@ Headings never take an id (`## H ^h` keeps its text; headings are linked by thei
 
 ## 4. Reserved syntax (later waves)
 
+Table padding (§3.15) has one stated exception: a sheet cell write replaces only that cell and never re-pads other rows (SPEC-SHEETS §4.1); the canonical layout is written only by `table.format` and structural ops.
+
 These forms are reserved now so that books written today keep their meaning. **In LFM 1.0 they render exactly as plain CommonMark would**, and the vectors pin that (`vectors/lfm/reserved.json`). A renderer MUST NOT give them meaning before the spec version that defines it.
 
 | Syntax | 1.0 rendering | Meaning later | Wave |
@@ -297,6 +299,9 @@ These forms are reserved now so that books written today keep their meaning. **I
 | ` ```lumi ` fence | code, `lang: "lumi"` | a query/view block: total, declarative, no I/O | 4 |
 | `` `= expr` `` | code span `= expr` | inline expression | 4 |
 | `@{YYYY-MM-DD}`, `@user` | text | due date / assignee chips (Q11) | 2 |
+| ` ```lumi-formulas ` fence | code | the formulas of a sheet note (SPEC-SHEETS §1); only the sheet view gives it meaning, other renderers and the Reading view show plain code. Not hidden | sheets S0 |
+| ` ```lumi-pivot ` fence | code | a pivot definition rendered by the sheet view (SPEC-SHEETS §5); plain code elsewhere | sheets S0 |
+| ` ```chart ` fence | code | a chart bound to a sheet range (SPEC-CHARTS, later); plain code until then | charts |
 | ` ```dataview ` | code | read-only translated subset (research Q5, later) | — |
 
 Rules that hold even then:

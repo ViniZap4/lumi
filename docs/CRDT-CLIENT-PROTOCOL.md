@@ -349,6 +349,7 @@ Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
 | server `originKind` (update log) | `web` (live WS, `wsync.OriginLive`), `tui-diff`/`tui`, `apple-diff`, `fs-watcher`, `snapshot-init`, `vault-copy`, `web-patch`, federation link kinds | Audit, plus echo suppression. The federation relay never sends an update back to the link whose kind matches. `fs-watcher` updates do not schedule a disk mirror, to avoid a loop. Clients SHOULD send a specific `origin` on `/diff`: `tui`, `apple`. |
 | client txn | `'lumi:op'` | A typed op planned locally (§14.3). Tracked by the `Y.UndoManager` like `lumi:editor`, so `u` undoes one op as one step. |
 | server `originKind` | `op:web`, `op:tui`, `op:apple`, `op:cli`, `ai:<runtime>` and `…:revert` | Ops applied by the `/ops` executor (§14.5). **Derived from the credential, never from the request body.** |
+| server `originKind` | `op:recalc` | Sheet cache refresh by the server (SPEC-SHEETS §4.5, SPEC-OPS §10.5). **Server-only: no client or credential can mint it**; a client must not treat it as a collaborator edit (no remote flash) and must not track it in its UndoManager. |
 
 Rules: a client MUST NOT echo an update it received. Awareness state is
 ephemeral and MUST NOT be persisted.

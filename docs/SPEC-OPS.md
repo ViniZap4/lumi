@@ -53,7 +53,7 @@ Each entry of `ops[]`:
 | `read` | bool | Never edits. Maps to MCP `readOnlyHint`. |
 | `destructive` | bool | Removes user content (`card.delete`, `lane.delete`, `task.delete`, `canvas.node.remove`, `canvas.edge.remove`). Maps to MCP `destructiveHint`; agent runs MUST confirm (Q15). |
 | `idempotent` | bool | Replaying the same op on its own result yields no edits. Maps to MCP `idempotentHint`. `task.toggle`/`card.toggle` become idempotent when `checked` is given. |
-| `kinds` | string[] | Note kinds it applies to: `markdown`, `board`, `canvas`. Empty for multi-note and vault ops. |
+| `kinds` | string[] | Note kinds it applies to: `markdown`, `board`, `canvas`, `sheet`, `csv`. Empty for multi-note and vault ops. |
 | `scope` | `note` \| `multi` \| `vault` | One note's text; several notes (creates, cross-note moves); the whole book (search). |
 | `executor` | `planner` \| `server` | `server` ops (only `search` today) have no text planner; they are listed so every surface comes from one registry. |
 | `aliases` | `{mcp, cli, ex}` | MCP tool name (`lumi_board_move_card` = `card.move`), CLI verb (`lumi card move`), ex command (`:card move`). |
@@ -110,7 +110,7 @@ MetaPatch = { set?: {key: value}, unset?: [key] }
 
 | Field | Meaning |
 |---|---|
-| `kind` | `markdown` \| `board` \| `canvas`. An op whose `kinds` excludes it fails with `wrong_kind`. |
+| `kind` | `markdown` \| `board` \| `canvas` \| `sheet` \| `csv`. An op whose `kinds` excludes it fails with `wrong_kind`. |
 | `frontmatter` | `external` (default) or `inline` (§4.3). |
 | `meta` | The note's current frontmatter in external mode (WIP limits, sprint dates, stamping). |
 | `today` | Local date `YYYY-MM-DD` for stamps and sprint defaults. The executor uses the caller's timezone (default `America/Sao_Paulo`). |
@@ -159,6 +159,17 @@ planMulti({notes: {path: {text, kind?, meta?}}, paths: [existing paths]}, args, 
 - Board text follows `web-client/src/lib/kanban/kanban.ts` exactly (lossless segments: preamble, `## ` lanes, cards with indented continuation lines, gaps, the `***` archive divider and the `%% kanban:settings` footer; `**Complete**` lane flag; CRLF files keep CRLF; the dominant list marker and continuation indent are reused for new cards).
 - Markdown tasks and list items are recognised outside fenced code blocks and outside frontmatter: `^[ \t]*([-*+]|\d{1,9}[.)])[ \t]+` with an optional checkbox. The checkbox of tasks and cards (1.5.0) is `[` + a status character (one BMP character, not a line break, `[` or `]`) + an optional modifier `!` `?` `*` + `]`, then a space, a tab or the end of the line: `[ ]`, `[x]`, `[/]`, `[x!]`, `[ ?]` (SPEC-PROJECTS §2.2). Its meaning comes from `ctx.task_statuses`.
 - Canvas text is JSON Canvas 1.0 and follows §7.6.
+- `sheet` (a markdown note that is a sheet: `lumi-view: sheet` or one `lumi-formulas` block, as `board` is a markdown note that is a board) and `csv` (a `.csv` note, literal cells, byte-preserving) are defined by `docs/SPEC-SHEETS.md` §1.5 and §2.3.
+
+### 4.6 Sheet ops (summary)
+
+Planners in `docs/SPEC-SHEETS.md` §4 (the normative table: args, edits, inverse), `scope: note`, `caps: ["note.edit"]` unless stated; names follow `<area>.<noun>.<verb>`:
+
+- `sheet.cell.set` (one cell or formula line), `sheet.row.insert|delete|move`, `sheet.col.insert|delete|move|align`, `sheet.sort`: structural and cell edits as minimal ranged edits. `delete` ops are `destructive`.
+- `sheet.recalc`: refreshes cached values in the table; the cache writer's planner, idempotent, origin `op:recalc` (§10.5).
+- `sheet.read` (`read: true`): evaluated typed values for a range; the data source of charts and MCP reads.
+- `sheet.import` / `sheet.export`: CSV or TSV to a new sheet note (`scope: multi`, `note.create`) / sheet or csv note to CSV text.
+- `sheet.pivot.set`, `sheet.pivot.materialize`: the `lumi-pivot` block and its output as a plain table.
 
 ## 5. Addressing
 
@@ -441,6 +452,7 @@ Each case is written by hand in `go/cmd/genvectors` with its **expected output t
 | CLI verbs with a session token of their own (a sign-in that sends `client: "cli"` or nothing) | `op:cli` |
 | `lpk_` agent token (`docs/SPEC-AI.md` §2) | `ai:<runtime>`: `ai:mcp`, `ai:mac`, `ai:tui`, `ai:server` (from the token's registered runtime) |
 | Changeset revert | `<original origin>:revert` |
+| Server cache writer (`docs/SPEC-SHEETS.md` §4.5) | `op:recalc`: **server-only**, never derived from a credential and never accepted from a body or a client; no session or `lpk_` token can claim it. Same `op:*` family (recorded in `origin_kind`, echo-suppressed like any op), but the update is not a person's edit: it does not re-trigger the writer, and clients keep it out of the UndoManager. Local-only books apply `sheet.recalc` themselves with an untracked client origin. |
 
 A session's client kind is declared once at sign-in: `client` (`web`, `tui`, `apple`, `cli`) in the body of `POST /api/auth/login`, `/register` or `/device-links/redeem`, stored in `sessions.client`; a sign-in that does not say is `cli`. The `lumi` binary is both the TUI and the CLI and keeps one session in `tokens.yaml`, so its sign-ins (`lumi login`, the device-link redeem) declare `tui` and its CLI verbs run as `op:tui`; `op:cli` is what a script that signs in by itself gets. The web sends `web` (login, register) and the Apple app `apple` (login, register, redeem). The origin is **never** read from the request body. A session can never produce `ai:*`; an `lpk_` token can never produce `op:*`. The `/diff` origin allowlist (`clientOriginAllowlist`) is unchanged and stays for `/diff`. `note_yjs_updates.origin_kind` records the origin and `note_yjs_updates.changeset_id` the changeset.
 

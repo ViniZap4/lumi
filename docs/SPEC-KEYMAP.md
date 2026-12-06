@@ -539,6 +539,10 @@ The table group lives under **`Space |`**: the pipe is the table glyph (as in th
 | `Space` `\|` `s` | N (table) | `table.sort` order=asc | ordenar pela coluna | web, apple | Q7 |
 | `Space` `\|` `S` | N (table) | `table.sort` order=desc | ordenar pela coluna | web, apple | Q7 |
 | `Space` `\|` `f` | N (table) | `table.format` | formatar tabela | web, apple | Q7 |
+| `Space` `\|` `/` | N (sheet) | filter (view only) | filtrar | web, apple, tui | `change: SHEETS`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| `Space` `\|` `r` | N (sheet) | re-evaluate (`sheet.recalc` in local and sealed books) | reavaliar | web, apple, tui | `change: SHEETS`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| `Space` `\|` `p` | N (sheet) | `sheet.pivot.set` dialog | tabela dinâmica | web, apple, tui | `change: SHEETS`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| `Space` `\|` `e` | N (sheet) | `sheet.export` | exportar | web, apple, tui | `change: SHEETS`, `changes_for: [web, apple, tui]` · 2026-12-06 |
 
 The row commands act on the cursor's row and the column commands on the cursor's column; a count is ignored. On the header row, `table.row.delete` and `table.row.move` do nothing (the header is not a body row; moving the first body row up stops there), and `table.row.add` where=above inserts the new first body row. `table.col.delete` on the last remaining column does nothing. Sorting is stable, keeps the header, sorts empty cells last in both orders, compares numbers numerically when both cells parse as numbers (`1.500` = 1500, `1,234.5`, `3,14`, `3.14`) and otherwise uses pt-BR collation. `table.align` rewrites only that column's delimiter-row cell. What the editors write (canonical lines, widths, trailing padding, number rules) is SPEC-LFM §3.15, with shared vectors in `spec/vectors/tables`.
 
