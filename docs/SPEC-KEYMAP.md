@@ -37,6 +37,7 @@ Machine-readable copies in `lumi-spec`:
 | `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple, TUI) |
 | `admin.list` / `admin.detail` / `admin.audit` | AdL / AdD / AdA | the admin panel (`web-client/admin`, SPEC-ADMIN §6): a list page, a detail page, the audit log. Admin client only (`clients: ["admin"]`) |
 | `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web only for now, `clients: ["web"]`); `j/k`, `Enter`, `Esc` keep their `books` meaning, `p` is the only key added so far (`s`, `u`, `m`, `x` and the `gs` landing come later) |
+| `settings` | Se | the settings screen (SPEC-SETTINGS §7; all clients, wave S2); `state.stepper` = the inline number stepper is open |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
@@ -660,6 +661,29 @@ Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail p
 | `x` | audit | `admin.audit.export` | CSV with the current filters |
 
 **No action runs on one key.** `d`, `r`, `e`, `u` only find a control the page marked and either open the page's own confirm dialog or ask in the inline confirm first (`y` confirms, `n` and `Esc` cancel, focus trapped; a dangerous prompt opens on Cancel and one that needs the typed name ignores `y` and `Enter` until the exact text is typed). Hint mode on such a control goes through the same confirm.
+
+### 4.7 The settings screen (SPEC-SETTINGS §7, wave S2, 2026-12-06)
+
+Context `settings` (group `settings`, all three clients; cases carry `change: "parity"`, report-only until each client's S2 lands). Section list on the left, options on the right; no global key is added or changed. Keys never fire inside a text field or an open dialog.
+
+| keys | state | command | notes |
+|---|---|---|---|
+| `j` / `k` (counts), `<Down>` / `<Up>` | all | `cursor.down` / `cursor.up` | moves the focus in the list that has it (sections or options) |
+| `gg` / `G` | all | `cursor.top` / `cursor.bottom` | |
+| `<C-d>` / `<C-u>` | all | `scroll.half` n=1 / n=-1 | |
+| `h` / `<Left>` | stepper closed | `settings.sections.focus` | options to the section list; on the section list it does nothing |
+| `l` / `<Right>` / `<CR>` | stepper closed | `settings.change` | section list: enter the section. Option: toggles a bool, cycles an enum, opens the stepper for a number, edits a string, runs an action |
+| `h` `l` / `<Left>` `<Right>` / `-` `+` | stepper open | `settings.step` n=-1 / +1 | |
+| `H` / `L` | stepper open | `settings.step` n=-10 / +10 | the big step; unbound otherwise (`-` is not the explorer key here) |
+| `/` | all | `explorer.filter` | search across all sections (SPEC-SETTINGS §7.1) |
+| `n` / `N` | all | `explorer.match.next` / `explorer.match.prev` | steps through the matches in display order |
+| `u` / `<C-r>` | all | `settings.undo` / `settings.redo` | session-long stack of changes, cleared on close; an import is one unit |
+| `R` | all | `settings.reset` | the focused option to its default; on a section header, the section (inline confirm that names the count; actions and lists are not reset) |
+| `<Tab>` / `<S-Tab>` | all | `settings.scope` n=1 / n=-1 | cycles the scope the focused value is written to and shown from (device, account, book), over the scopes the row allows |
+| `<Esc>` | all | `settings.back` | closes the stepper or the confirm, then clears the search, then leaves the screen |
+| `Space Space`, `Space ;`, `?` | all | `palette.open`, `cmdline.open`, `help.open` | as everywhere |
+
+`R` is `explorer.refresh` only in the explorer; `u` is undo here and in the editor's lumi keys. `d`, `a`, `y`, `p`, `q` and `i` are unbound: the screen never deletes, and a reset always asks first. The legend for the focused row is generated from these rows: `l alterar · u desfazer · R padrão · / buscar · Tab escopo`.
 
 ## 5. Deliberate exceptions
 
