@@ -229,6 +229,7 @@ Ideias iniciais:
 - **CSV:** abrir, editar e salvar `.csv` diretamente, preservando o arquivo no disco. Também importar e exportar.
 - **Tabela dinâmica:** agrupar, somar, contar e filtrar.
 - **Spec:** `docs/SPEC-SHEETS.md` (formato recomendado: nota markdown com tabela GFM e bloco `lumi-formulas`; decisões abertas no fim).
+- **Pendente da revisão da spec (2026-12-06):** alinhar SPEC-OPS (tipos `sheet`/`csv`, origem `op:recalc`), SPEC-LFM (reservar `lumi-formulas`/`lumi-pivot`) e SPEC-KEYMAP + vetores (`Space | /`, `r`, `p`, `e`) com a SPEC-SHEETS antes da onda 1.
 
 ## Gráficos
 
