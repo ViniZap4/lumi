@@ -293,7 +293,9 @@ Errors are stable codes: `git_unavailable`, `busy`, `auth_required`, `secret_blo
 - **G6: incoming and conflicts.** Import batches, "(conflito git)" copies, `wrong-branch`, hooks policy.
 - Each wave updates `docs/CRDT-CLIENT-PROTOCOL.md` status table only where the sync surface changes (G4/G5/G6) and the PERF budget for the mirror pause (the mirror MUST NOT stay parked more than 10 s).
 
-## Owner decisions (open)
+## Owner decisions
+
+Status 2026-12-06: the recommended options below are adopted as defaults until the owner reviews them.
 
 1. **Default writer for a linked book.** Options: server, device leader, both selectable. Recommended: server when `LUMI_GIT_ENABLED` is on, device leader otherwise; the owner chooses per book.
 2. **Sealed books and push.** Options: forbid, allow plaintext with a typed confirmation, allow only encrypted blobs. Recommended: forbid server side; local device repo with typed confirmation, never in book scope.
