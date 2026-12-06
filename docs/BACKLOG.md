@@ -20,6 +20,8 @@ Atualizado em 2026-12-06.
 
 ## Livros entre local e servidor
 
+Especificação: [`docs/SPEC-LIVROS-SERVIDORES.md`](./SPEC-LIVROS-SERVIDORES.md) (ligar com envio em lote, políticas, pessoas, tirar do servidor, multi-servidor, ondas L0–L5, decisões abertas).
+
 **Gerenciar onde um livro mora.** Hoje um livro local não sobe para o servidor:
 - o Mac não tem a opção;
 - `lumi books link` só liga a um livro que já existe no servidor;
