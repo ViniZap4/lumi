@@ -240,3 +240,4 @@ Ideias iniciais:
 - **Edição:** um editor visual que escreve esse bloco.
 - **Visual:** o mesmo da linguagem de design, com animação de entrada e temas.
 - **Clientes:** web e Mac. O TUI mostra o gráfico em caracteres (sparklines e barras).
+- **Spec:** `docs/SPEC-CHARTS.md`.
