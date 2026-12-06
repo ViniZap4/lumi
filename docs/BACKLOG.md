@@ -16,11 +16,17 @@ Atualizado em 2026-12-06.
   - sair da conta: o Mac diz "Sign out" / "Sign out on this Mac (app + Terminal)", e a web diz "Sign out of this device";
   - "Pendente": a web usa "Pending", o Mac usa "pending", e nenhum dos dois tem a forma com contagem que o site cita ("Pending N");
   - o site cita o onboarding "How do you like to write?" (Vim / Standard keyboard / Teach me), que não existe em nenhum catálogo.
+- **Teste do Mac falhando antes das mudanças de 2026-12-06:** `DatesRenderTests` "card detail with recurrence and reminder".
 - **Cabeçalho da IA do Mac com idiomas misturados** ("AI · … Apple Intelligence (on this Mac)" com a interface em pt-BR): as strings já passam por `L(...)` e não foi possível reproduzir. Reabrir com um print se aparecer de novo.
 
 ## Livros entre local e servidor
 
 Especificação: [`docs/SPEC-LIVROS-SERVIDORES.md`](./SPEC-LIVROS-SERVIDORES.md) (ligar com envio em lote, políticas, pessoas, tirar do servidor, multi-servidor, ondas L0–L5, decisões abertas).
+
+**Andamento (2026-12-06):** L0 feita no servidor (`POST /api/vaults/:vault/import`, `max_file_mb` em `/api/info`). L1 feita no terminal (`lumi books link --create/--into/--resume`). O Mac já lê e grava os campos novos do `books.yaml` (`placement`, `disclosure`). Falta:
+- L0: o campo `invited_by` nos membros e os filtros do audit;
+- L1: lotes em paralelo e evitar a cópia de conflito no primeiro sync depois de "manter os dois";
+- L2 a L5.
 
 **Gerenciar onde um livro mora.** Hoje um livro local não sobe para o servidor:
 - o Mac não tem a opção;
@@ -59,6 +65,10 @@ A ideia é um painel único por livro, no Mac, na web e no terminal, para decidi
 
 Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopos, arquivo compartilhado, ondas S0–S4, decisões abertas).
 
+**Andamento (2026-12-06):** S0 e S1 feitas nos três clientes: registro, vetores, `~/.config/lumi/settings.yaml` compartilhado entre o app e o terminal, com escrita dupla no `config.yaml`/`apple.yaml`, e `lumi.v2.settings` na web. Os padrões do terminal agora seguem o registro (tema `auto`, claro `tokyo-day`, escape de 200 ms); o Mac mantém os padrões antigos de quem atualiza. Falta:
+- o Mac não vê na hora uma mudança que o terminal faz no `settings.yaml`, só na próxima leitura;
+- S2 a S4.
+
 **Melhorar o sistema de configurações em todos os clientes** (web, Mac e TUI).
 
 - **A mesma estrutura em todos:**
@@ -90,6 +100,11 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 ## Portal de admin
 
 Spec: `docs/SPEC-ADMIN.md`.
+
+**Andamento (2026-12-06):** A0 feita (pt-BR/en, os 12 temas, trilho, estados vazio/erro/carregando). A1 feita (teclado `admin.*` com vetores, legenda, `?`, paleta, dicas, confirmação em linha). Ainda não foi conferido num navegador. Falta:
+- checar o contraste nos 12 temas;
+- seletor de idioma na tela de login;
+- A2 a A5.
 
 **Melhorar o painel de administração** (`web-client/admin`, SvelteKit BFF, `/admin/v1`) em três frentes: mais gestão, design novo e teclado vim.
 
