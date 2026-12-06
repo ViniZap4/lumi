@@ -49,7 +49,7 @@ One status object, computed by the git writer (§3) and exposed to clients:
 
 - Linked book: `GET /api/vaults/:vault/git/status` (requires `vault.manage` for details, any member sees `branch`, `state`, `ahead/behind`). Pushed to clients through the existing feed as a `vault.git` event so no polling is needed.
 - Local book: the client runs `git status` itself, at most every 5 s while the book is open and on focus.
-- UI (all three clients, same words): a chip near the book chip: `main  ·  limpo` / `main  ·  3 alterados` / `main  ·  ↑1 ↓0`. Click, `Space g s` (D8) or the palette opens a git pane with the file list, last commits and errors. TUI shows the same in the status line; `lumi git status [--json]`.
+- UI (all three clients, same words): a chip near the book chip: `main  ·  limpo` / `main  ·  3 alterados` / `main  ·  ↑1 ↓0`. Click, `Space G s` (D8) or the palette opens a git pane with the file list, last commits and errors. TUI shows the same in the status line; `lumi git status [--json]`.
 - The remote URL is shown host-only; userinfo in a remote URL MUST be masked and surfaced as a warning ("credenciais na URL do remoto").
 
 ### 2.3 What `.git/` and `.gitignore` mean to lumi
@@ -302,6 +302,6 @@ Errors are stable codes: `git_unavailable`, `busy`, `auth_required`, `secret_blo
 5. **Device followers in a git folder.** Options: ignore their `.git` for auto commit, warn, block opening. Recommended: ignore for auto commit and show a one-time notice.
 6. **Nested books (inside a bigger repo).** Options: treat as a repo, read-only status only, unsupported. Recommended: read-only status, no auto commit.
 7. **Conflict markers written by an external tool.** Options: commit anyway, skip the file, block the commit. Recommended: skip that file and warn.
-8. **Keys and names.** Leader chord `Space g` for git (status, log, commit, push), CLI `lumi git`, and `Configurações do livro → Git`. Recommended: accept; update SPEC-KEYMAP and `spec/vectors/keymap` with wave G0.
+8. **Keys and names.** `Space g` is already the "ir para" leader group (`Space g h` = Início, SPEC-KEYMAP), so git cannot take it. Recommended: a `Space G` leader group for git (`Space G s` status, `Space G l` log, `Space G c` commit, `Space G p` push), CLI `lumi git`, and `Configurações do livro → Git`; update SPEC-KEYMAP and `spec/vectors/keymap` in G0. Alternative: put git under the sync pane (`Space s`, then a Git tab) with no new leader.
 9. **Per-person commits.** Options: ship with G4, defer. Recommended: ship `trailers` in G4, defer `per-person` to a later wave since path-level attribution is coarse.
 10. **Default `git.auto-commit`.** Options: off, idle 10 min. Recommended: off everywhere; enabling is explicit after the disclosure.
