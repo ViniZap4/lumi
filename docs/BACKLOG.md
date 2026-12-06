@@ -25,7 +25,8 @@ Especificação: [`docs/SPEC-LIVROS-SERVIDORES.md`](./SPEC-LIVROS-SERVIDORES.md)
 **Andamento (2026-12-06):** L0 feita no servidor (`POST /api/vaults/:vault/import`, `max_file_mb` em `/api/info`). L1 feita no terminal (`lumi books link --create/--into/--resume`). O Mac já lê e grava os campos novos do `books.yaml` (`placement`, `disclosure`). Falta:
 - L0: o campo `invited_by` nos membros e os filtros do audit;
 - L1: lotes em paralelo e evitar a cópia de conflito no primeiro sync depois de "manter os dois";
-- L2 a L5.
+- L2 feita: Mac ("Ligar a um servidor…", aba Pessoas, tela "Livros e servidores"), web (aba Pessoas, tela de livros; sem ligar, decisão 8). L1 com lotes em paralelo e regra do "manter os dois" (§2.5) no terminal e no Mac.
+- L3 a L5; convite por nome de usuário (falta a rota no servidor).
 
 **Gerenciar onde um livro mora.** Hoje um livro local não sobe para o servidor:
 - o Mac não tem a opção;
@@ -66,7 +67,8 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 
 **Andamento (2026-12-06):** S0 e S1 feitas nos três clientes: registro, vetores, `~/.config/lumi/settings.yaml` compartilhado entre o app e o terminal, com escrita dupla no `config.yaml`/`apple.yaml`, e `lumi.v2.settings` na web. Os padrões do terminal agora seguem o registro (tema `auto`, claro `tokyo-day`, escape de 200 ms); o Mac mantém os padrões antigos de quem atualiza. Falta:
 - o Mac não vê na hora uma mudança que o terminal faz no `settings.yaml`, só na próxima leitura;
-- S2 a S4.
+- S2 feita nos três clientes (tela única, busca, `:settings <id>`, paleta, desfazer, restaurar padrão; teclas `settings` cobradas em todos).
+- S3 e S4.
 
 **Melhorar o sistema de configurações em todos os clientes** (web, Mac e TUI).
 
@@ -98,6 +100,8 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 
 ## Projetos v2
 
+**Andamento (2026-12-06):** P0 (spec, planners, vetores), P1 (servidor: índice, executor, `project.migrate`; terminal: comandos `issue`/`project`/`cycle`/`release`/`roadmap`) e P2 (web: Lista, Quadro, Árvore, filtro, captura rápida, visão geral) feitas. Falta: tela interativa no terminal, P3 (Mac, Roadmap e Relatórios), P4 (limpeza do v1). O livro `~/lumi/lumi-projeto` já usa o modelo 2.
+
 Pedido do dono (2026-12-06): o sistema de projetos está confuso e pouco intuitivo.
 
 - **Mais minimalista e explícito:** menos conceitos, menos abas (de seis para quatro visões: Lista, Quadro, Árvore, Roadmap).
@@ -116,7 +120,8 @@ Spec: `docs/SPEC-ADMIN.md`.
 **Andamento (2026-12-06):** A0 feita (pt-BR/en, os 12 temas, trilho, estados vazio/erro/carregando). A1 feita (teclado `admin.*` com vetores, legenda, `?`, paleta, dicas, confirmação em linha). Ainda não foi conferido num navegador. Falta:
 - checar o contraste nos 12 temas;
 - seletor de idioma na tela de login;
-- A2 a A5.
+- A2 feita (ações de federação, cliente nas sessões, selos de espelho).
+- A3 a A5.
 
 **Melhorar o painel de administração** (`web-client/admin`, SvelteKit BFF, `/admin/v1`) em três frentes: mais gestão, design novo e teclado vim.
 
@@ -210,7 +215,8 @@ Spec: `docs/SPEC-GIT.md`.
 **Leitura assistida e animada.** É inspirada no projeto Focus, mas deve ser melhor do que ele.
 
 - **Focus:** o app web em https://focus-vz.vercel.app (código: `github.com/ViniZap4/focus-web`). Aproveitamos os quatro modos, a rampa de velocidade, a ênfase biônica, a pausa em pontuação e a voz com plano B por temporizador; melhoramos com ponto de fixação (ORP), pausas por tipo de bloco e tempo restante real.
-- **Spec:** `docs/SPEC-LEITURA.md` (modelo puro com vetores, teclas no contexto `reading`, acessibilidade, voz, IA opcional, ondas R0 a R3). Código ainda pendente.
+- **Spec:** `docs/SPEC-LEITURA.md` (modelo puro com vetores, teclas no contexto `reading`, acessibilidade, voz, IA opcional, ondas R0 a R3).
+- **Andamento (2026-12-06):** R0 feita (modelo e vetores no `spec/`, ajustes `appearance.reading.*`, teclas `reading`; modo Paced na web com `Espaço v r` / `:ler`, atrás do ajuste oculto `appearance.reading.enabled`). Falta R1 a R3 e Mac/terminal.
 
 Ideias iniciais:
 
