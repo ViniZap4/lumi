@@ -409,7 +409,9 @@ Searching a sheet indexes the cached table text (the markdown is the index); `Sp
 - **Interop fixtures**: a sheet opened in Obsidian and GitHub renders as a table (checked by the LFM `tables` vectors); a CSV from Excel (BOM, `;`, `\r\n`) round-trips byte-identically with one cell edited.
 - **Perf**: harness per PERF-BUDGETS §6 with the new corpora.
 
-## 8. Open decisions for the owner
+## Owner decisions
+
+Status 2026-12-06: the recommended options below are adopted as defaults until the owner reviews them.
 
 1. **Sheet format.** Options: (a) csv + sidecar, (b) markdown table + `lumi-formulas` block, (c) inline `.sheet.csv`. **Recommended: (b).**
 2. **Header row and A1.** Options: row 1 is the header (A1 is a header cell) / row 1 is the first body row and the header is outside the grid. **Recommended: the header is row 1, as in the file the user sees.**

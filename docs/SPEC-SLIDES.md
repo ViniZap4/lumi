@@ -257,7 +257,9 @@ Accessibility: each slide is a labelled region (`aria-roledescription="slide"`, 
 
 Each wave ships behind the shared setting `slides.enabled` until its vectors pass in every client it targets.
 
-## Open decisions for the owner
+## Owner decisions
+
+Status 2026-12-06: the recommended options below are adopted as defaults until the owner reviews them.
 
 1. **Slide separator default.** Recommended: `---` only (thematic break), headings opt-in through `slides-split`. Alternative: headings by default, which turns every long note into a deck.
 2. **`Space` while presenting.** Recommended: suspend the leader and let `Space` advance during the show or presenter view only; the leader returns on `Esc`. Alternative: never bind `Space`, leaving `l`/`j`/`PageDown`.

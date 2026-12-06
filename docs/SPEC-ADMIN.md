@@ -203,7 +203,9 @@ Each wave is shippable alone; the old pages keep working throughout.
 - **Panel:** `hooks.server.test.ts` extended (Origin, CSRF, CSP nonce on new pages), page-server actions with a mock admin API, the step-up flow, i18n parity and hard-coded-copy lint, keymap vectors, a11y checks (roles, focus, contrast in all 12 themes), headless Playwright on a mock API at mobile and desktop widths (no GUI launch), empty/error/loading snapshots.
 - **Docs:** `server/docs/ADMIN.md` (pt-BR) gains each route in the same wave; CLAUDE.md summary is updated by the owner after merge.
 
-## Open decisions for the owner
+## Owner decisions
+
+Status 2026-12-06: the recommended options below are adopted as defaults until the owner reviews them.
 
 1. **Step-up factor for `lps_` sessions.** Re-typed password (recommended: simple, no new infrastructure) versus TOTP or passkey (stronger, new enrolment flow, later wave).
 2. **Archive before delete.** Require an archived book before delete (recommended: gives a reversible window and a 7-day cool-off) versus allowing immediate delete with double confirmation only.
