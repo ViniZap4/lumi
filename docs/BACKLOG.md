@@ -89,6 +89,8 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 
 ## Portal de admin
 
+Spec: `docs/SPEC-ADMIN.md`.
+
 **Melhorar o painel de administração** (`web-client/admin`, SvelteKit BFF, `/admin/v1`) em três frentes: mais gestão, design novo e teclado vim.
 
 - **Mais gestão e controle:**

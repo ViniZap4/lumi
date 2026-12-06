@@ -1,0 +1,217 @@
+# lumi admin portal: management, design and keyboard
+
+- Status: **normative** for `server/internal/admin` (`/admin/v1`) and `web-client/admin`. Written 2026-12-06 from the "Portal de admin" item of `docs/BACKLOG.md`. Open decisions are listed at the end and need the owner.
+- Extends `server/docs/ADMIN.md` (pt-BR, the route reference), `docs/DESIGN-LANGUAGE.md`, `docs/SPEC-KEYMAP.md`, `docs/SPEC-SETTINGS.md`, `docs/SPEC-AI.md`, `docs/SPEC-ESPELHO-SELADO.md`, `docs/SPEC-LIVROS-SERVIDORES.md`.
+- Keywords MUST / SHOULD follow RFC 2119.
+
+## 0. TL;DR
+
+1. The panel stays a SvelteKit **BFF** in front of `/admin/v1`; no new transport, no new listener, no browser-held token (§7).
+2. Most of the backlog already exists as API. Only **15 new endpoints** are needed (§3), all under `/admin/v1`, `lpa_`/`lps_` scoped and audited; the rest is panel UI over today's routes.
+3. Actions that fork, mint credentials or read content stay **CLI-only**: `mirror promote`, `publish enable`, `token create`, restore, and anything that reads note text (§4).
+4. Every destructive action needs a **step-up confirmation** (re-typed password or name plus a single-use code), never only a keypress (§7.2).
+5. The panel adopts the app visual language, pt-BR/en, and the shared keymap with an `admin.*` context in `spec/vectors/keymap` (§5, §6).
+6. Settings are split by one rule: **editable only if safe to change at runtime and persisted in the database; everything else is read-only with its env value** (§3.9).
+
+## 1. What exists today
+
+| Piece | Where | Behaviour |
+|---|---|---|
+| Admin API | `server/internal/admin/{http,service,mirror,publish,token,ratelimit,listen}.go`, `server/docs/ADMIN.md` | Separate listener `LUMI_ADMIN_ADDR`; `lpa_` tokens (CLI only) and `lps_` sessions (12 h, `POST /session`, server_admin username+password). Cursor-paged lists, `{"error","detail"}` errors. |
+| Routes | `ADMIN.md` "Rotas" | `status`; users (list, get, create, password, disable, enable, unlock, server-admin, delete with LGPD erase); sessions (list, revoke, revoke all of a user); vaults (list, get, members, delete); federations (list, get, revoke, pause, resume, resync); invites (list, revoke); tokens (list, revoke); `audit` (filters: scope, user, vault, action, since, until). |
+| Panel | `web-client/admin/src/routes/(painel)/{usuarios,usuarios/[id],cofres,cofres/[id],federacoes,convites,sessoes,tokens,auditoria}` plus `entrar`, `sair`, `tema` | Pt-BR routes, one page server file per page, `lib/server/guard.ts` (`isPublic`, `sameOrigin`). |
+| Hardening | `web-client/admin/src/hooks.server.ts` (+ `hooks.server.test.ts`) | Cookie `__Host-lumi_admin` (HttpOnly, SameSite=Strict, at most 12 h), CSP nonces, `Referrer-Policy: same-origin`, COOP/CORP `same-origin`, Origin check on every POST. |
+| CLI-only | `lumi-server token create/revoke`, `mirror promote --confirm`, `publish enable/disable/list`, `admin grant/revoke/list` | `mirror list/status/pause/resume/resync` and `admin grant` already have API routes (`/federations/{id}/…`, `/users/{id}/server-admin`); the panel does not yet cover all of them. |
+| Metrics | `LUMI_METRICS_ADDR`, `server/internal/metrics` | Prometheus, loopback, opt-in. |
+
+Gaps versus the backlog: no panel dashboard, no book size/note-count columns, no AI view, no CSV export, no health/backup view, no editable policies, no LGPD request log, no i18n, no keyboard layer beyond browser defaults.
+
+## 2. Management areas
+
+Legend: **E** exists (API), **P** panel work only, **N** new endpoint (§3).
+
+### 2.1 Users
+- E: create, disable, enable, unlock, set password, `server-admin` toggle, delete, list/filter, sessions list and revoke, revoke-all (`DELETE /users/{id}/sessions`).
+- P: user page shows last access, devices (sessions grouped by `client`), lock state, owned books; actions bound to keys (§6).
+- N: `last_seen_at` and `sessions` counts in the user list (field additions, not routes). Setting a password stays admin-set and one-time displayed; the panel SHOULD offer a generated password and MUST NOT store it.
+- Removing `server_admin` from the last active admin is refused (existing rule); a panel user MUST NOT disable or demote themselves while signed in (server returns `409 self_action`, new rule, no new route).
+
+### 2.2 Books
+- E: list, get, members, delete.
+- P: columns for slug, owner, members, notes, size, last activity, mirror/publish badge. `?q=` filter exists.
+- N: `GET /vaults` gains `notes`, `bytes`, `members`, `last_activity_at` (additions, computed from `vault_files`/`notes` aggregates, cached 60 s); `POST /vaults/{id}/transfer`, `POST /vaults/{id}/archive`, `POST /vaults/{id}/unarchive`, `PATCH /vaults/{id}/ai-policy`, `GET /publish` (read-only list).
+- Archive: the book becomes read-only for everyone (`vault.archived_at`; writes get `423 vault_archived`), clients show a banner, WS joins as read. Delete requires an archived book **or** the double confirmation in §7.2.
+- Transfer: new owner must be an active local member; the previous owner keeps Admin role. Federated books refuse transfer (`409 federated`).
+- Publish: `enable` stays CLI (§4); `disable` is a panel action via the existing `publish` service (`POST /publish/{vault}/disable`, counted in §3).
+
+### 2.3 Invites
+- E: list, revoke.
+- N: `POST /invites` `{vault_id, role, max_uses?, expires_at?}` (admin-side create for onboarding; response carries the link once) and `GET /invites/{id}/uses` (who redeemed, when). Limits (`max_uses`, `expires_at`) are enforced by the existing redeem path; if a column is missing the migration is the next free number.
+
+### 2.4 Federation and mirrors
+- E: list, get, revoke, pause, resume, resync, `erasure_lagging` on the origin side.
+- P: panel page lists linked servers and per-link state (7-state vocabulary of SPEC-LIVROS), lag, pending deletes, `erasure_lagging` as a red dot with a count on the dashboard; pause/resume/resync buttons and keys. This closes the "mirror actions only in the CLI" gap with **no new endpoint**.
+- Not moved: `mirror promote` (§4).
+
+### 2.5 AI
+- N: `GET /ai/tokens?user=&vault=&state=` (all `lpk_` tokens: owner, scope, last used, runs 24 h/30 d), `DELETE /ai/tokens/{id}`, `POST /ai/tokens/revoke` `{user?, vault?, all?: true}` (bulk, step-up), `GET /ai/confirmations` (pending approvals, read-only).
+- Approvals: the panel **shows** pending confirmations and their age but cannot approve or reject; approval remains a human action from a web/apple/tui session of the book (SPEC-AI: the approver reads the diff in context). Revoking the token is the admin lever.
+- Consumption: runs and tainted-write counts per agent, from `agent_runs` (server-computed, no content).
+
+### 2.6 Audit
+- E: `GET /audit` with filters and cursor.
+- N: `GET /audit/export?…same filters…&format=csv` streams CSV (`id,at,actor,vault,action,target,origin,ip_hash`), hard cap 100 000 rows per call, content-disposition attachment, **itself audited** (`admin.audit.export`). Free-text search `q` is added to `GET /audit` (matches action and target, never note bodies).
+- IPs are stored hashed or truncated as today; the export MUST NOT widen that.
+
+### 2.7 Server health
+- E: `GET /status` (version, schema, pending migrations, counts, feed connections).
+- N: `GET /health` returns `{disk:{path,free,total}, postgres:{up,size_bytes,latency_ms}, yjs_state_bytes, ws:{connections,by_user_max}, sse:{connections}, backups:{last_at,last_bytes,last_ok,dir}, migrations:{applied,pending,dirty}, mirror:{lagging_links,erasure_lagging}}`.
+- Backups: the server reads a **manifest** written by the deploy job (`deploy/compose.prod.yaml` backup step) at `LUMI_BACKUP_MANIFEST` (JSON: time, bytes, ok, checksum). The panel shows it read-only. **Restore is CLI/ops only** (§4); the panel shows the documented command, never runs it.
+- Alerts surface on the dashboard: disk under 15 % free, last backup older than 36 h or failed, dirty or pending migrations, `erasure_lagging`.
+
+### 2.8 Limits and policies
+See §3.9. Covers open vs invite-only signup, `LUMI_MAX_FILE_MB`, `LUMI_WS_MAX_USER_CONNECTIONS`, session TTL.
+
+### 2.9 LGPD
+- E: `DELETE /users/{id}?delete_owned_vaults=true` (erase, audited, reaches admin audit rows).
+- N: `POST /users/{id}/export` creates an export job (account data, memberships, sessions metadata, audit rows about the user, owned-book archive when asked) and returns `202 {request_id}`; `GET /lgpd/requests?kind=export|erase&state=` is the request log (who asked, who executed, when, state, deadline). The file is fetched once through the BFF (`GET /lgpd/requests/{id}/download`, single use, 24 h, counted in §3) and is never kept after download.
+- Request log rows hold ids and timestamps only, never exported content. A 15-day SLA clock (LGPD art. 19) is shown; overdue requests count on the dashboard.
+- Erasure is the existing route plus a log row; it requires the §7.2 step-up with the username re-typed.
+
+## 3. New endpoints (minimal)
+
+All under `/admin/v1`, same auth, same `{"error","detail"}` errors, same cursor paging, **every call audited** with the admin actor and (for `lps_`) the session id. Reads are audited only for LGPD data and exports.
+
+| # | Route | Notes |
+|---|---|---|
+| 1 | `POST /confirmations` `{action, target}` | step-up (§7.2); returns `{code, expires_at}` (60 s, single use) |
+| 2 | `POST /vaults/{id}/transfer` `{to_user}` | step-up |
+| 3 | `POST /vaults/{id}/archive` | |
+| 4 | `POST /vaults/{id}/unarchive` | |
+| 5 | `PATCH /vaults/{id}/ai-policy` | same schema and validation as the book-owner endpoint (SPEC-AI); records an `ai_consents` ledger entry marked admin |
+| 6 | `GET /publish` | read-only list of publish mirrors |
+| 7 | `POST /publish/{vault}/disable` | |
+| 8 | `POST /invites` `{vault_id, role, max_uses?, expires_at?}` | |
+| 9 | `GET /invites/{id}/uses` | |
+| 10 | `GET /ai/tokens` / `DELETE /ai/tokens/{id}` / `POST /ai/tokens/revoke` / `GET /ai/confirmations` | one logical group; counted as 1 |
+| 11 | `GET /audit/export` | CSV |
+| 12 | `GET /health` | |
+| 13 | `GET /settings` / `PATCH /settings` | §3.9 |
+| 14 | `POST /users/{id}/export`, `GET /lgpd/requests`, `GET /lgpd/requests/{id}/download` | one logical group; counted as 1 |
+| 15 | `GET /users/{id}/devices` | optional sugar over `GET /sessions?user=`; MAY be dropped in favour of grouping client-side (recommended: drop, count is then 14) |
+
+Additions to existing responses (no new routes): book `notes`, `bytes`, `members`, `last_activity_at`; user `last_seen_at`, `sessions`; audit `q`.
+
+### 3.9 Env versus editable policy
+
+The rule, aligned with `docs/SPEC-SETTINGS.md` (registry rows, validation, instant apply):
+
+- A server policy is **editable** when (a) a wrong value cannot lock the operator out or cause data loss, (b) the process can apply it without restart, and (c) it is not a secret or an address. Editable values live in a `server_settings` table (key, value, `updated_by`, `updated_at`), win over the env default, and every change is audited with old and new value.
+- Everything else is **read-only** in the panel and shows the effective env value plus the variable name: listener addresses, secrets, `LUMI_ALLOWED_ORIGINS`, `LUMI_ADMIN_*`, `LUMI_PUBLISH_ENABLED`, `LUMI_METRICS_*`, federation toggles.
+- A registry row declares `{id, env, type, min, max, default, editable, applies: live|restart}`. The panel renders from `GET /settings`; it never hard-codes the list.
+
+| Setting | Env | Editable | Bounds |
+|---|---|---|---|
+| Signup mode `open|invite` | `LUMI_SIGNUP` (new) | yes, live | `open` needs a confirmation naming the exposure |
+| Max attachment size | `LUMI_MAX_FILE_MB` | yes, live | 1 to 200 |
+| WS connections per user | `LUMI_WS_MAX_USER_CONNECTIONS` | yes, live | 4 to 256 |
+| Session TTL | today fixed 30 d | yes, new sessions only | 1 h to 90 d |
+| Mirror erasure SLA | `LUMI_MIRROR_ERASURE_SLA` | read-only | env |
+| Admin session TTL | 12 h | read-only | fixed by §7 |
+
+Lowering a limit never disconnects or deletes anything that already exists.
+
+## 4. CLI-only versus panel
+
+| Action | Panel? | Why |
+|---|---|---|
+| `mirror list/status/pause/resume/resync` | **Yes** (existing routes) | Reversible, no data loss, already scoped by link. |
+| `admin grant/revoke` | **Yes** (existing route, step-up) | Panel login already needs `server_admin`; self-demotion and last-admin guarded. |
+| `mirror promote --confirm` | **No** | Forks a book away from its origin and cannot be undone; a stolen admin session must not be able to do it. Needs a shell on the host. |
+| `publish enable` | **No** | Exposes content anonymously to the internet and needs three consents; a human at the host. |
+| `publish disable`, `publish list` | Yes | Disabling reduces exposure; listing is read-only. |
+| `token create` (`lpa_`) | **No** | A token minted from a token or a browser session is privilege escalation; mint only on the host. `token list/revoke` stay in the panel. |
+| Backup restore, `migrate down` | **No** | Destroys current state; ops only. |
+| Reading note text, agent approvals | **No** | Admins manage, they do not read content (zero-knowledge posture, SPEC-AI approvals are human-in-book). |
+| Delete user/book, archive, transfer, bulk AI revoke | Yes, with §7.2 | Reversible only by backup; needs step-up and names re-typed. |
+
+## 5. Design
+
+Follows `docs/DESIGN-LANGUAGE.md`; the panel imports the shared tokens (`web-client/admin/src/lib/theme.css`, `theme.ts`, the same 12 themes) instead of keeping a private palette.
+
+- **Shell:** left rail on wide screens (Painel, Usuários, Livros, Convites, Federação, IA, Auditoria, Saúde, Políticas, LGPD), top bar with the live sync-style dot for the API, the signed-in admin and theme/language. The rail lives in `lib/nav.ts`.
+- **Dashboard (`/`):** tiles (active users 24 h/7 d, books, notes, disk used, Yjs state size, WS and SSE connections, syncs per hour) and simple charts (small line/bar, same chart colours for light and dark per the `dataviz` guidance, always with a table fallback). Alerts strip first: backups, disk, migrations, `erasure_lagging`, LGPD overdue. Tiles are links to the filtered list.
+- **Motion:** named springs and staggered list entry from the design language; the status dot pulses only when healthy data arrives; everything off under Reduce Motion and `prefers-reduced-motion`; never above 220 ms on interaction.
+- **Tables:** dense (row height 36 px desktop), sticky header, right-aligned numbers with tabular figures, relative times with the absolute time in a tooltip, sortable server-side columns, cursor "Carregar mais" plus `G`-to-end behaviour, column chooser, row focus ring that matches the keyboard cursor.
+- **Empty states:** one sentence of what the list is, one action (for example "Nenhum convite ativo" with "Criar convite"). **Error states:** the server `error` code mapped to a human sentence, the request id, a retry button, and a distinct "painel sem conexão com a API" banner; a failed tile never blanks the dashboard.
+- **Mobile:** rail collapses to a top sheet; tables become cards with the primary column and two badges; destructive actions open full-height sheets; touch targets 44 px; no hover-only affordance.
+- **i18n:** pt-BR is the source; catalogs in `web-client/admin/src/lib/i18n/catalog/<area>.ts` and `<area>.en.ts` (typed `satisfies Catalog<…>`), mirroring the web client pattern, lazy English chunk, `Intl` dates and plurals, language picker (Automático/pt-BR/en) next to the theme control, stored in a cookie (BFF, not `localStorage`). Route paths stay pt-BR (they are identifiers). Parity and hard-coded-copy tests as in the web client. Server error codes and audit action names are never translated.
+
+## 6. Keyboard
+
+Same keymap as the apps (`docs/SPEC-KEYMAP.md`); the admin is a new context family `admin.*` in `spec/vectors/keymap` (`bindings.json`, `family.json`, cases in `keymap.cases.json`), and SPEC-KEYMAP gets one section pointing here. A key change updates both together.
+
+| Key | Context | Action |
+|---|---|---|
+| `j` `k`, `gg` `G`, counts | `admin.list` | move row focus; `Ctrl-f`/`Ctrl-b` page |
+| `/`, `n` `N` | `admin.list` | filter the list (server query after 250 ms), next/previous match |
+| `Enter`, `Esc` | `admin.list`, `admin.detail` | open row; back (closes the sheet or confirm first) |
+| `h` `l` | `admin.list`/rail | focus rail / content |
+| `Space Space`, `Space ;` | all | palette; command line (`:` stays unbound outside the editor) |
+| `f` / `F` | all | hint mode over rows, tabs and buttons |
+| `?` | all | help sheet and the bottom legend |
+| `,` | all | panel settings (theme, language) |
+| `Space g …` is **not** used | | `g`-prefixed navigation instead: `g u` users, `g b` books, `g i` invites, `g f` federation, `g a` AI, `g l` audit, `g h` health, `g p` policies, `g r` LGPD, `g d` dashboard |
+| `r` | row | reset or rename (password reset on users; no rename of books) |
+| `d` | row | disable (user), delete (book, federation); opens the inline confirm |
+| `e` / `u` | row | enable / unlock a user |
+| `x` | `admin.audit` | export CSV with the current filters |
+| `y` | row | copy id or invite link |
+
+- **Collisions checked:** the apps' leader `Space` and `Space Space` are untouched; `g b` is the book switcher in the apps, here it means "Livros" (different context, no shared screen); `g l`, `g f` have no meaning in apps; `Space a` stays AI in apps and has no admin meaning. The legend line and `?` list only the keys valid in the current context. The palette lists every action with its key.
+- **Dangerous actions** (`d`, bulk revoke, transfer, archive, erase, server-admin changes, signup mode `open`) **never run from a single key press**: they open the inline confirm (§7.2). `Enter` alone never confirms; the confirm needs the typed name or password. `Esc` always cancels. A confirm cannot be bound by a vimrc-style remap.
+- All gestures reachable by mouse and touch; the keyboard layer is additive. Tab order and ARIA roles follow the list (`grid`), the focused row is `aria-selected`.
+- Clients that ship vectors (web admin test, optional TUI/Apple stubs) pass `spec/vectors/keymap` for the `admin.*` contexts.
+
+## 7. Security
+
+1. **BFF stays.** The `lpa_` token (or `lps_` session) never reaches the browser; the browser holds only `__Host-lumi_admin` (HttpOnly, SameSite=Strict, at most 12 h). New pages go through `+page.server.ts` actions, never client-side `fetch` to `/admin/v1`.
+2. **CSRF and Origin.** Every non-GET request is POST-form or fetch with the Origin check (`sameOrigin`), plus a per-session CSRF token in a hidden field for actions. CSP nonces and `Referrer-Policy: same-origin` stay; no inline script without nonce, no third-party origin (fonts and chart code bundled).
+3. **Step-up confirmation.** Destructive or privilege actions (delete user/book/federation, erase, transfer, archive, server-admin toggle, bulk AI revoke, signup `open`, LGPD export) require `POST /confirmations {action, target}` first. For an `lps_` session the BFF asks the admin to **re-enter their password** and sends it with the request; for an `lpa_` session (CLI/automation) the typed target name is enough. The returned `code` (60 s, single use, bound to action and target and session) goes in `X-Lumi-Confirm` on the real call; missing or reused codes return `428 confirmation_required`. Double confirmation for book and user delete additionally requires re-typing the slug or username.
+4. **Rate limits.** Existing `ratelimit.go` per-IP limits on login stay; add per-actor limits: 30 mutations/min, 5 step-up failures/10 min (then the session is ended), 2 exports/min, 1 audit CSV/min. Limits return `429` with `Retry-After`.
+5. **Audit.** Every mutation writes `audit_log` with `scope=admin`, actor, session id, target, old/new values for settings, and the confirmation id. Audit rows about LGPD erasure follow the existing erase path. The panel offers no way to edit or delete audit rows.
+6. **Least content.** No endpoint returns note bodies, attachment bytes or message text; exports contain account and metadata only; logs and CSV never carry passwords, tokens or full IPs.
+7. **Session hygiene.** Admin session 12 h fixed, idle timeout 30 min with a re-login that keeps the current route; sign-out revokes server-side; the last admin cannot be demoted or disabled; the panel shows the current admin sessions (`/tokens`) with revoke.
+8. **Deploy.** The panel remains on its own tailnet host (`https://lumi-admin.taildfba5.ts.net`); `LUMI_ADMIN_ADDR` stays off the public listener. No change to the owner-accepted tailnet exposure.
+
+## 8. Rollout waves
+
+| Wave | Content | Gate |
+|---|---|---|
+| A0 | i18n scaffold (pt-BR/en), shared theme tokens, rail/shell, empty/error components | parity + hard-coded-copy tests green |
+| A1 | Keyboard layer and vectors (`admin.*`), legend, `?`, palette, hint mode; inline confirm component | keymap vectors green; no action runs without confirm |
+| A2 | Panel over existing routes: federation actions, invites, user detail, last access, book columns | no server change except response fields |
+| A3 | Step-up (`/confirmations`, `428`), archive/transfer, admin invite create, AI view and revoke, audit export, `ai-policy` | server tests for the allowlist and audit rows |
+| A4 | Dashboard and charts, `/health`, backup manifest, alerts | budget: dashboard chunk lazy, panel first load within PERF-BUDGETS web numbers |
+| A5 | `server_settings` and editable policies, LGPD export and request log | migration is the next free number; `scripts/check-migrations.sh` |
+
+Each wave is shippable alone; the old pages keep working throughout.
+
+## 9. Tests
+
+- **Server:** table tests per new route for auth (`lpa_` and `lps_`, non-admin refused), audit row written, idempotency, `428` without step-up, bounds on settings, last-admin and self-action guards, CSV cap and headers, health with missing manifest (degraded, not 500), LGPD export excludes content, request log has no payload, rate limits. Integration (testcontainers): archive blocks writes over WS and REST; transfer; revoke-all AI tokens closes runs.
+- **Panel:** `hooks.server.test.ts` extended (Origin, CSRF, CSP nonce on new pages), page-server actions with a mock admin API, the step-up flow, i18n parity and hard-coded-copy lint, keymap vectors, a11y checks (roles, focus, contrast in all 12 themes), headless Playwright on a mock API at mobile and desktop widths (no GUI launch), empty/error/loading snapshots.
+- **Docs:** `server/docs/ADMIN.md` (pt-BR) gains each route in the same wave; CLAUDE.md summary is updated by the owner after merge.
+
+## Open decisions for the owner
+
+1. **Step-up factor for `lps_` sessions.** Re-typed password (recommended: simple, no new infrastructure) versus TOTP or passkey (stronger, new enrolment flow, later wave).
+2. **Archive before delete.** Require an archived book before delete (recommended: gives a reversible window and a 7-day cool-off) versus allowing immediate delete with double confirmation only.
+3. **Admin-created invites.** Allow `POST /invites` from the panel (recommended: onboarding without a book membership) versus keeping invite creation inside books only and the panel read/revoke only.
+4. **Signup mode editable at runtime.** Editable with a confirmation (recommended) versus env-only so opening signup needs a deploy.
+5. **Backup visibility.** Read-only manifest written by the deploy job (recommended; panel never touches backups) versus the server triggering backups on demand from the panel.
+6. **AI approvals in the panel.** Show-only (recommended: approver must see the diff in the book) versus allowing an admin to approve or reject from the panel.
+7. **LGPD export scope.** Account and metadata only by default with owned-book archive as an explicit second step (recommended) versus always bundling owned books.
+8. **`GET /users/{id}/devices`.** Drop it and group `GET /sessions?user=` client-side (recommended, 14 new endpoints) versus a dedicated route.
+9. **Admin keymap prefix.** `g`-prefixed section jumps (recommended: matches vim and the explorer) versus `Space`-leader entries (`Space g …` was avoided because Space g is reserved by the git spec).
+10. **Idle timeout.** 30 min idle logout on top of the 12 h cap (recommended) versus the 12 h cap alone.
