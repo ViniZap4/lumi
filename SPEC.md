@@ -542,6 +542,9 @@ GET    /api/vaults/:vault/files/*path       → bytes, ETag/304, Range         (
 GET    /api/vaults/:vault/files?prefix=dir/ → [FileInfo]                     (note.read)
 DELETE /api/vaults/:vault/files/*path       → 204                            (note.delete)
 
+POST   /api/vaults/:vault/import            → batch import of local files, dry-run + idempotent (note.create; note.edit per entry for overwrite; session only; docs/SPEC-LIVROS-SERVIDORES.md §2.4, server/docs/IMPORT.md)
+GET    /api/info                            → {name, version, protocol, public_key, registration, max_file_mb}  (public)
+
 GET    /api/vaults/:vault/audit             → audit log     (capability: audit.read)
 
 WSS    /api/vaults/:vault/notes/:id/sync    → Yjs sync + awareness for note
