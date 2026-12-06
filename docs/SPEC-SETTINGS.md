@@ -138,7 +138,7 @@ The registry's `legacy` field carries this table as data. Representative rows (t
 | `appearance.reduce-motion` | `reduce_motion` | `reduce_motion` | `reduceMotion` |
 | `appearance.motion` | (none) | `motion_level` | `motion` |
 | `appearance.density` | (none) | `density` | `density` |
-| `appearance.reading-width` | (none) | `reading_width` | `readingWidth` |
+| `appearance.reading-width` | (none) | `reading_measure` (enum names; the older `reading_width` points are bucketed, below) | `readingWidth` |
 | `editor.vim` | `default_editor` (internal) | `vim_enabled` | `vim` |
 | `editor.escape-sequences` | `escape_sequences` | `escape_sequences` | `escapeSequences` |
 | `editor.escape-timeout` | `escape_timeout_ms` | `escape_timeout_ms` | `escapeTimeout` |
@@ -146,7 +146,8 @@ The registry's `legacy` field carries this table as data. Representative rows (t
 | `editor.relative-line-numbers` | (none) | `relative_line_numbers` | `relativeLineNumbers` |
 | `editor.wrap` | (none) | `line_wrapping` | `lineWrapping` |
 | `editor.suggest.source` / `.live` | (none) | `suggest_in_source` / `suggest_in_live` | `suggestSource` / `suggestLive` |
-| `editor.vimrc` | `vimrc` | (vim engine port) | `vimrc` |
+| `editor.vimrc` | (none) | `vimrc` | `vimrc` |
+| `editor.vimrc-enabled` | `vimrc` (on/off switch) | (none) | (none) |
 | `editor.autosave` | `autosave`, `autosave_ms` | (always on) | (always on) |
 | `editor.split-preview` | `show_preview` (column) | `split_preview` | `previewSplit` |
 | `editor.split-preview-ratio` | (none) | `split_preview_ratio` | `previewRatio` |
@@ -158,11 +159,13 @@ The registry's `legacy` field carries this table as data. Representative rows (t
 | `keyboard.profile` | (new) | (new) | (new) |
 | `books.link-format` | `link_format` | (none) | `linkFormat` |
 | `books.explorer.show-hidden` | `show_hidden` | `explorer_show_hidden` | (none) |
-| `privacy.link-favicons` | (none) | (none) | `linkFavicons` |
+| `privacy.link-favicons` | (none) | `link_favicons` | `linkFavicons` |
 | `privacy.reminders` | (none) | `reminders_enabled` | `reminders` |
 | `appearance.zen` | `zen` | `zen_mode` | `lumi.v2.zen` |
 
-Differences in value spelling (`default_editor: internal` vs `vim: true`) are resolved by a `legacy_map` on the row; the vectors cover each.
+Differences in value spelling (`default_editor: internal` vs `vim: true`) are resolved by a `legacy_map` on the row; the vectors cover each. The TUI's `on_book_open` values `last_folder`/`last_note` map to `last-folder`/`last-note` the same way (`legacy_map` for `tui`).
+
+Apple's pre-S1 `reading_width` (points, not a registry legacy key) is read only by the Apple client when `reading_measure` is absent: `>= 5000` is `full`, otherwise the nearest of narrow 732, medium 881, wide 1068 pt (thresholds 806.5 and 974.5). It is never written back.
 
 ### 5.2 Migration rules
 
