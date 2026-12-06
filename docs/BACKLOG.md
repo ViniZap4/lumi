@@ -228,6 +228,7 @@ Ideias iniciais:
   - mesmo teclado vim das tabelas GFM: `Tab`/`Enter`, ordenar e filtrar.
 - **CSV:** abrir, editar e salvar `.csv` diretamente, preservando o arquivo no disco. Também importar e exportar.
 - **Tabela dinâmica:** agrupar, somar, contar e filtrar.
+- **Spec:** `docs/SPEC-SHEETS.md` (formato recomendado: nota markdown com tabela GFM e bloco `lumi-formulas`; decisões abertas no fim).
 
 ## Gráficos
 
