@@ -9,7 +9,7 @@
 1. A **sheet** is a markdown note whose body holds a GFM table plus one fenced `lumi-formulas` block. Cells keep their cached values in the table, so any markdown reader, Obsidian, `git diff` and the TUI read a correct sheet without evaluating anything (§1).
 2. **Plain `.csv` files** are first-class but separate: opened, edited and saved byte-preserving (delimiter, quoting, EOL, BOM), with no formulas. A CSV can be imported into a sheet and a sheet exported to CSV (§2).
 3. Formulas are a **small, closed, pure language** (arithmetic, comparisons, a fixed function list, A1 refs, ranges, cross-sheet and cross-note refs). One spec, one set of vectors (`spec/vectors/sheets`), three evaluators: TS, Swift, Go (§3).
-4. Every edit is a **minimal ranged edit** on the note text through new ops in `lumi-ops/1` (`cell.set`, `row.insert`, `col.insert`, `sheet.sort`, …). Recalculation rewrites only the cached cells whose value changed (§4).
+4. Every edit is a **minimal ranged edit** on the note text through new ops in `lumi-ops/1` (`sheet.cell.set`, `sheet.row.insert`, `sheet.col.insert`, `sheet.sort`, …). lumi clients always **show evaluated values** and never write cached values on the live path; the cache in the table is refreshed by **one writer per note** (the server for bound books), so concurrent editors never race on derived cells (§4.5).
 5. Pivot tables are a **definition block** plus a computed, read-only output table (§5).
 6. No formula can run code, reach the network, read a file outside the book or loop forever. Size and time limits are normative (§6).
 7. Web and Mac get the full editor; the TUI reads, recalculates and does simple edits (§7).
@@ -20,8 +20,8 @@
 
 | Piece | Where | Relevance |
 |---|---|---|
-| GFM table editor | `web-client/src/lib/table-ops.ts`, `table-commands.ts`, `table-editor.ts`, `table-grid.ts`, `table-live.ts`, `table-keys.ts`; vectors in `table-ops.vectors.test.ts` | Tab/Enter re-align, `Space |` row/column/align/sort, an editable grid in Live and Reading; one minimal multi-hunk edit and one undo unit per gesture. Tables inside lists and quotes are left alone. |
-| Keymap | `docs/SPEC-KEYMAP.md` §4.2, `Space |` group (`o/O d y j/k h/l a/i < = > s/S`), only when `state.table` is true | A sheet MUST reuse these keys; new keys only in the same group (§4.4). |
+| GFM table editor | `web-client/src/lib/table-ops.ts`, `table-commands.ts`, `table-editor.ts`, `table-grid.ts`, `table-live.ts`, `table-keys.ts`; vectors in `table-ops.vectors.test.ts` | Tab/Enter re-align, `Space \|` row/column/align/sort, an editable grid in Live and Reading; one minimal multi-hunk edit and one undo unit per gesture. Tables inside lists and quotes are left alone. |
+| Keymap | `docs/SPEC-KEYMAP.md` §4.2, `Space \|` group (`o/O d y j/k a/i D h/l < = > s/S f`), only when `state.table` is true | A sheet MUST reuse these keys; new keys only in the same group (§4.4). |
 | Table view note | `lumi-view: table` frontmatter, `TableViewPane`; `docs/SPEC-PROJECTS.md` §4 | A computed read-only table over a folder's frontmatter. Precedent for a view declared in frontmatter and for a read-only output. |
 | Note views | `note-views.ts` registry (Kanban, Canvas, table view) with a Source switch | A sheet registers as one more note view. |
 | `.canvas` | JSON Canvas 1.0, a note of `kind: canvas` in the registry (`kinds` field, SPEC-OPS §3), edited as multi-hunk line diffs | Precedent: a non-markdown text file is a normal note with its own view and ops. |
@@ -42,7 +42,7 @@
 
 - Git diff: good. The table is line-per-row; the formulas block is line-per-cell.
 - Interop: renders as a normal table in Obsidian, GitHub, every lumi renderer and the TUI; the block shows as code. Excel can paste the table. Cached values mean no evaluator is needed to read.
-- CRDT: one note, one lineage, one transaction. Reuses `table-ops` machinery, ranged ops, undo units, search, links, backlinks, embeds, templates, frontmatter, publish mirrors and the git books spec (`docs/SPEC-GIT.md`) unchanged.
+- CRDT: one note, one lineage, one transaction. The cost: derived values live in shared text, so who writes them must be controlled or concurrent recalcs collide (two clients replacing the same `37.5` merge as `5050`); §4.5 makes the cache single-writer. Reuses `table-ops` machinery, ranged ops, undo units, search, links, backlinks, embeds, templates, frontmatter, publish mirrors and the git books spec (`docs/SPEC-GIT.md`) unchanged.
 - Round-trip: a markdown table cannot hold a newline or a multi-line cell; pipes need `\|`. Cells are inline markdown. These limits are acceptable for a "sheet of numbers and short text".
 
 **(c) A single `.sheet.csv`-style file with formulas inline** (`=SUM(A1:A3)` cells, RFC 4180 quoting).
@@ -79,11 +79,11 @@ title: Orçamento
 lumi-view: sheet
 ---
 
-| Item   | Qtd | Preço | Total  |
-|--------|----:|------:|-------:|
-| Papel  |   3 |  12.5 |   37.5 |
-| Tinta  |   2 |    40 |     80 |
-| Soma   |     |       |  117.5 |
+| Item  | Qtd | Preço | Total |
+| ----- | --: | ----: | ----: |
+| Papel | 3   | 12.5  | 37.5  |
+| Tinta | 2   | 40    | 80    |
+| Soma  |     |       | 117.5 |
 
 ```lumi-formulas
 v: 1
@@ -95,40 +95,42 @@ D4: =SUM(D2:D3)
 
 Rules:
 
-1. **The table is the cache.** Every cell with a formula holds its last computed value, rendered by the canonical writer (§3.8). Cells without a formula are literal. A reader that ignores the block is correct as of the last write.
-2. **The block** is a line-oriented `address: source` list, one formula per line, sorted by column then row (`A1, A2, B1`), preceded by an optional `v: 1` line. Blank lines and `#` comment lines are allowed and preserved. No YAML anchors, no multi-line values; a formula that does not fit one line is invalid (§6).
+1. **The table is the cache.** Every cell with a formula holds a computed value, rendered by the canonical writer (§3.8), written only by the cache writer (§4.5). Cells without a formula are literal. A reader that ignores the block is correct as of the last cache write; lumi clients never read a formula cell's cache when they can evaluate (they evaluate and show the result).
+2. **The block** is a line-oriented `address: source` list, one formula per line, preceded by an optional `v: 1` line. Writers insert a new line at its sorted position (column then row: `A1, A2, B1`), but readers accept any order (concurrent inserts can interleave). If an address appears twice, the **last** line wins and the grid flags the duplicate; the next `sheet.cell.set` on that address removes it. Blank lines and `#` comment lines are allowed and preserved. No YAML anchors, no multi-line values; a formula that does not fit one line is invalid (§6).
 3. **Header row.** Row 1 of the sheet is the table header row; sheet rows start at the first body row, so `A1` is the **header cell** of column A. (Decision 2 offers the alternative.)
 4. **Addresses are positional** (`D2` is column D, second row of the table including the header). The block is rewritten by every structural op so addresses stay correct (§4.2).
 5. **Several tables.** Only the first table after the frontmatter is the sheet. Further tables are plain markdown. A second sheet per note is not supported; use a second note and cross-note refs (§3.6).
-6. **Disagreement.** If a cached cell differs from the evaluation (hand edit in `$EDITOR`, git merge, Obsidian), the evaluator wins on open: the cache is rewritten as one minimal edit tagged `op:recalc` (§4.5). A formula cell edited by hand in the table (cache changed, formula untouched) is treated as a hand edit of the cache and is overwritten; the UI says so once.
+6. **Disagreement.** If a cached cell differs from the evaluation (hand edit in `$EDITOR`, git merge, Obsidian, a cross-note source that changed), lumi shows the evaluated value at once, and the cache is corrected by the next cache write (§4.5). **Opening or rendering a sheet never writes** (SPEC-LFM §4 rule). A formula cell edited by hand in the table (cache changed, formula untouched) is a hand edit of the cache and is overwritten; the UI says so once.
 7. **Formula in the table.** A cell whose text starts with `=` in the table, with no entry in the block, is promoted to a formula on first open by an explicit prompt, never silently (it may be literal text from Obsidian).
 
-LFM 1.x renders the block as a code fence today and the table as a table; no LFM bump is required. The `lumi-formulas` language tag is added to the reserved list in SPEC-LFM §4 with the statement "renders as plain code in 1.x" and the `reserved` vectors pin it.
+LFM 1.x renders the block as a code fence today and the table as a table; no LFM bump is required. The `lumi-formulas` and `lumi-pivot` (§5) language tags are added to the reserved list in SPEC-LFM §4 in the S0 change, with "renders as plain code in 1.x", and the `reserved` vectors pin it. Only the sheet note view gives them meaning; the markdown Reading view of a sheet note renders them as code.
 
 ## 2. Plain `.csv` files
 
 ### 2.1 Store
 
-A `.csv` file is a **note of kind `csv`** (like `.canvas` is `kind: canvas`): it lives in the book's notes tree, is edited through the CRDT as text, mirrored to disk by the same debounced mirror, and appears in the explorer. It is not an attachment: `files/*path` is last-writer-wins bytes with no live editing, and a CSV worth editing is worth merging. (Decision 3: a `csv` size ceiling above which the file stays an attachment.)
+A `.csv` file is a **note of kind `csv`** (like `.canvas`): it lives in the book's notes tree, is edited through the CRDT as text, mirrored to disk by the same debounced mirror, and appears in the explorer. It is not an attachment: `files/*path` is last-writer-wins bytes with no live editing, and a CSV worth editing is worth merging. (Decision 3: a `csv` size ceiling above which the file stays an attachment.)
+
+Server work (today `internal/notes` accepts only `markdown` and `canvas` kinds): a `csv` kind with id `<slug>.csv`, written verbatim with no frontmatter exactly as `storage/fs.WriteNote` writes `.canvas` bodies, under the same `domain.MaxNoteBodyBytes` (4 MiB) cap.
 
 ### 2.2 Byte preservation
 
-The CRDT text for a CSV note is the file's text as decoded, plus a **dialect record** stored beside it (note metadata, not in the text) captured at open from the bytes:
+The CRDT text of a CSV note **is the file, decoded as UTF-8 with nothing normalised**: a BOM stays as a leading U+FEFF, `\r\n` stays `\r\n`, a missing final newline stays missing. The FS mirror writes the text back as UTF-8, so an untouched file round-trips byte-identically with no side record. Every client MUST keep it that way: no LFM §2.1 normalisation, and a Source view whose editor would fold `\r\n` (CodeMirror's default line separator) is configured to keep `\r` as text (as for CRLF boards, SPEC-OPS §4.5). The dialect is **re-detected from the text** on every parse (deterministic, so all clients agree):
 
 | Property | Detected | Preserved on save |
 |---|---|---|
-| BOM | leading `EF BB BF` | kept or absent exactly as read |
-| Encoding | UTF-8; anything else is refused with "abrir como texto" (no guessing) | UTF-8 |
+| BOM | leading U+FEFF | kept or absent exactly as read (it is text) |
+| Encoding | UTF-8 only; a file that is not valid UTF-8 is not a `csv` note and stays an attachment (no guessing) | UTF-8 |
 | Line ending | first record terminator, `\r\n` or `\n`; mixed files keep each row's own terminator | per record |
 | Final newline | present or not | as read |
-| Delimiter | `,` `;` `\t` `|` by consistent column count over the first 50 records; ties favour the one in the filename hint (`.tsv` = tab) | as read |
+| Delimiter | `,` `;` `\t` `\|` by consistent column count over the first 50 records; ties favour the one in the filename hint (`.tsv` = tab) | as read |
 | Quoting | RFC 4180 (`"` doubles to `""`; fields with delimiter, quote, CR or LF are quoted) | **per field as read**: a field quoted in the source stays quoted, an unquoted field stays unquoted unless an edit makes quoting necessary |
 
 An edit to one field changes only that field's bytes (and, if its quoting becomes necessary or unnecessary, only that field's quotes). Untouched records are never re-serialised. Sort and other structural ops rewrite records but copy each record's source bytes, including its terminator.
 
 ### 2.3 Editing
 
-The CSV view is the sheet grid (§4) with no formula bar: cells are literal text. Typing `=SUM(...)` in a CSV cell is stored as that text, never evaluated (it round-trips to Excel as text). Ops are the same `cell.set`, `row.insert`, … planners with `kinds: ["csv"]`; each planner operates on the CSV text through a record-aware tokenizer instead of the GFM one. A CSV with ragged rows is shown padded; padding is virtual and never written.
+The CSV view is the sheet grid (§4) with no formula bar: cells are literal text. Typing `=SUM(...)` in a CSV cell is stored as that text, never evaluated (it round-trips to Excel as text). Ops are the same `sheet.cell.set`, `sheet.row.insert`, … planners with `kinds: ["csv"]`; each planner operates on the CSV text through a record-aware tokenizer instead of the GFM one. A CSV with ragged rows is shown padded; padding is virtual and never written.
 
 ### 2.4 Import and export
 
@@ -164,25 +166,25 @@ primary   = number | string | bool | ref | range | call | "(" expr ")"
 call      = NAME "(" [ expr { "," expr } ] ")"
 ```
 
-- Argument separator is `,` in the stored form on every client; a pt-BR UI MAY accept `;` while typing and MUST store `,`.
+- **Stored form vs typed form.** The block always stores `,` as argument separator and `.` as decimal point. In a pt-BR UI the formula bar shows and accepts the localised form (`;` separators, `,` decimal: `=ROUND(B2*1,5; 2)`) and translates to the stored form on commit; it never stores the localised form. A UI in English uses the stored form.
 - Numbers: decimal `.`, optional exponent. Strings: `"..."` with `""` for a quote. Booleans: `TRUE`, `FALSE`. Function names are case-insensitive on input and stored upper-case.
 - Whitespace between tokens is ignored; the canonical writer emits none except after commas.
 
 ### 3.3 References
 
 - **Cell** `B7`, absolute markers `$B$7`, `B$7`, `$B7` (kept for the UI and for copy semantics; evaluation ignores `$`). Columns `A`..`ZZZ`, rows 1.. (limits in §6).
-- **Range** `B2:D9` (rectangular, normalised so start is top-left); whole column `B:B` and whole row `3:3` resolve to the used extent.
+- **Range** `B2:D9` (rectangular, normalised so start is top-left); whole column `B:B` and whole row `3:3` resolve to the used extent (so `B:B` includes the header cell, which aggregates skip as text).
 - **Named columns** are not supported in S1 (the header text is data, not a name); see decision 6.
 - **Cross-sheet, same note**: not available (one sheet per note, §1.5).
-- **Cross-note**: `[[Orçamento]]!D4` and `[[Orçamento]]!B2:B9`, using the wikilink resolution of SPEC-LFM §3 (title, path, alias; `[[pasta/nota]]`), then `!` and a cell or range. A bracketed link that does not resolve to a sheet or CSV note is `#REF!`. A heading or block suffix is not allowed.
+- **Cross-note**: `[[Orçamento]]!D4` and `[[Orçamento]]!B2:B9`, using the wikilink resolution of SPEC-LFM §3.7 (title, path, alias; `[[pasta/nota]]`), **within the same book only**, then `!` and a cell or range. A bracketed link that does not resolve to a sheet, CSV or plain-table note of this book is `#REF!`. A heading or block suffix is not allowed.
 - References are by **position** at evaluation time. Structural ops rewrite same-note refs (§4.2). **Cross-note refs are not rewritten when the other note changes shape**; they follow the position, and the UI shows a "referência pode ter mudado" chip on a cached value whose source note's structural version moved (decision 7).
 
 ### 3.4 Types, coercion and errors
 
 Value types: `number`, `text`, `bool`, `date` (a number with a date flag from §3.5), `empty`, `error`.
 
-- A table cell is parsed as a literal by: empty to `empty`; `TRUE`/`FALSE` to bool; a decimal with optional sign, `.` decimal and optional `%` to number; an ISO date or any date token SPEC-DATES §1 reads (`YYYY-MM-DD`, with the vault's week/locale settings) to date; else text. Thousands separators are not read (`1,000` is text).
-- Arithmetic coerces `empty` to 0, bool to 0/1; text that is not a number gives `#VALUE!`. `&` coerces anything to its canonical text. Comparison of unlike types follows number < text < bool as Excel.
+- A table cell is parsed as a literal by (after trimming padding): empty to `empty`; `TRUE`/`FALSE` to bool; `^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?%?$` to number (`%` divides by 100); the SPEC-DATES §2 canonical forms `YYYY-MM-DD`, `YYYY-MM-DD HH:MM`, `YYYY-MM-DDTHH:MM` to date; else text. Nothing relative (`hoje`, `+3d`) and nothing locale-dependent is read, so a literal never depends on the clock or the reader's language. Thousands separators and the decimal comma are not read in the file: `1,5` and `1.000,5` are text. The pt-BR grid accepts `1,5` as input and writes `1.5`; a cell typed elsewhere as `1,5` is shown with a "texto, não número" marker and offered a one-gesture fix. (This differs from the plain-table sort of SPEC-LFM §3.15, which guesses pt-BR numbers; inside a sheet `Space | s` runs `sheet.sort`, which uses these rules.)
+- Arithmetic coerces `empty` to 0, bool to 0/1; text that is not a number gives `#VALUE!`. `&` coerces anything to its canonical text. Comparison of unlike types follows number < text < bool as Excel. Text compares by Unicode scalar values after Unicode simple case folding (no locale collation, so TS, Swift and Go agree); `UPPER`/`LOWER` use simple case mapping; `LEN`, `LEFT`, `RIGHT` count Unicode scalar values (not UTF-16 units, bytes or graphemes). The vectors pin non-ASCII cases.
 - Aggregates (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`) over a range **skip** text, bool and empty; passed directly as an argument, a number-like text coerces.
 
 | Error | Written as | Raised by |
@@ -196,7 +198,7 @@ Value types: `number`, `text`, `bool`, `date` (a number with a date flag from §
 | `#PARSE!` | `#PARSE!` | the source text does not parse; the block keeps the source verbatim |
 | `#LIMIT!` | `#LIMIT!` | a limit of §6 was hit (depth, range size, steps) |
 
-Errors propagate: any operation with an error operand yields that error (the leftmost). `IF` evaluates only the chosen branch, so an error in the other is not raised. An error cell is written to the table as its token and the sheet stays editable.
+Errors propagate: any operation with an error operand yields that error (the leftmost). `#CYCLE!`, `#PARSE!` and `#LIMIT!` are lumi tokens (Excel has no equivalent); a literal cell holding an error token is text. `IF` evaluates only the chosen branch, so an error in the other is not raised. An error cell is written to the table as its token and the sheet stays editable.
 
 ### 3.5 Functions (S1 set, closed)
 
@@ -209,16 +211,16 @@ Errors propagate: any operation with an error operand yields that error (the lef
 | Dates | `DATE(y, m, d)`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `DAYS(end, start)`, `EDATE`, `TODAY()`, `NOW()` |
 
 - Criteria in `COUNTIF`/`SUMIF`: a literal, or a comparison prefix (`">10"`, `"<>x"`); no wildcards in S1.
-- **Dates** use the SPEC-DATES reader and writer: a date is the day count since 1899-12-30 (Excel serial) with a flag; arithmetic on dates is day arithmetic. `TODAY()`/`NOW()` read `ctx.now` and `ctx.tz` (the book's time zone setting). They are the **only** non-pure inputs, and the evaluator MUST take them from `ctx`, never a clock. A sheet containing them is "volatile": it is recalculated on open and at local midnight, never on a timer faster than a minute; their cached values change in git only when a person opens it (decision 5).
+- **Dates** read and write the SPEC-DATES §2 canonical forms: a date is the day count since 1899-12-30 (Excel serial; no 1900 leap-year bug, serials before 1900-03-01 differ from Excel and the vectors say so) with a flag; arithmetic on dates is day arithmetic. `TODAY()`/`NOW()` read `ctx.now` in `ctx.tz` = the book's `timezone` setting (SPEC-DATES §5), never the device zone, so every client and the server agree. They are the **only** non-pure inputs, and the evaluator MUST take them from `ctx`, never a clock. A sheet containing them is "volatile": clients re-render at open and at midnight in `ctx.tz`; the cache is refreshed only when the cache writer runs for another reason (§4.5), never by a timer, so time alone never produces a git change (decision 5). `NOW()` is cached at minute precision.
 - No `INDIRECT`, `OFFSET`, `HYPERLINK`, `WEBSERVICE`, `IMPORT*`, `RAND*`, `EVAL`, array formulas or lambdas, now or later without a spec revision.
 
 ### 3.6 Recalculation
 
 1. Parse every formula once into an AST; build the dependency graph of cells (ranges are edges to a rectangle, not to each cell).
 2. Cross-note refs add nodes `(noteId, address)`. A note is loaded through the session pool when a ref is read; evaluation never writes to a note it did not start from.
-3. Evaluate in topological order; a strongly connected component is `#CYCLE!` for every member. Evaluation of a cell is memoised per recalculation.
+3. Evaluate in topological order; every member of a strongly connected component (including a self-reference, and cycles across notes) is `#CYCLE!`; cells that depend on a cycle get `#CYCLE!` by propagation. Detection is on the static graph (`IF` branches count), so the result never depends on evaluation order. Evaluation of a cell is memoised per recalculation.
 4. **Incremental**: a changed cell marks its transitive dependents dirty; only those are re-evaluated. A full recalc happens on open and after any structural op.
-5. Writing back: only cells whose rendered text changed produce edits (§4.5). Recalculation is idempotent: a second pass over its own output yields no edits.
+5. Writing back is the cache writer's job only (§4.5): only cells whose canonical text changed produce edits. Recalculation is idempotent: a second pass over its own output yields no edits.
 6. Cross-note depth is at most 8 and at most 32 distinct notes per recalculation; beyond that `#LIMIT!`.
 
 ### 3.7 Evaluator interface
@@ -230,11 +232,17 @@ Sheet  = { cells: Cell[][], formulas: {addr: source} }
 Result = { values: {addr: Value}, changed: {addr: text}, deps: {addr: [noteId]} }
 ```
 
-Pure, no I/O: the caller supplies `loader`. The same interface is implemented as `web-client/src/lib/sheets/` (TS), `apple-client/Sources/LumiKit/Sheets/` (Swift) and `spec/go/sheets` vendored into the server and the TUI by `scripts/sync-spec.sh` (Go), as for ops.
+Pure, no I/O: the caller supplies `loader`, scoped to what the evaluating principal may read (§6.1). A CSV note or a plain GFM table loads as a `Sheet` with no formulas; this `Sheet` is the `Table` that SPEC-CHARTS §2 `extract` receives from the same loader. The same interface is implemented as `web-client/src/lib/sheets/` (TS), `apple-client/Sources/LumiKit/Sheets/` (Swift) and `spec/go/sheets` vendored into the server and the TUI by `scripts/sync-spec.sh` (Go), as for ops.
 
 ### 3.8 Canonical value text
 
-The writer is part of the spec because the cache is written to git: numbers print as the shortest round-trip decimal with `.`, no exponent below 1e21, `-0` as `0`, 15 significant digits maximum (as Excel), no thousands separators; `%` values print as the underlying decimal unless the cell was authored with `%` (the format is stored in the cell's own text, not elsewhere); booleans `TRUE`/`FALSE`; dates as ISO `YYYY-MM-DD` (with time `YYYY-MM-DDTHH:mm` only if the value has a fraction); errors as §3.4 tokens.
+The writer is part of the spec because the cache is written to git and must be byte-identical from TS, Swift and Go:
+
+- **Numbers**: round to 15 significant digits (rounding the exact binary64 value, as `%.15g` / `toPrecision(15)`), then strip trailing zeros and a trailing `.`; `.` decimal, no thousands separators; `-0` prints `0`; plain notation for `1e-7 ≤ |x| < 1e21`, otherwise `d.ddde±N` (`1.5e-9`, `2e+21`); not finite is `#NUM!`. So `=0.1+0.2` caches `0.3`.
+- `ROUND(x, n)` rounds half away from zero on that 15-digit decimal form (`ROUND(2.675, 2)` = `2.68`, as Excel), not on the binary value. `SQRT` is IEEE (correctly rounded); `^`/`POWER` with an integer exponent use binary exponentiation, other exponents the host `pow`; differences below the 15th digit vanish in the writer and the vectors avoid ties.
+- A formula result never carries a percent format: `=B2/C2` caches `0.25`; use `TEXT(x, "0%")` for `25%`. Literal cells are never rewritten by recalculation, so an authored `25%` stays.
+- Booleans `TRUE`/`FALSE`; dates `YYYY-MM-DD`, with a time `YYYY-MM-DDTHH:MM` only if the value has a fraction; text as is, with `|` escaped as `\|` and a newline as `<br>`; errors as §3.4 tokens.
+- **Display** is separate: the pt-BR grid shows `1.234,5` and `25/12/2026`-style locale formatting; the file, the Source view, exports and the vectors always hold the canonical text.
 
 ## 4. Editing
 
@@ -242,70 +250,80 @@ The writer is part of the spec because the cache is written to git: numbers prin
 
 A sheet is edited as the **note's text**. The view is a grid over the parsed table and block; every gesture produces one transaction of minimal ranged ops on that text (CRDT protocol §6: never replace-all; the grid reuses `live-text*.ts` and `undo-unit.ts` like Kanban and Canvas). The CRDT carries no cell model, so a TUI in `$EDITOR`, Obsidian or git can edit the same note.
 
-The grid keeps the table **aligned** the way `table-ops` does only when the edit already touches that row; it never realigns the whole table for a one-cell edit (smaller diff). Column padding is therefore not significant: the parser strips it.
+**Padding (deliberate exception to SPEC-LFM §3.15 "what formats").** A cell write (grid input, `sheet.cell.set`, a cache write) replaces only that cell's text and its own trailing padding: the new text is padded to the old cell width when it fits, otherwise the cell simply grows. It never re-pads other rows, and Tab/Enter in the sheet grid do not re-align. Reason: re-aligning a column rewrites every row of it, so two people typing in different rows of one column would rewrite each other's lines (duplicated or lost padding, larger diffs, conflicting hunks in git). The canonical layout of §3.15 is written only by an explicit gesture: `Space | f` (`table.format`), Source-view Tab/Enter (the existing table editor), and structural ops (`sheet.row.*`, `sheet.col.*`, `sheet.sort`), which touch only lines whose text changes. Padding is never significant: the parser strips it.
 
 ### 4.2 Ops (registry entries, `kinds: ["sheet","csv"]` unless noted)
 
-All are planners `plan(text, args, ctx) → {edits, inverse, result}` as SPEC-OPS §4; `scope: note`, `caps: ["note.edit"]`.
+All are planners `plan(text, args, ctx) → {edits, inverse, result}` as SPEC-OPS §4; `scope: note`, `caps: ["note.edit"]` (reads: `note.read`). The registry bump adds the kinds `sheet` (a markdown note that is a sheet by §1.5, as `board` is a markdown note that is a board) and `csv` to SPEC-OPS §3 and §4.2. Names follow the registry's `<area>.<noun>.<verb>` pattern (`canvas.node.add`), so they never clash with a future generic table op. On a sheet, the `Space |` commands of SPEC-KEYMAP §4.2 (`table.row.add`, `table.col.move`, …) dispatch to these ops.
 
 | Op | Args | Edits | `destructive` | Notes |
 |---|---|---|---|---|
-| `cell.set` | `{addr, value}` (`value` starting with `=` sets a formula, otherwise a literal) | the one table cell, plus one line in the block (insert, replace or delete); then dependents' caches | no | `value: ""` clears. Idempotent. |
-| `cell.setMany` | `{cells: [{addr, value}]}` | one hunk per touched row plus block lines | no | paste and fill; one undo unit |
-| `row.insert` | `{at, where: "above"\|"below", count?}` | new table lines; block lines for rows below renumbered | no | same-note refs shift (below) |
-| `row.delete` | `{at, count?}` | removes table lines and their formulas | yes | refs into deleted rows become `#REF!` |
-| `row.move` | `{from, to}` | swaps lines | no | |
-| `col.insert` | `{at, where, count?, header?}` | every row gains a cell; delimiter row; block addresses re-lettered | no | `table-ops` column insert |
-| `col.delete` | `{at, count?}` | as above | yes | refs become `#REF!` |
-| `col.move` | `{from, to}` | | no | |
-| `col.align` | `{at, align}` | delimiter row only | no | maps to `table.col.align` |
-| `sheet.sort` | `{col, order, range?, header: true}` | reorders row lines; block addresses rewritten with the rows | no | stable; text/number/date comparators as §3.4; formulas move with their row and **relative refs are adjusted as if the row moved** |
-| `sheet.filter` | `{col, crit}` | none (view state, kept in the grid) | no | `read: true` in the registry; filters are never written to the file in S1 |
-| `sheet.recalc` | `{}` | cache cells whose value changed | no | origin `op:recalc`, idempotent |
+| `sheet.cell.set` | `{addr, value}` (`value` starting with `=` sets a formula, otherwise a literal) | a literal: the one table cell, plus deleting its block line if it had a formula; a formula: the one block line (insert or replace) only. Never any other cell's cache | no | `value: ""` clears. Idempotent. |
+| `sheet.cell.setMany` | `{cells: [{addr, value}]}` | one hunk per touched row plus block lines | no | paste and fill; one undo unit |
+| `sheet.row.insert` | `{at, where: "above"\|"below", count?}` | new table lines; block lines for rows below renumbered | no | same-note refs shift (below) |
+| `sheet.row.delete` | `{at, count?}` | removes table lines and their formulas | yes | refs into deleted rows become `#REF!` |
+| `sheet.row.move` | `{from, to}` | swaps lines | no | |
+| `sheet.col.insert` | `{at, where, count?, header?}` | every row gains a cell; delimiter row; block addresses re-lettered | no | `table-ops` column insert |
+| `sheet.col.delete` | `{at, count?}` | as above | yes | refs become `#REF!` |
+| `sheet.col.move` | `{from, to}` | | no | |
+| `sheet.col.align` | `{at, align}` | delimiter row only | no | as `table.align` |
+| `sheet.sort` | `{col, order, range?}` | reorders row lines; block lines of moved rows rewritten | no | stable, header stays, empty last; typed comparators of §3.4 (numbers, then text by case-folded code point, …), not the pt-BR guessing of LFM §3.15. A formula moves with its row and its relative row refs shift by the row's displacement (as Excel); refs from other cells into the range are **not** rewritten |
+| `sheet.recalc` | `{}` | cache cells whose canonical text changed | no | the cache writer's planner (§4.5); idempotent |
+| `sheet.read` | `{range?}` | none, `read: true` | no | evaluated typed values plus canonical text, `{header, rows, errors, deps}`; the data source of SPEC-CHARTS and MCP reads |
 | `sheet.import` | `{text, delimiter?, name}` | creates a note (`scope: multi`, `caps: note.create`) | no | §2.4 |
 | `sheet.export` | `{format: "csv", ...}` | `read: true`, returns text | no | §2.4 |
 | `sheet.pivot.set` | `{definition}` | the pivot block (§5) | no | |
+| `sheet.pivot.materialize` | `{block, target: "below"\|"note"}` | a plain GFM table (§5) | no | `note` target: `scope: multi`, `note.create` |
 
-**Reference rewriting.** For `row.*`, `col.*` and `sheet.sort`, every same-note reference in the block (and in any pivot definition) is rewritten in the same edit set so the inverse restores both. Rules: a ref moves with its target; a range grows or shrinks with inserts and deletes inside it; a ref to a deleted cell is written as `#REF!`; `$` markers are preserved. Fill/copy of a formula (`cell.setMany` from the UI) shifts relative refs like Excel and leaves `$` parts.
+Filtering is view state in the grid, not an op, and is never written to the file in S1.
+
+**Reference rewriting.** For `sheet.row.*` and `sheet.col.*` (sort: see its row above), every same-note reference in the block (and in any pivot definition) is rewritten in the same edit set so the inverse restores both. Rules: a ref moves with its target; a range grows or shrinks with inserts and deletes inside it; a ref to a deleted cell is written as `#REF!`; `$` markers are preserved. Fill/copy of a formula (`sheet.cell.setMany` from the UI) shifts relative refs like Excel and leaves `$` parts. A structural op renumbers every block line below the change, so its diff grows with the formula count. Known limitation of positional refs in shared text: a formula written concurrently with a structural op by another person (offline, or in the same instant) keeps the address it was typed against, and the person who wrote it fixes it (the evaluated value is visible at once).
 
 **Addresses in ops** use A1 (`D2`); the registry `$defs` adds `cellAddr`, `rangeAddr`, `colRef`. Errors use SPEC-OPS §6 codes plus `sheet.bad_address`, `sheet.out_of_range`, `sheet.not_a_sheet`.
 
 ### 4.3 One example
 
 ```
-cell.set {"addr":"B2","value":"4"}
-  table line 2:  | Papel  |   3 |  12.5 |   37.5 |   →   | Papel  |   4 |  12.5 |   50 |
-  edits (UTF-16 offsets into the note):
-    { from: <B2 text>, to: <B2 end>, insert: "4" }
-    { from: <D2 text>, to: <D2 end>, insert: "50" }     // recalc of D2
-    { from: <D4 text>, to: <D4 end>, insert: "130" }    // D4 = SUM(D2:D3)
-  inverse: the same three, with the old texts
-  result: { changed: ["B2","D2","D4"] }
+sheet.cell.set {"addr":"B2","value":"4"}          (web client, origin lumi:op, one undo unit)
+  | Papel | 3   | 12.5  | 37.5  |   →   | Papel | 4   | 12.5  | 37.5  |
+  edits (UTF-16 offsets into the note): { from: <B2>, to: <B2>+1, insert: "4" }
+  inverse: the same, with "3"
+  result: { changed: ["B2"], dirty: ["D2","D4"] }   the grid shows D2 = 50, D4 = 130 at once
+
+sheet.recalc {}                                      (server cache writer, ~2 s later, origin op:recalc)
+  | Papel | 4   | 12.5  | 50    |      | Soma  |     |       | 130   |
+  edits: "37.5" → "50" (padded to width 5), "117.5" → "130"
 ```
 
-Three small hunks, no realign, no block change. Padding is left as the author wrote it.
+One hunk from the person, two from the writer; no realign, no block change.
 
 ### 4.4 Keyboard
 
-The sheet reuses SPEC-KEYMAP §4.2 verbatim inside the grid and the source table: `Tab`/`Shift-Tab`/`Enter` move between cells, `Space | o/O d y j/k h/l a/i < = > s/S` map to `row.insert`, `row.delete`, row duplicate, moves, `col.insert`, `col.align`, `sheet.sort`. Additions (same group, so SPEC-KEYMAP and `spec/vectors/keymap` change together):
+The sheet reuses SPEC-KEYMAP §4.2 verbatim inside the grid and the source table: `Tab`/`Shift-Tab`/`Enter` move between cells (no re-align in the grid, §4.1), `Space | o/O d y j/k a/i D h/l < = > s/S f` map to `sheet.row.insert`, `sheet.row.delete`, row duplicate (`sheet.cell.setMany` on a new row), `sheet.row.move`, `sheet.col.insert`, `sheet.col.delete`, `sheet.col.move`, `sheet.col.align`, `sheet.sort` and `table.format`. Additions use only keys free in that group (`f` is already `table.format`); SPEC-KEYMAP and `spec/vectors/keymap` change together:
 
 | Keys | Mode | Op | Notes |
 |---|---|---|---|
-| `Space | r` | table in a sheet | `sheet.recalc` | |
-| `Space | f` | | `sheet.filter` prompt | view only |
-| `Space | p` | | `sheet.pivot.set` dialog | |
-| `Space | e` | | export | |
+| `Space \| r` | N (table, sheet) | re-evaluate now; in a local or sealed book also `sheet.recalc` (§4.5) | |
+| `Space \| /` | N (table, sheet) | filter prompt | view only |
+| `Space \| p` | N (table, sheet) | `sheet.pivot.set` dialog | |
+| `Space \| e` | N (table, sheet) | `sheet.export` | |
 | `=` | grid, cell focused | enter formula editing | the formula bar is a one-line editor with vim insert/normal, `Esc` commits to the cell |
-| `Ctrl-a` / `Ctrl-x` on a number | | `cell.set` +1/−1 | as vim |
+| `Ctrl-a` / `Ctrl-x` on a number | grid | `sheet.cell.set` +1/−1 | as vim |
 
 The grid is keyboard-complete: `hjkl` cell cursor, `0`/`$` row start/end, `gg`/`G` column ends, counts, `i`/`a`/`Enter` edit, `x`/`d` clear, `y`/`p` copy and paste a rectangle (`v` visual selection), `u` undo. The mouse has click, drag-select and a fill handle. Reduce Motion rules of DESIGN-LANGUAGE apply to any cell flash.
 
-### 4.5 Undo and origins
+### 4.5 Cache writer, undo and origins
 
-- One gesture is one undo unit: the multi-hunk edit including its recalculated caches (`undo-unit.ts`). Undo restores formulas and values together and only reverts the user's own edits (CRDT protocol §6).
-- Edits made by an op carry origin `lumi:op` on the live path, `op:<client>` headless, `ai:<runtime>` for agents (SPEC-OPS §10.5). The automatic cache rewrite carries `op:recalc`; it is **not** an undo unit by itself (it rides the unit of the edit that caused it) but when it fires on open it is a separate unit that undo can revert only for the person who opened it.
-- Two people editing different cells merge as two ranged edits in different table lines. Two people editing the same cell merge as the CRDT does for text; the cache is then re-derived by whoever recalculates first, and the cache write is idempotent so concurrent recalcs converge.
-- Headless writes (agents, CLI) go through `POST /ops` and the changeset system; `sheet.*` row/col deletes are `destructive` and wait for human approval for `lpk_` agents (SPEC-AI).
+The cache is derived data in shared text. If every client wrote it, two clients recalculating the same cell concurrently would each replace `37.5` with `50`, and the CRDT keeps both inserts (`5050`); clients with different inputs (a cross-note source one of them has not synced, `TODAY()` across midnight) would overwrite each other forever, and every Viewer opening a sheet would produce writes. So:
+
+1. **Clients never write formula caches on the live path.** A gesture writes only what the person changed (a literal cell, a block line, a structure). The grid shows evaluated values immediately; a formula cell's cache is never read by a client that can evaluate it.
+2. **Bound books: the server is the single cache writer per note.** The `wsync` hub holds the note's doc; when the note has been quiet for the FS-mirror debounce (about 2 s) after any update whose origin is not `op:recalc`, it runs the Go evaluator (`spec/go/sheets`) as the book (cross-note refs within the book), plans `sheet.recalc` and applies the edits in one transaction with origin `op:recalc`, before the FS mirror writes, so the file on disk and in git carries fresh caches. Its own update does not re-trigger it, and a second pass is empty (idempotent), so there is no feedback loop. The same applies after `/ops`, `/diff` (TUI) and `fswatch` merges, which reach the same doc. Server SHOULD also re-cache sheets of the book whose cross-note `deps` include the flushed note (at most 32 per flush). `op:recalc` is added to SPEC-OPS §10.5 as a server-only origin; no credential can claim it.
+3. **Local-only books**: the one client is the only writer; it applies `sheet.recalc` on the same idle debounce with an origin its UndoManager does not track.
+4. **Sealed books**: the server cannot evaluate, and automatic client writes would race. Caches are written only by an explicit `Space | r` (`sheet.recalc` by one person) and by export. Between those the file's caches may be stale; lumi views are not (rule 1).
+5. **Residual race**: a person typing a literal into a formula cell while the writer replaces that cell's cache can merge both texts; the person sees the merged literal at once and undoes or retypes. The debounce makes this window small.
+6. **Undo.** One gesture is one undo unit (`undo-unit.ts`) and only reverts the user's own edits (CRDT protocol §6). Cache writes are never in anyone's undo stack; after an undo the writer re-derives the caches.
+7. **Origins.** Edits made by an op carry `lumi:op` on the live path and `op:<client>` / `ai:<runtime>` headless (SPEC-OPS §10.5); cache writes carry `op:recalc`. Headless writes (agents, CLI) go through `POST /ops` and changesets; `sheet.row.delete` and `sheet.col.delete` are `destructive` and wait for human approval for `lpk_` agents (SPEC-AI).
+8. **Concurrency summary.** Different cells: disjoint ranged edits, merged by the CRDT, one cache write afterwards. Same cell: CRDT text merge, as for any text. A formula edited while someone edits values: the block line and the table cells are disjoint ranges; the writer evaluates the merged state once.
 
 ## 5. Pivot tables
 
@@ -313,20 +331,20 @@ A pivot is a **definition block** and a **computed, read-only output**.
 
 ````markdown
 ```lumi-pivot
-source: Orçamento            # a [[note]] sheet or csv, or "." for this note
+source: "[[Orçamento]]"      # a sheet, csv or table note of this book (quoted: YAML), or "." for this note
 rows: [Categoria]
 cols: [Mês]
 values:
   - {field: Total, agg: sum}
   - {field: Item, agg: count}
-filter: "Qtd > 0"
+filter: "{Qtd} > 0"
 sort: {by: Total, order: desc}
 ```
 ````
 
 - **Definition**: the block is YAML (strict subset: scalars, flow lists and maps, no anchors), at most 16 KB. Fields name header texts of the source (case-sensitive). `agg` is one of `sum`, `count`, `avg`, `min`, `max`, `countd`. `filter` uses the formula language over header names in braces (`{Qtd} > 0`) and is validated with the same parser.
 - **Output**: computed, never stored in the CRDT as cells. A pivot is rendered in the view under the sheet as a read-only table (with totals row and column). The Source view shows only the block. `sheet.export` of a pivot exports the computed table.
-- **Materialise**: an explicit op `pivot.materialize` writes the current output as a plain GFM table in a new note (or below the block). That table is then ordinary markdown that no longer updates.
+- **Materialise**: an explicit op `sheet.pivot.materialize` writes the current output as a plain GFM table in a new note (or below the block). That table is then ordinary markdown that no longer updates.
 - **Pivot on a CSV source** works the same; `source` may be a `.csv` note.
 - Evaluation uses the same evaluator package and the same limits (§6); results are deterministic (groups ordered by `sort`, then by first appearance). Vectors live in `spec/vectors/sheets/pivot.json`.
 - The pivot is a **note view feature**, so Apple and web render it; the TUI shows the output as a table preview (§7).
@@ -340,10 +358,10 @@ sort: {by: Total, order: desc}
 2. **No network, no filesystem.** Functions that fetch (`WEBSERVICE`, `IMPORTDATA`, `HYPERLINK`) do not exist. The only cross-document read is a `[[note]]!A1` resolved by the host through `loader` for a note the **current user can already read**. A cross-note ref to a note without `note.read` is `#REF!`, not a leak: the error carries no title or size.
 3. **No external links.** A cell is text; `=HYPERLINK` is absent; a literal URL in a cell renders under the normal markdown link rules (sanitised by DOMPurify), never auto-fetched. Favicons go through the existing proxy only.
 4. **CSV injection.** Import never promotes a text cell starting with `=`, `+`, `-` or `@` to a formula (§2.4); export protects on request (§2.4).
-5. **Agents and taint.** A formula written by an agent is a write like any other; `cell.set` with a cross-note ref by an `lpk_` token is "tainted" by the other note's content (SPEC-AI) when the target is outside the token's scope: the ref is `#REF!` for that run.
+5. **Agents and taint.** A formula written by an agent is a write like any other. Evaluation during an `lpk_` run uses a loader limited to the token's scope: a cross-note ref outside it is `#REF!` for that run, and values read from other notes taint the run as any read does (SPEC-AI).
 6. **Sealed books.** A sealed book's sheets are evaluated on the client only; the server never sees formulas or values, and `/ops` on a sealed book is refused as for any note op.
-7. **Publish mirrors** serve the markdown with cached values; formulas blocks are included only if the owner's publish scope includes them (default: stripped, values stay). The public reader never evaluates.
-8. **Privacy.** Cross-note refs and pivots leak nothing a reader cannot read directly: evaluation always runs as the viewing user.
+7. **Publish mirrors** serve the markdown with cached values; formulas blocks are included only if the owner's publish scope includes them (default: stripped, values stay). The public reader never evaluates. A cached cell whose formula reads a note **outside** the publish scope is published as `#REF!` (home applies this in the same filter that strips the block), so the cache cannot leak an unpublished note.
+8. **Privacy.** Cross-note refs resolve inside one book, and book roles grant `note.read` book-wide, so a cache written by the server exposes nothing a reader of the sheet could not read directly. Client-side evaluation runs as the viewing user; pivots likewise.
 
 ### 6.2 Limits (normative defaults; book settings may lower, never raise)
 
@@ -352,7 +370,7 @@ sort: {by: Total, order: desc}
 | Rows per sheet note | 5 000 (hard 10 000) |
 | Columns | 52 (`A`..`AZ`; hard 702) |
 | Cells | 100 000 |
-| Note size for a sheet | 1 MB (the server's per-note limit is the cap) |
+| Note size for a sheet | 1 MB (below the server's 4 MiB `domain.MaxNoteBodyBytes`) |
 | Formulas per sheet | 5 000 |
 | Formula source length | 1 000 characters |
 | AST depth | 64 |
@@ -374,7 +392,8 @@ New rows for `docs/PERF-BUDGETS.md` §3 (tier **warn** until two stable weeks, t
 | Full recalc on open, 5 000 rows, 5 000 formulas | p95 ≤ 120 ms web, ≤ 80 ms Mac, ≤ 150 ms TUI/Go |
 | Incremental recalc after a cell edit | p95 ≤ 5 ms for ≤ 100 dependents |
 | Open a sheet to first paint, 5 000 rows | ≤ 250 ms (grid virtualised: rows in view plus 2 screens) |
-| Idle | 0 frames; no timers except the volatile-date midnight tick |
+| Idle | 0 frames; no timers except the volatile-date midnight re-render (no write) |
+| Server cache writer | ≤ 20 ms p95 per flush of a 1 000-formula sheet; never on the WS fan-out path |
 | Bundle | evaluator + grid in one lazy chunk; ≤ 35 KB gzip for the evaluator; the editor chunk is not loaded for a note without the block |
 
 ## 7. Clients, waves and tests
@@ -385,8 +404,8 @@ New rows for `docs/PERF-BUDGETS.md` §3 (tier **warn** until two stable weeks, t
 |---|---|
 | Web | full: grid view, source view, formula bar, ops, pivot view, CSV open/edit/import/export, hover preview of a cross-note ref (`[[x]]!A1` shows the value) |
 | Apple (Mac first) | full, same keys; TextKit 2 source view; SwiftUI grid; L10n pt-BR/en |
-| TUI | read: renders the table with evaluated values, shows `#ERR` tokens; `lumi sheet get <note> [A1:B3]`, `lumi sheet set <note> A1 <value>`, `lumi sheet recalc`, `lumi sheet export`; grid view with `hjkl` and `i` to edit a cell; no pivot authoring (it renders the output); no drag/fill. Uses the Go evaluator and `/ops` (REST-only client) |
-| Server | evaluates for `sheet.recalc`, `/ops`, `lumi-cli`, MCP tools and search; never stores a second copy of values |
+| TUI | read: renders the table with evaluated values, shows §3.4 error tokens; `lumi sheet get <note> [A1:B3]`, `lumi sheet set <note> A1 <value>`, `lumi sheet recalc`, `lumi sheet export`; grid view with `hjkl` and `i` to edit a cell; no pivot authoring (it renders the output); no drag/fill. Uses the Go evaluator and `/ops` (REST-only client) |
+| Server | the cache writer for bound books (§4.5); evaluates for `/ops` (`sheet.read`, `sheet.recalc`), `lumi-cli` and MCP tools; never stores a second copy of values (the table is the only copy) |
 | Public reader | cached values only |
 
 Searching a sheet indexes the cached table text (the markdown is the index); `Space s` search needs no change.
@@ -394,16 +413,16 @@ Searching a sheet indexes the cached table text (the markdown is the index); `Sp
 ### 7.2 Waves
 
 - **S0 spec and vectors.** This document, `spec/vectors/sheets` (parse, coerce, each function, errors, cycles, cross-note, canonical writer, ref rewriting on each structural op, pivot), Go reference evaluator in `spec/go/sheets`, registry entries and `ops.vectors` cases. Keymap rows.
-- **S1 web.** TS evaluator, sheet note view, `cell.*`/`row.*`/`col.*`/`sheet.sort`/`recalc`, undo units, cross-note refs, CSV note kind with byte preservation, import/export, perf rows.
+- **S1 web and server writer.** Server: `csv` note kind, the §4.5 cache writer and `op:recalc` (the Go evaluator already exists from S0). Web: TS evaluator, sheet note view, `sheet.cell.*`/`sheet.row.*`/`sheet.col.*`/`sheet.sort`/`recalc`, undo units, cross-note refs, CSV note kind with byte preservation, import/export, perf rows.
 - **S2 Mac.** Swift evaluator, grid, keys, CSV, L10n.
-- **S3 server and TUI.** Go evaluator in `/ops` and `lumi sheet`, TUI grid, MCP tools from the registry, `lpk_` allowlist entries for `cell.*`.
+- **S3 server ops and TUI.** Sheet ops in `/ops` and `lumi sheet`, TUI grid, MCP tools from the registry, `lpk_` allowlist entries for `sheet.cell.*`.
 - **S4 pivot and charts hand-off.** `lumi-pivot` block and view; expose `sheet.read {range}` (typed values) as the single data source charts consume (the "Gráficos" item); ranges are the chart's data binding.
 - **S5 extras (each needs a decision):** `VLOOKUP` approximate, named columns, conditional formats, filters saved in the file.
 
 ### 7.3 Tests
 
 - **Vectors first**: each case `{sheet text, args, expected text|values|errors}`; a language is conformant when every vector passes; the TS, Swift and Go runners are in CI (web `sheets.vectors.test.ts` skipping without `spec/` as `ops.vectors.test.ts` does; `swift test`; `go test ./...`).
-- **Property tests**: recalc idempotence (second pass is empty), ref rewriting round-trip (op then inverse is byte-identical), CSV parse/serialise identity on unmodified records, sort stability.
+- **Property tests**: recalc idempotence (second pass is empty), convergence (two Yjs replicas editing different cells and the same cell, then one writer pass: identical text, no doubled caches), ref rewriting round-trip (op then inverse is byte-identical), CSV parse/serialise identity on unmodified records, sort stability.
 - **Fuzz**: formula parser and CSV tokenizer on random bytes: never panics, never exceeds limits.
 - **Security tests**: CSV injection import/export, cross-note read without `note.read`, tainted `lpk_` writes, cycle across notes, limit hits equal in all three languages.
 - **Interop fixtures**: a sheet opened in Obsidian and GitHub renders as a table (checked by the LFM `tables` vectors); a CSV from Excel (BOM, `;`, `\r\n`) round-trips byte-identically with one cell edited.
@@ -415,11 +434,12 @@ Status 2026-12-06: the recommended options below are adopted as defaults until t
 
 1. **Sheet format.** Options: (a) csv + sidecar, (b) markdown table + `lumi-formulas` block, (c) inline `.sheet.csv`. **Recommended: (b).**
 2. **Header row and A1.** Options: row 1 is the header (A1 is a header cell) / row 1 is the first body row and the header is outside the grid. **Recommended: the header is row 1, as in the file the user sees.**
-3. **CSV as note or attachment.** Options: always a note, always an attachment, note up to a size. **Recommended: a `csv` note up to 2 MB, an attachment (read-only preview) above.**
-4. **Cell editing on a hand-edited cached value.** Options: evaluator wins silently, evaluator wins with a one-time notice, hand value becomes a literal and drops the formula. **Recommended: evaluator wins with a one-time notice.**
-5. **Volatile date functions (`TODAY`, `NOW`).** Options: allow with recalc on open only, allow with a midnight tick, forbid in S1. **Recommended: allow, recalc on open and at local midnight, and mark the sheet volatile.**
+3. **CSV as note or attachment.** Options: always a note, always an attachment, note up to a size. **Recommended: a `csv` note up to 2 MB and valid UTF-8, an attachment (read-only preview) otherwise.**
+4. **Cell editing on a hand-edited cached value.** Options: evaluator wins silently, evaluator wins with a one-time notice, hand value becomes a literal and drops the formula. **Recommended: evaluator wins with a one-time notice** (the overwrite is the next cache write, §4.5, never an on-open write).
+5. **Volatile date functions (`TODAY`, `NOW`).** Options: allow with recalc on open only, allow with a midnight tick, forbid in S1. **Recommended: allow; views re-render at open and at midnight in the book's timezone, but the cache is refreshed only when the note is written for another reason (no timer writes, no daily git churn); mark the sheet volatile.**
 6. **Named columns (`[Preço]`) in formulas.** Options: S1, later, never. **Recommended: later (S5); A1 refs only in S1.**
 7. **Cross-note ref stability.** Options: positional only with a "may have changed" chip, rewrite on the other note's structural change, refer by header name. **Recommended: positional with the chip; rewriting across notes needs a multi-note transaction that offline replicas cannot guarantee.**
 8. **Formulas in publish mirrors.** Options: strip formulas and publish values, publish both, publish nothing. **Recommended: strip formulas, publish cached values.**
-9. **Argument separator and locale.** Options: store `,` and accept `;` in pt-BR UI, store per-locale, `;` only. **Recommended: store `,`, accept `;` while typing.**
+9. **Argument separator and locale.** Options: store `,` and accept `;` in pt-BR UI, store per-locale, `;` only. **Recommended: store the invariant form (`,` separator, `.` decimal) and show/accept the localised form (`;`, `,` decimal) in the pt-BR formula bar and grid; per-locale storage would make the same file mean different things.**
 10. **TUI scope.** Options: read only, read plus simple edit, full grid. **Recommended: read plus single-cell edit and `lumi sheet` commands; no pivot authoring.**
+11. **Who writes cached values.** Options: every client recalculates and writes (the first draft of this spec), the server is the single writer per note, no stored cache (formula cells empty in the file). **Recommended: the server as single writer for bound books, the sole client for local books, explicit only for sealed books (§4.5).** Every-client writing duplicates concurrent cache text in the CRDT and loops between clients with different inputs; no stored cache loses the "readable without lumi" property that chose format (b).

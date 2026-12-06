@@ -99,9 +99,9 @@ New queries are added only through a registry entry with a vector; a client MUST
 
 1. `extract(def, loader, ctx) → Chart | {error}` is pure: the caller supplies `loader(ref) → Table | null` (sheet cells, CSV rows, GFM table, query result), exactly the `loader` of SPEC-SHEETS §3.7, plus `ctx {now, tz, locale}`.
 2. Sheet and pivot sources go through the **same evaluator package** as the sheets (`web-client/src/lib/sheets/`, `apple-client/Sources/LumiKit/Sheets/`, `spec/go/sheets`); charts add `charts/extract` beside it (`lib/charts/`, `LumiKit/Charts/`, `spec/go/charts`, vendored by `scripts/sync-spec.sh`). No second parser for cells, dates or numbers.
-3. Number and date reading follow SPEC-SHEETS §3.4 and SPEC-DATES §1 (locale never changes a stored value; `1.234,5` is read only when `locale` says so and the column is consistently so).
+3. Number and date reading follow SPEC-SHEETS §3.4 and SPEC-DATES §1 (locale never changes a stored value). Sheet cells are read only by SPEC-SHEETS §3.4, never by locale; for plain GFM tables and CSV sources only, `1.234,5` is read when `locale` says so and the column is consistently so.
 4. Determinism: groups order by `sort`, then first appearance; floats are rounded to 12 significant digits before output; `now` is only read by `agenda.count` and `sprint.burndown` and is part of the vector input.
-5. A chart over a sheet reads cached values when the sheet has not been evaluated in this session and the cache is trusted (SPEC-SHEETS §1.5 rule 6); otherwise it evaluates. Either way the result is identical for a consistent sheet.
+5. A chart over a sheet evaluates it (SPEC-SHEETS §1.5 rule 1: lumi never reads a formula cell's cache when it can evaluate). Cached values are used only where evaluation is impossible (a limit hit, the public reader); they may lag the formulas until the next cache write (SPEC-SHEETS §4.5).
 6. Dependencies are reported (`deps: [noteId]`), so a live chart re-extracts only when a source note changes (coalesced to one frame, ≤ 1 per 100 ms).
 
 ## 3. Normalised series JSON
@@ -184,7 +184,7 @@ New queries are added only through a registry entry with a vector; a client MUST
 
 ### 8.1 Op
 
-One registry entry (`lumi-ops/1`, `kinds: ["md","sheet"]`, `scope: note`, `caps: ["note.edit"]`, `destructive: false`):
+One registry entry (`lumi-ops/1`, `kinds: ["markdown","sheet"]`, `scope: note`, `caps: ["note.edit"]`, `destructive: false`):
 
 | Op | Args | Edits |
 |---|---|---|
