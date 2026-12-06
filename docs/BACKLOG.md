@@ -96,6 +96,19 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
   - se possível, um arquivo de configurações compartilhado no Mac entre app e TUI, como já acontece com `books.yaml`.
 - **Organização:** juntar coisas que hoje estão espalhadas, como IA, tokens de agente, calendário ICS, temas, `.vimrc`, Reduzir movimento e idioma.
 
+## Projetos v2
+
+Pedido do dono (2026-12-06): o sistema de projetos está confuso e pouco intuitivo.
+
+- **Mais minimalista e explícito:** menos conceitos, menos abas (de seis para quatro visões: Lista, Quadro, Árvore, Roadmap).
+- **Backlog dentro do projeto:** controle e gestão do backlog na própria tela, com ordem por `rank`, sem quadros guardados.
+- **Issue em mais de um projeto:** uma issue vive uma vez e aparece em vários projetos (por exemplo "Configurações S3" em web, Apple, TUI e servidor).
+- **Visão geral opcional:** um projeto que mostra todos os outros, que "pode ser habilitado" por livro.
+- **Hierarquia:** pai e filho (épico, feature, tarefa).
+- **Tipos de issue:** feature, bug, chore e outros, num registro pequeno configurável por livro.
+- **O próprio lumi como projetos:** um projeto por componente (servidor/API, web, admin, TUI, Apple/macOS, spec, site) mais um geral.
+- **Spec:** `docs/SPEC-PROJECTS-V2.md` (decisões abertas no fim: formato do arquivo, layout de pastas e armazenamento do rank).
+
 ## Portal de admin
 
 Spec: `docs/SPEC-ADMIN.md`.
