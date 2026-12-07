@@ -297,3 +297,15 @@ Ideias iniciais:
 - **Visual:** o mesmo da linguagem de design, com animação de entrada e temas.
 - **Clientes:** web e Mac. O TUI mostra o gráfico em caracteres (sparklines e barras).
 - **Spec:** `docs/SPEC-CHARTS.md`.
+
+## Lançamento: site, instalação e downloads
+
+Pedido de 2026-12-07. Épico LUMI-146 no livro do projeto, com as sub-issues abaixo.
+
+- **Release nova com a build mais recente:** DMG universal, binários do terminal e `SHA256SUMS.txt`, no GitHub e no Gitea.
+- **Instalador de uma linha para o terminal:** `curl -fsSL …/install.sh | sh` em macOS e Linux (Debian/Ubuntu, Arch, openSUSE, Fedora), e `irm …/install.ps1 | iex` no Windows. Detecta sistema e arquitetura, baixa da release, confere o SHA256, instala em `~/.local/bin` (ou `%LOCALAPPDATA%`) sem sudo e avisa do PATH.
+- **Pacotes nativos:** Homebrew tap, AUR, `.deb`/`.rpm` (nfpm ou goreleaser), Scoop e winget.
+- **Imagens Docker públicas** do servidor e da web no GHCR (grátis para imagens públicas), multi-arquitetura, com um `compose.yaml` de exemplo para auto-hospedar.
+- **Página de downloads:** comando de instalação por sistema, DMG, Docker e link para a doc de instalação do servidor.
+- **Landing:** versões e recursos atuais, e correção dos problemas.
+- **READMEs** de todos os repositórios: instalação, recursos e links.
