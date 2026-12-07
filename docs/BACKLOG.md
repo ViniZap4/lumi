@@ -325,3 +325,13 @@ Pedido de 2026-12-07: o lumi deve servir bem a empresas com vários times, tanto
 - **Portal de admin com controle total** (LUMI-163): usuários, grupos, livros, matriz de acesso, SSO, federação, sessões e políticas.
 - **Auditoria e LGPD** (LUMI-164): exportação e retenção de logs, exportação e exclusão de dados por usuário, relatórios de acesso.
 - **Clientes** (LUMI-165): nível de acesso visível, selo de somente leitura, livros por grupo na Início.
+
+## Pedidos de 2026-12-07 (tarde)
+
+Detalhe e status no livro do projeto.
+
+- **Cartão de prévia (hover), épico LUMI-175:** não fecha ao clicar no link e fica na tela nova; às vezes aparecem dois (o antigo continua); continua aberto ao rolar. Primeiro as regras do ciclo de vida na spec (um só por janela; fecha ao navegar, rolar, digitar, Esc e ao sair do link e do cartão), depois visual e ações novos (tipo e ícone, propriedades, abrir, abrir ao lado, copiar link, fixar; atraso e tamanho configuráveis).
+- **Modelo de issue (épico LUMI-142):** issue simples (só título) fica inline na nota do pai ou do backlog raiz e vira nota própria quando cresce; uma issue pode ter várias notas de apoio; issue com filhas mostra um Quadro delas na própria nota; subprojetos com progresso somado. Precisa de emenda na SPEC-PROJECTS-V2 e revisão Opus.
+- **Prévias no explorador:** projeto com resumo vivo (status, progresso, ciclo, próximas issues, bugs), Visão geral com um cartão por projeto, issue/ciclo/release com propriedades em vez do markdown cru.
+- **Projetos:** coluna Backlog recolhida esconde até o resultado da busca (bug p1); pastas de issues com granularidade por livro (`issues.shard: day|month|year`) e `relocate --from any`; ciclos (sprints) sem tela de planejamento, sem gestão de ciclos na interface e sem burndown.
+- **Leitura:** links relativos dentro de tabela (texto em código, destino pasta) não abrem.
