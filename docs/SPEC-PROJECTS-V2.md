@@ -222,7 +222,7 @@ A project opens like a file (v1 P21 holds): a `lumi: project` note is the regist
 
 ```
 ┌ Web · ativo · 42 abertas · ciclo 2026-12 sem 2 ──────────────  ┐
-│ Lista  Quadro  Árvore  Roadmap      / type:bug status:open  [×] │
+│ Issues  Roadmap     Lista·Quadro·Árvore  / type:bug status:open [×] │
 ├──────────────────────────────────────────────────────────────── ┤
 │ ◐ LUMI-41  S3 Escopo de conta   feature  Web Server Apple  p1  5 │
 │ ○ LUMI-42  Cache de ícones      chore    Web                     │
@@ -231,6 +231,8 @@ A project opens like a file (v1 P21 holds): a `lumi: project` note is the regist
 ```
 
 ### 6.1 Views and filter
+
+**Issues and its displays (owner 2026-12-06, [`SPEC-NAVEGACAO.md`](./SPEC-NAVEGACAO.md) §2).** The header has two tabs, **Issues** and **Roadmap**; Lista, Quadro and Árvore below are three *displays* of Issues, chosen with a segmented control and `v` (cycle), remembered per project and per device, sharing one filter, lens, grouping and cursor. `1`-`4`, `]v`/`[v` and `Space P l/k/t/r/v` keep working (the digits as aliases for one release). A fullscreen issue opened from here, and a display change, are history entries (back returns to the board, SPEC-NAVEGACAO §1); `Tab` opens the issue in the floating panel (§4 there).
 
 | View | Shows | Source |
 |---|---|---|

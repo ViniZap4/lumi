@@ -78,6 +78,7 @@ Status: draft, 2026-11-24. Applies to web, Apple (macOS first) and TUI. The owne
   - `Ctrl-w =` equalises;
   - `Ctrl-h/j/k/l` and `Ctrl-w h/j/k/l/w/p` move between panes (already shipped).
 - The source+preview split shipped earlier is one kind of pane pair.
+- **History, panel, windows** (owner 2026-12-06, [`SPEC-NAVEGACAO.md`](./SPEC-NAVEGACAO.md)): every pane has its own back/forward history (`Ctrl-o`/`Ctrl-i`, `⌘[`/`⌘]`, `Alt-←/→`, mouse buttons; a new split starts with a copy of its source pane's history); a floating side panel previews a card or issue; new windows start calm with their own layout.
 - **Following links:**
   - `gf` or `Enter` on a link opens it in the current pane;
   - `Ctrl-w f` or `Ctrl-w Enter` open it in a vertical split;
@@ -185,6 +186,7 @@ Kanban and canvas notes have three modes, like markdown notes: **Reading | Edit 
   - On Linux and Windows it opens the web client URL for the book/note in the default browser.
   - `lumi open --web` forces the web.
 - **The Apple app registers `lumi://`.** It validates every parameter (known account and book only, no path traversal; unknown ⇒ shows an error, never auto-adds accounts or servers) and opens the book/note.
+- **Loose files** (owner 2026-12-06, SPEC-NAVEGACAO §7): `lumi open <path>` takes a file or folder path (`./`, `/`, `../`, `~/`, or an existing `.md`), `--book` forces the old meaning; on macOS it uses `open -a Lumi <path>`, and `lumi://open?file=`/`dir=` are always confirmed. A loose file opens in a bookless window and never registers a book.
 - **Web:** routes `/#/b/<vault>/n/<note-id>` (or the existing router's equivalent) deep-link to a note.
 
 ## 9. TUI parity

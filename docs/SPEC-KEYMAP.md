@@ -39,11 +39,12 @@ Machine-readable copies in `lumi-spec`:
 | `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web and Apple, the TUI later); `j/k`, `Enter`, `Esc` keep their `books` meaning; `p` and, on Apple since L2 (2026-12-06), `m`/`.` (the per-book menu) are the keys added so far. Inside the open menu `j/k`, `Enter` and each entry's own letter act (`o` open, `u` link, `p` people, `r` rename, `s` switch server, `x` unlink/remove with an inline confirm: `Enter`/`y` confirms, anything else cancels); `Esc` backs out one level (confirm, menu, screen). `s` (servers), the direct `u`/`x` keys and the `gs` landing come later |
 | `settings` | Se | the settings screen (SPEC-SETTINGS §7; all clients, wave S2); `state.stepper` = the inline number stepper is open |
 | `reading` | Rd | a reading mode is open (assisted reading, SPEC-LEITURA §6; all clients, wave R0); the leader is suspended there (E13) |
+| `panel` | Pn | the floating issue/card panel while it has keyboard focus (SPEC-NAVEGACAO §4; all clients) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
 
-A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused, `tab` in the project view, `project: true` on a project board: a project's backlog or sprint).
+A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues view, `panel: true` while the floating panel is open, `jumps: true` while the vim jumplist has an older/newer entry in the buffer, `selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused, `tab` in the project view, `project: true` on a project board: a project's backlog or sprint).
 
 ## 3. Leader, which-key, chords
 
@@ -81,6 +82,9 @@ A case may add a `state` (`selection: true|false` on canvas, `whichkey: false` w
 | `Space p` | split preview | exists |
 | `Space v r` | ler com foco: opens the reading mode (`reading.enter`, last mode) | `reader`, `preview`, `editor.normal`; SPEC-LEITURA §6; `v` is the "ver" group shared with SPEC-SLIDES `Space v f`; also `:ler`, `:read` and the palette. Inside the mode `1` to `4` pick Foco, RSVP, Voz, Ritmo |
 | `Space ?` | searchable keymap | |
+| `Space [` / `Space ]` | back / forward in the pane's history (`nav.back`, `nav.forward`) | SPEC-NAVEGACAO §1; the TUI's forward key (a terminal sends `Tab` for `Ctrl-i`) |
+| `Space h` / `Space H` | hint mode / hint mode opening in a split (`hints.start`) | **editor Normal/Visual only**, where `f`/`F` are vim's; SPEC-NAVEGACAO §3.1. Elsewhere `f`/`F` |
+| `Space w N` / `Space w T` | new window / open this note in a new window | aliases of `<C-w> N` / `<C-w> T`; web (new tab) and Mac; SPEC-NAVEGACAO §5 |
 
 AI entries never show when AI is unconfigured (no upsell, no disabled items); `ga`, `gA` and `Space a` then show the legend line *"IA não configurada · :settings ia"* once per session and do nothing else.
 
@@ -746,6 +750,35 @@ Context `projects2` (web, Apple, TUI; group `project`; `change: parity` on every
 
 `s` is a prefix here (the v1 sort lived only on the removed Issues tab); `g` keeps `gg`, `gS` and `gp`; `m`, `c`, `p` are edit hands only. Eight command ids join the table: `issue.type`, `issue.projects`, `issue.parent`, `issue.cycle`, `issue.release`, `project.fold`, `project.lens`, `project.reports`.
 
+### 4.10 Navigation, hints, panel, windows, files (SPEC-NAVEGACAO, owner 2026-12-06)
+
+All rows are `change: parity` in the data (`changes_for` = the clients that have not landed them). Behaviour is in [`SPEC-NAVEGACAO.md`](./SPEC-NAVEGACAO.md).
+
+| keys | contexts | command | label | clients |
+|---|---|---|---|---|
+| `<C-o>` | R P BR BE CR CE Hm Pj Pj2 Cal Se BkO | `nav.back` | voltar | all |
+| `<C-i>` | the same | `nav.forward` | avançar | web, apple (TUI: R P Pj Pj2 only; `Tab` elsewhere) |
+| `<C-o>` / `<C-i>` | N with `jumps: false` | `nav.back` / `nav.forward` | voltar / avançar | web, apple (with `jumps: true` they are vim's) |
+| `Space` `[` / `Space` `]` | the above + N V | `nav.back` / `nav.forward` | voltar / avançar | all |
+| `<D-[>` / `<D-]>` | the above + N V | `nav.back` / `nav.forward` | voltar / avançar | web, apple |
+| `<A-Left>` / `<A-Right>` | the above + N V | `nav.back` / `nav.forward` | voltar / avançar | web |
+| mouse buttons 4/5, pane-header `‹ ›` | | `nav.back` / `nav.forward` | | web, apple (TUI: mouse reports 4/5 where the terminal sends them) |
+| `v` | Pj2 (Issues: list, board, tree) | `project.display` mode=next | próximo modo | all |
+| `f` / `F` | Bk BkO Se Pn; TUI: Pj Pj2 Cal | `hints.start` (`F`: `split: true`) | dicas | all |
+| `Space` `h` / `Space` `H` | N V | `hints.start` (`H`: `split: true`) | dicas | web, apple |
+| `<C-S-h>` / `<D-S-h>` | N V | `hints.start` | dicas | web / apple (works in insert and in a modeless editor too) |
+| `<Tab>` | Pj2 | `panel.toggle` (panel closed) / `panel.focus` (open: focus to the panel and back) | painel lateral | all |
+| `<C-w>` `P` | Pj2 Pj BR BE Pn | `panel.toggle` | painel lateral | all |
+| `<C-w>` `L` / `<C-w>` `H` | Pj2 BR BE Pn with `panel: true` | `panel.dock` side=right / left | painel à direita / esquerda | all (unbound without a panel) |
+| `<Esc>`, `q` | Pn | `panel.close` | fechar painel | all |
+| `<Tab>`, `j`, `k`, `<CR>`, `e` | Pn | `panel.focus`, `cursor.down/up`, `project.item.open`, `project.item.edit` | | all |
+| `<C-w>` `N` / `Space w N` | R P N BR BE CR CE Hm Pj2 | `window.new` | nova janela | web (tab), apple |
+| `<C-w>` `T` / `Space w T` | R P N BR BE CR CE | `window.open.note` | abrir em nova janela | web (tab), apple |
+| `<D-S-n>` | the above + X | `window.new` | nova janela | apple |
+| `<D-o>` | the above + X | `file.open` | abrir arquivo | apple |
+
+Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `books.overview`, Pn = `panel`. In `projects2` the existing `1`-`4` stay aliases for one release (SPEC-NAVEGACAO §2); the reader's `H`/`L` stay `note.history.*` aliases of `nav.back`/`nav.forward`.
+
 ## 5. Deliberate exceptions
 
 | id | exception | why |
@@ -763,6 +796,8 @@ Context `projects2` (web, Apple, TUI; group `project`; `change: parity` on every
 | E11 | In the project view (`project`) `:` opens lumi's command line (`cmdline.open`), as `Space ;` does. | The view has no vim buffer, and the owner asked for `:` ex commands there (projects v2, 2026-12-03); elsewhere outside the editor `:` stays unbound. |
 | E12 | In the project view `1`–`6` pick the tab at once; a count starts with `7`–`9` and later digits continue it (`7j`, `71j`). | Tab keys (owner, projects v2); counts keep working for long lists. |
 | E13 | While a reading mode is open (`reading`) the leader is suspended: `Space` pauses and resumes, `Space Space` is unbound (the palette is ⌘K on web and Mac, or `Esc` then `Space Space`), digits `1`-`4` pick the mode (no counts), `-` is wpm down (not `explorer.open`), `r` is the ramp and `s`/`a s` are voice and summary. The leader and every reader key return on `Esc`. | A pacer needs one key that stops it at once (SPEC-LEITURA §6). |
+| E14 | In the editor's Normal/Visual modes `f`/`F` stay vim's find-character; hint mode there is `Space h` / `Space H` (and `Ctrl-Shift-h` / `⌘⇧H` anywhere, insert included). `Ctrl-o`/`Ctrl-i` keep vim's jumplist inside the buffer and cross to the previous/next note only when the jumplist is exhausted (`state.jumps: false`). | A vim engine cannot lose `f{char}` or the jumplist; owner decision 1 in SPEC-NAVEGACAO §9. |
+| E15 | A terminal sends `Tab` for `Ctrl-i`, so the TUI binds `nav.forward` to `Ctrl-i` only where `Tab` is free (reader, preview, project view); `Space ]` is its universal forward key. | Terminal key encoding. |
 
 ## 6. Transition (one release)
 
