@@ -17,8 +17,8 @@ Atualizado em 2026-12-06 (noite). O acompanhamento detalhado, com status por iss
   - "Pendente": a web usa "Pending", o Mac usa "pending", e nenhum dos dois tem a forma com contagem que o site cita ("Pending N");
   - o site cita o onboarding "How do you like to write?" (Vim / Standard keyboard / Teach me), que não existe em nenhum catálogo.
 - **Teste do Mac falhando antes das mudanças de 2026-12-06:** `DatesRenderTests` "card detail with recurrence and reminder".
-- **`books.yaml` sobrescrito pelo Mac** (bug, 2026-12-06): o app regravou o arquivo com a lista que tinha na memória e apagou um livro que o terminal tinha adicionado. Correção em andamento: ler, alterar e gravar sob a mesma trava do terminal, e reler quando o arquivo muda.
-- **Quadro do Mac não rola até o item em foco** (bug, 2026-12-06): mover o foco com hjkl para um card ou coluna fora da tela não rola. Correção em andamento.
+- **`books.yaml` sobrescrito pelo Mac** (bug, 2026-12-06): o app regravou o arquivo com a lista que tinha na memória e apagou um livro que o terminal tinha adicionado. **Resolvido** (apple e7f9151, tui 3108ca3): ler, alterar e gravar sob a mesma trava do terminal, e reler quando o arquivo muda.
+- **Quadro do Mac não rola até o item em foco** (bug, 2026-12-06): mover o foco com hjkl para um card ou coluna fora da tela não rola. **Resolvido** (apple e763e9b).
 - **Abrir arquivo `.md` solto no Mac:** hoje o terminal abre `lumi <pasta>` e `lumi arquivo.md`, e o Mac só abre pastas ("Abrir pasta…"). Falta "Abrir arquivo…", registrar o app como editor de `.md` ("Abrir com" no Finder) e `lumi open <caminho>`. Esperando o dono confirmar.
 - **Projetos v2, ajustes:** `project.set` não aceita `scope: all`; ligar a visão geral não cria a nota dela; `card.promote` ainda cria issue v1; medir o custo do índice de issues (60 escritas de agente levaram mais de 5 s no runner).
 - **Tamanho da web:** `shell.js` com 180,4 KB, acima da linha de aviso de 180 KB; o portão de tamanho pede aprovação do dono para `run` e `api`.
@@ -116,7 +116,7 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 
 ## Projetos v2
 
-**Andamento (2026-12-06):** P0 (spec, planners, vetores), P1 (servidor: índice, executor, `project.migrate`; terminal: comandos `issue`/`project`/`cycle`/`release`/`roadmap`), P2 (web: Lista, Quadro, Árvore, filtro, captura rápida, visão geral) e o núcleo da P3 no Mac (Lista, Quadro, Árvore, filtro, captura, cabeçalho da issue) feitos. Falta: tela interativa no terminal, Roadmap e Relatórios (web e Mac), o resto da P3 e a P4 (limpeza do v1). O livro `~/lumi/lumi-projeto` já usa o modelo 2, com um projeto por componente e a visão geral.
+**Andamento (2026-12-06):** P0 (spec, planners, vetores), P1 (servidor: índice, executor, `project.migrate`; terminal: comandos `issue`/`project`/`cycle`/`release`/`roadmap`), P2 (web: Lista, Quadro, Árvore, filtro, captura rápida, visão geral) e o núcleo da P3 no Mac (Lista, Quadro, Árvore, filtro, captura, cabeçalho da issue) feitos. Falta: tela interativa no terminal, Roadmap e Relatórios (web e Mac), o resto da P3 e a P4 (limpeza do v1). O livro `~/lumi/lumi-projeto` já usa o modelo 2, com um projeto por componente e a visão geral. A emenda 8db2e9b da spec adiciona issues em `Issues/AAAA/MM/`, regras de projeto e `issue.adopt`/`issue.release`/`issue.relocate` (registro 1.8.0), com as ondas P0.1 a P3.1 por fazer nos clientes.
 
 Pedido do dono (2026-12-06): o sistema de projetos está confuso e pouco intuitivo.
 
