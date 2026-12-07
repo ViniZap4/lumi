@@ -2,7 +2,7 @@
 
 Coisas para fazer depois, sem ordem fixa de execução. Cada item vira spec em `docs/` antes de virar código, como nas outras ondas.
 
-Atualizado em 2026-12-06.
+Atualizado em 2026-12-06 (noite). O acompanhamento detalhado, com status por issue, está no livro `~/lumi/lumi-projeto` (projetos v2, chave `LUMI`).
 
 ## Pendências pequenas
 
@@ -17,6 +17,22 @@ Atualizado em 2026-12-06.
   - "Pendente": a web usa "Pending", o Mac usa "pending", e nenhum dos dois tem a forma com contagem que o site cita ("Pending N");
   - o site cita o onboarding "How do you like to write?" (Vim / Standard keyboard / Teach me), que não existe em nenhum catálogo.
 - **Teste do Mac falhando antes das mudanças de 2026-12-06:** `DatesRenderTests` "card detail with recurrence and reminder".
+- **`books.yaml` sobrescrito pelo Mac** (bug, 2026-12-06): o app regravou o arquivo com a lista que tinha na memória e apagou um livro que o terminal tinha adicionado. Correção em andamento: ler, alterar e gravar sob a mesma trava do terminal, e reler quando o arquivo muda.
+- **Quadro do Mac não rola até o item em foco** (bug, 2026-12-06): mover o foco com hjkl para um card ou coluna fora da tela não rola. Correção em andamento.
+- **Abrir arquivo `.md` solto no Mac:** hoje o terminal abre `lumi <pasta>` e `lumi arquivo.md`, e o Mac só abre pastas ("Abrir pasta…"). Falta "Abrir arquivo…", registrar o app como editor de `.md` ("Abrir com" no Finder) e `lumi open <caminho>`. Esperando o dono confirmar.
+- **Projetos v2, ajustes:** `project.set` não aceita `scope: all`; ligar a visão geral não cria a nota dela; `card.promote` ainda cria issue v1; medir o custo do índice de issues (60 escritas de agente levaram mais de 5 s no runner).
+- **Tamanho da web:** `shell.js` com 180,4 KB, acima da linha de aviso de 180 KB; o portão de tamanho pede aprovação do dono para `run` e `api`.
+
+## Navegação e interface (pedidos de 2026-12-06)
+
+Pedidos do dono depois de testar no Mac. Valem para os três clientes, então mexem no mapa de teclas (SPEC-KEYMAP) e precisam de spec antes do código.
+
+- **Voltar e avançar:** histórico de navegação para sair de uma issue em tela cheia, de um link aberto, de um canvas e de qualquer outra tela, como a lista de saltos do vim (`Ctrl-o` / `Ctrl-i`) e `⌘[` / `⌘]` no Mac.
+- **Lista e Quadro na mesma aba:** uma só visão de issues com troca do tipo de exibição (lista, quadro), em vez de abas separadas.
+- **Modo de dicas `f` em tudo:** links, abas, botões, cards e controles, como as extensões Vimium dos navegadores.
+- **Painel flutuante:** abrir um card ou issue num painel com bordas arredondadas, flutuando à direita ou à esquerda, sem sair do quadro.
+- **Várias janelas independentes:** uma janela nova não deve repetir tudo da atual; abrir uma nota numa janela nova.
+- **Ícone próprio por tipo de item:** nota, projeto, issue, canvas, kanban, planilha, slides e pasta, com uma tabela única de tipo para ícone (glifo no terminal), usada no explorador, nas abas, na Início, na paleta e na troca de livros.
 
 ## Livros entre local e servidor
 
@@ -100,7 +116,7 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 
 ## Projetos v2
 
-**Andamento (2026-12-06):** P0 (spec, planners, vetores), P1 (servidor: índice, executor, `project.migrate`; terminal: comandos `issue`/`project`/`cycle`/`release`/`roadmap`) e P2 (web: Lista, Quadro, Árvore, filtro, captura rápida, visão geral) feitas. Falta: tela interativa no terminal, P3 (Mac, Roadmap e Relatórios), P4 (limpeza do v1). O livro `~/lumi/lumi-projeto` já usa o modelo 2.
+**Andamento (2026-12-06):** P0 (spec, planners, vetores), P1 (servidor: índice, executor, `project.migrate`; terminal: comandos `issue`/`project`/`cycle`/`release`/`roadmap`), P2 (web: Lista, Quadro, Árvore, filtro, captura rápida, visão geral) e o núcleo da P3 no Mac (Lista, Quadro, Árvore, filtro, captura, cabeçalho da issue) feitos. Falta: tela interativa no terminal, Roadmap e Relatórios (web e Mac), o resto da P3 e a P4 (limpeza do v1). O livro `~/lumi/lumi-projeto` já usa o modelo 2, com um projeto por componente e a visão geral.
 
 Pedido do dono (2026-12-06): o sistema de projetos está confuso e pouco intuitivo.
 
@@ -111,7 +127,7 @@ Pedido do dono (2026-12-06): o sistema de projetos está confuso e pouco intuiti
 - **Hierarquia:** pai e filho (épico, feature, tarefa).
 - **Tipos de issue:** feature, bug, chore e outros, num registro pequeno configurável por livro.
 - **O próprio lumi como projetos:** um projeto por componente (servidor/API, web, admin, TUI, Apple/macOS, spec, site) mais um geral.
-- **Spec:** `docs/SPEC-PROJECTS-V2.md` (decisões abertas no fim: formato do arquivo, layout de pastas e armazenamento do rank).
+- **Spec:** `docs/SPEC-PROJECTS-V2.md`, revisada (concorrência no frontmatter, migração sem quebrar links, referências por wikilink, rank determinístico). Decisões adotadas como padrão no fim: formato do arquivo, layout de pastas e armazenamento do rank.
 
 ## Portal de admin
 
