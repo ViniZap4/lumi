@@ -123,3 +123,5 @@ Implement Wave 4: nfpm config for .deb/.rpm, Homebrew formula and cask, AUR PKGB
 | 4 native packages | M-L | blocked on owner accounts |
 
 Order: 0 -> (1 and 2 in parallel) -> 3 (can start early on placeholders) -> cut v0.3.0 at the manager's freeze, outside commit hours -> 4.
+
+> **Owner decisions (2026-12-07):** every recommended default in this brief is adopted.

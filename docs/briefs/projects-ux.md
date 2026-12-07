@@ -142,3 +142,5 @@ Read CLAUDE.md, `docs/briefs/projects-ux.md` (W-bug, W4b). In `Sources/LumiUI/Pr
 | W4a Mac core | M | mostly porting against existing vectors |
 | W4b Mac UI | L | |
 | Critical path | W0 -> W1 -> W2/W3/W4 in parallel | W-bug and W4a vector fixes can start immediately |
+
+> **Owner decisions (2026-12-07):** every recommended default in this brief is adopted.

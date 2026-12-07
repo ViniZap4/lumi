@@ -149,3 +149,5 @@ You are the spec agent for lumi (monorepo /Users/vinizap/Projects/personal/lumi,
 ## 7. Sizes (for budgeting)
 
 W0 M, W1 L, W2 M (x3 clients), W3 S/M, W4 L (two PRs per client plus server S/M), W-site M. Critical path: W0 -> W1 -> W2 -> W4; W3 and site run alongside once W1 lands.
+
+> **Owner decisions (2026-12-07):** every recommended default in this brief is adopted.

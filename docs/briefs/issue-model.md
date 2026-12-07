@@ -197,3 +197,5 @@ Common footer for all prompts: "Commit through `/private/tmp/claude-501/s/054369
 ## 8. Size summary
 
 W0 L (spec + vectors + Opus review), W1 L, W2 L/M/L (web, TUI, Apple, parallel), W3 M, W4 M, W5 S. Critical path: W0 -> review -> W1 -> W2 -> W3 -> W5. W4 parallel after W1.
+
+> **Owner decisions (2026-12-07):** every recommended default in this brief is adopted.

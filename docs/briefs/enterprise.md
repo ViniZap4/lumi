@@ -192,3 +192,5 @@ You implement waves E4 and E7 (LUMI-158, LUMI-164) in server/ and the matching a
 | E8 clients | M each (3) | after E1/E2 payloads |
 
 Suggested budget order: E0, then E1 and E2 in parallel, then E3 and E8, then E5 and E4, then E6 and E7.
+
+> **Owner decisions (2026-12-07):** every recommended default in this brief is adopted.

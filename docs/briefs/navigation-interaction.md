@@ -112,3 +112,5 @@ Common header (paste first): "Repo /Users/vinizap/Projects/personal/lumi, read C
 
 ## 7. Sizes
 A: M (spec S, web M, Mac M, TUI S). B: M. C: M (web M, Mac S, TUI S). D: M. E: M. F: M. G: L (G1 S, G2 M, G3 L). Total about 3 agent-days per client in parallel; critical path: spec agent (S) then A and C.
+
+> **Owner decisions (2026-12-07):** every recommended default in this brief is adopted.
