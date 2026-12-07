@@ -309,3 +309,19 @@ Pedido de 2026-12-07. Épico LUMI-146 no livro do projeto, com as sub-issues aba
 - **Página de downloads:** comando de instalação por sistema, DMG, Docker e link para a doc de instalação do servidor.
 - **Landing:** versões e recursos atuais, e correção dos problemas.
 - **READMEs** de todos os repositórios: instalação, recursos e links.
+
+## Empresas: organização, grupos, acesso, SSO e federação
+
+Pedido de 2026-12-07: o lumi deve servir bem a empresas com vários times, tanto para projetos quanto para leitura, e o portal de admin deve dar controle total. Épico LUMI-154 no livro do projeto.
+
+- **Spec primeiro** (LUMI-155): organização, grupos aninhados, papéis por nível, tipos de livro e herança de acesso; revisão com Opus antes do código.
+- **Login por SSO com OIDC** (LUMI-156): Microsoft Entra ID, Google, Keycloak, Authentik e GitHub, vários provedores por servidor (como Gitea e Portainer), vínculo com conta existente, login no terminal por device flow. A senha local continua como opção do admin.
+- **Provisionamento** (LUMI-157): conta criada no primeiro login, grupos do provedor mapeados para grupos do lumi, SCIM depois.
+- **Segundo fator e passkeys** (LUMI-158): TOTP e WebAuthn, exigíveis por política.
+- **Grupos e hierarquia** (LUMI-159): organização, times e subtimes, dono do grupo, papéis herdados.
+- **Livros pessoais, de grupo e da organização** (LUMI-160): acesso concedido a grupos, somente leitura para quem precisar.
+- **Permissão por pasta e pastas restritas** (LUMI-161), junto com os livros selados (LUMI-10).
+- **Federação v2** (LUMI-162): confiança entre servidores por organização, mapeamento de grupos, revogação e auditoria por vínculo.
+- **Portal de admin com controle total** (LUMI-163): usuários, grupos, livros, matriz de acesso, SSO, federação, sessões e políticas.
+- **Auditoria e LGPD** (LUMI-164): exportação e retenção de logs, exportação e exclusão de dados por usuário, relatórios de acesso.
+- **Clientes** (LUMI-165): nível de acesso visível, selo de somente leitura, livros por grupo na Início.
