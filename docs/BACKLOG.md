@@ -34,6 +34,8 @@ Pedidos do dono depois de testar no Mac. Valem para os três clientes, então me
 - **Várias janelas independentes:** uma janela nova não deve repetir tudo da atual; abrir uma nota numa janela nova.
 - **Ícone próprio por tipo de item:** nota, projeto, issue, canvas, kanban, planilha, slides e pasta, com uma tabela única de tipo para ícone (glifo no terminal), usada no explorador, nas abas, na Início, na paleta e na troca de livros.
 
+**Andamento (2026-12-07):** SPEC-NAVEGACAO implementada na web, no Mac e no terminal (voltar/avançar, Lista e Quadro numa aba, dicas `f`, painel flutuante, janelas independentes no Mac, ícones por tipo, Abrir arquivo no Mac). Lacunas: Mac (painel do card no Kanban, ajuste do painel lateral, ManageBooksSheet, ícones na busca) e terminal (painel lateral, dicas fora da tela de projetos, `Space h` no editor, ícones). Tags nas issues: web e terminal feitos, Mac pendente.
+
 ## Livros entre local e servidor
 
 Especificação: [`docs/SPEC-LIVROS-SERVIDORES.md`](./SPEC-LIVROS-SERVIDORES.md) (ligar com envio em lote, políticas, pessoas, tirar do servidor, multi-servidor, ondas L0–L5, decisões abertas).
@@ -115,6 +117,8 @@ Especificação: [`docs/SPEC-SETTINGS.md`](./SPEC-SETTINGS.md) (registro, escopo
 - **Organização:** juntar coisas que hoje estão espalhadas, como IA, tokens de agente, calendário ICS, temas, `.vimrc`, Reduzir movimento e idioma.
 
 ## Projetos v2
+
+**Andamento (2026-12-07):** P0.1 (spec), P1.1 (servidor e terminal) e P2.1 (web) feitas; a P3.1 (Mac) fica pendente, depende do porte dos planejadores para Swift. O livro `lumi-projeto` foi migrado para pastas por data (`Issues/2026/12/`).
 
 **Andamento (2026-12-06):** P0 (spec, planners, vetores), P1 (servidor: índice, executor, `project.migrate`; terminal: comandos `issue`/`project`/`cycle`/`release`/`roadmap`), P2 (web: Lista, Quadro, Árvore, filtro, captura rápida, visão geral) e o núcleo da P3 no Mac (Lista, Quadro, Árvore, filtro, captura, cabeçalho da issue) feitos. Falta: tela interativa no terminal, Roadmap e Relatórios (web e Mac), o resto da P3 e a P4 (limpeza do v1). O livro `~/lumi/lumi-projeto` já usa o modelo 2, com um projeto por componente e a visão geral. A emenda 8db2e9b da spec adiciona issues em `Issues/AAAA/MM/`, regras de projeto e `issue.adopt`/`issue.release`/`issue.relocate` (registro 1.8.0), com as ondas P0.1 a P3.1 por fazer nos clientes.
 
