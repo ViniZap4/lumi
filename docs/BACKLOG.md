@@ -33,6 +33,7 @@ Pedidos do dono depois de testar no Mac. Valem para os três clientes, então me
 - **Painel flutuante:** abrir um card ou issue num painel com bordas arredondadas, flutuando à direita ou à esquerda, sem sair do quadro.
 - **Várias janelas independentes:** uma janela nova não deve repetir tudo da atual; abrir uma nota numa janela nova.
 - **Ícone próprio por tipo de item:** nota, projeto, issue, canvas, kanban, planilha, slides e pasta, com uma tabela única de tipo para ícone (glifo no terminal), usada no explorador, nas abas, na Início, na paleta e na troca de livros.
+- **Tirar o menu de troca de livros** (pedido de 2026-12-07): o menu que abre no chip do livro (lista de livros por conta, "New book", "Link a book from a server", "Accounts and servers") sai. A troca de livro passa a ser a Início, que já lista os livros; a Início ganha os comandos New book, Link a book e Accounts and servers (teclas e paleta). Vale para web, Mac e terminal; `gb`, `[`/`]` e o clique no chip passam a levar à Início. Muda SPEC-PARTE2 e SPEC-KEYMAP.
 
 **Andamento (2026-12-07):** SPEC-NAVEGACAO implementada na web, no Mac e no terminal (voltar/avançar, Lista e Quadro numa aba, dicas `f`, painel flutuante, janelas independentes no Mac, ícones por tipo, Abrir arquivo no Mac). Lacunas: Mac (painel do card no Kanban, ajuste do painel lateral, ManageBooksSheet, ícones na busca) e terminal (painel lateral, dicas fora da tela de projetos, `Space h` no editor, ícones). Tags nas issues: web e terminal feitos, Mac pendente.
 
