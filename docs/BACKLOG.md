@@ -127,6 +127,7 @@ Pedido do dono (2026-12-06): o sistema de projetos está confuso e pouco intuiti
 - **Hierarquia:** pai e filho (épico, feature, tarefa).
 - **Tipos de issue:** feature, bug, chore e outros, num registro pequeno configurável por livro.
 - **O próprio lumi como projetos:** um projeto por componente (servidor/API, web, admin, TUI, Apple/macOS, spec, site) mais um geral.
+- **Decisões de 2026-12-06 (v2.1, `docs/SPEC-PROJECTS-V2.md`):** (1) escala para 10 anos e ~50 mil issues: pastas `Issues/AAAA/MM/` por data de criação (caminho fixo, "arquivada" é filtro), `Issues/`, `Ciclos/` e `Releases/` ocultas no explorador, índice local persistente por cliente e `issue.relocate` para os livros existentes; (2) regras opcionais por projeto (modelo, campos padrão, padrão de pasta; argumentos explícitos sempre vencem); (3) qualquer nota vira issue (`issue.adopt`) e volta a nota (`issue.release`, chave aposentada). Ondas P0.1 spec, P1.1 servidor/TUI, P2.1 web, P3.1 Mac.
 - **Spec:** `docs/SPEC-PROJECTS-V2.md`, revisada (concorrência no frontmatter, migração sem quebrar links, referências por wikilink, rank determinístico). Decisões adotadas como padrão no fim: formato do arquivo, layout de pastas e armazenamento do rank.
 
 ## Portal de admin
