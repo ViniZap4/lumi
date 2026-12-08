@@ -85,7 +85,7 @@ roles:
   Admin:        { capabilities: [vault.*, note.*, members.*, roles.*] }
   Editor:       { capabilities: [note.read, note.create, note.edit, note.delete] }
   Viewer:       { capabilities: [note.read] }
-  Commenter:    { capabilities: [note.read] }     # comments not yet implemented
+  Commenter:    { capabilities: [note.read, note.comment] }   # comment.* ops, SPEC-QUADRO-VIVO §10
 ```
 
 For a local-only vault, the `server`, `members`, and `roles` sections are absent or trivial.
@@ -327,7 +327,7 @@ Wildcards (`note.*`, `members.*`, `*`) are expanded at check time. Seed roles:
 | Admin | `*` |
 | Editor | `note.read, note.create, note.edit, note.delete, note.move` |
 | Viewer | `note.read` |
-| Commenter | `note.read` (comments capability added in v2.x when feature ships) |
+| Commenter | `note.read, note.comment` (`comment.*` ops; SPEC-QUADRO-VIVO §10) |
 
 Seed roles are flagged `is_seed = TRUE` and cannot be renamed/deleted from the API; their capability sets are also fixed (administrators can introduce new custom roles for variations).
 

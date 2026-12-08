@@ -34,7 +34,7 @@
 v: 1
 type: bar                 # bar | line | area | pie | donut | scatter
 title: Gastos por categoria
-source: "[[Orçamento]]"   # see §1.3
+source: "Financeiro/Orçamento.md"   # see §1.3
 x: Categoria
 y: [Total]                # one or more columns (series)
 agg: sum                  # sum|count|avg|min|max|countd|none (default none)
@@ -63,7 +63,8 @@ Rules:
 | Form | Meaning |
 |---|---|
 | `"."` | The first table of this note (a sheet's table, or a plain GFM table). |
-| `"[[Nota]]"` | The first table of that note. A sheet note is evaluated; cached values are used if evaluation is skipped by limits. |
+| `"Pasta/Nota.md"` | A book-relative path (extension kept: `.md`, `.csv`; `#Seção` allowed): the same note as the matching wikilink form below. **The form lumi writes** (source picker, "Criar gráfico", `chart.set`; owner decision 2026-12-08: lumi never writes wikilinks); every row below accepts it in place of `[[Nota]]`. |
+| `"[[Nota]]"` | The first table of that note (read, hand-written or from Obsidian). A sheet note is evaluated; cached values are used if evaluation is skipped by limits. |
 | `"[[Nota#Seção]]"` | The first table under that heading (same fragment resolver as transclusion). |
 | `"[[Nota]]"` plus `table: 2` | The Nth table of the note (1-based). |
 | `"[[dados.csv]]"` | A CSV note (SPEC-SHEETS §2); the delimiter is detected, the first row is the header. |
@@ -201,7 +202,7 @@ One registry entry (`lumi-ops/1`, `kinds: ["markdown","sheet"]`, `scope: note`, 
 
 ## 9. Security, limits and performance
 
-1. **No code, no network.** The YAML subset has no expressions; the only computation is the closed aggregation set and the closed queries. A chart never fetches a URL, an image or a font; `source` accepts only wikilinks, `.`, pivot references and closed queries.
+1. **No code, no network.** The YAML subset has no expressions; the only computation is the closed aggregation set and the closed queries. A chart never fetches a URL, an image or a font; `source` accepts only book-relative paths, wikilinks, `.`, pivot references and closed queries.
 2. **Permissions.** Extraction uses the viewer's `note.read` per source note and the federated book's capability ceiling; a denied source is the `forbidden` chip. An AI agent may `chart.read` only within its token scope (SPEC-AI).
 3. **Limits** (book settings may lower, never raise): 100 000 source rows read, 5 000 plotted points (a `line` or `scatter` beyond that is decimated by min-max bucketing and `stats.truncated` is true), 8 series, 200 categories (rest folded), 8 KB definition, 20 charts per note, extraction wall time 150 ms (then `too_large`).
 4. **Output text** (titles, labels, series names) is escaped in SVG and in the TUI; control characters are stripped. Titles are text only, no markdown.

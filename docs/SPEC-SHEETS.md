@@ -331,7 +331,7 @@ A pivot is a **definition block** and a **computed, read-only output**.
 
 ````markdown
 ```lumi-pivot
-source: "[[Orçamento]]"      # a sheet, csv or table note of this book (quoted: YAML), or "." for this note
+source: "Financeiro/Orçamento.md"   # a sheet, csv or table note of this book: a book-relative path (what lumi writes) or a wikilink (read), quoted; or "." for this note
 rows: [Categoria]
 cols: [Mês]
 values:

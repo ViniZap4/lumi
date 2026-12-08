@@ -90,7 +90,7 @@ Tier: **block** = CI fails the PR; **warn** = CI/nightly reports, becomes block 
 | Server read op over 5 000 rows (`issue.list`, `project.status`, `roadmap.read`) | ≤ 150 ms p95 | server | release |
 | Issue index update after a note change | ≤ 5 ms | server | block (bench) |
 | TUI project screen, first render at 5 000 issues | ≤ 150 ms | TUI | warn |
-| Web bundle | no new eager weight; the view is one lazy chunk ≤ 25 KB gz | web | block |
+| Web bundle | no new eager weight; the view is one lazy chunk ≤ 25 KB gz, plus ≤ 8 kB gz for the flow view (amended by SPEC-QUADRO-VIVO §13, §18) | web | block |
 
 ## 4. Corpora
 

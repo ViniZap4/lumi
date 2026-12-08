@@ -87,7 +87,7 @@ All ramps are `color-mix(in oklch, …)` of the inputs, so every theme, light or
 
 **Rule: hue carries meaning; hierarchy is carried by weight, size and space.** The accent is light, not paint: thin lines (the 2 px lamp edge, the caret), washes (≤ 16 % alpha) and glows under the thing that has focus or is being moved. A solid accent fill is allowed only on the one primary button of a view.
 
-Chrome uses **no hue** except the mode pill, the lamp and status exceptions (error, warning). Budget: ≤ 2 hues visible in any 600 × 400 region of reading text, code blocks excluded.
+Chrome uses **no hue** except the mode pill, the lamp and status exceptions (error, warning). Budget: ≤ 2 hues visible in any 600 × 400 region of reading text, code blocks excluded. Kind icons (explorer, internal link icons, issue type marks) are exempt from the hue budget: their tone is meaning, and the icon shape carries the kind on its own (amended by SPEC-CORES-TIPOS §4, §8).
 
 ### 2.4 Light and dark
 
@@ -191,7 +191,7 @@ Weights 450 / 560 / 680. Mono only for keys (`kbd`), paths in tooltips and code.
 - **Grid.** 4 px (`--sp-1` … `--sp-7` = 4 8 12 16 24 32 48).
 - **Radii.** 4 (keycaps, chips) · 8 (rows, buttons, cards) · 14 (floating panels, canvas nodes) · pill.
 - **Hairlines.** 1 px, from the three hairline tokens. A 2 px line always means focus or mode.
-- **Icons.** One sprite of **≤ 24 glyphs** (`note-icons.ts`, `LvIcon.svelte`, `date-icons.ts`), 16-unit grid, 1.25 px stroke, round caps, `currentColor`. At rest the only icons on screen are the note-kind glyph in the explorer and the sync glyph; keys (`kbd`) are the primary iconography. Mac maps the same names 1:1 to SF Symbols. TUI keeps its Nerd-Font-free glyphs (`● ◦ ▎ ┃ │ ⠋`).
+- **Icons.** One sprite of **≤ 24 glyphs** (`note-icons.ts`, `LvIcon.svelte`, `date-icons.ts`), 16-unit grid, 1.25 px stroke, round caps, `currentColor`. At rest the only icons on screen are the note-kind glyph in the explorer (toned by kind), the kind icon before internal links (when on) and the sync glyph (amended by SPEC-CORES-TIPOS §6, §8); keys (`kbd`) are the primary iconography. Mac maps the same names 1:1 to SF Symbols. TUI keeps its Nerd-Font-free glyphs (`● ◦ ▎ ┃ │ ⠋`).
 - **Dates icon set** (`date-icons.ts`, `DateIcon.svelte`; Apple `DateIcon`). One small line family for every chip that shows a date, a time, a recurrence or a reminder (Kanban cards and card detail, agenda, calendar, canvas node chips, Início's Hoje, the reminder toast). Same grid and stroke as above (1.25 px, non-scaling, round caps, `currentColor`), drawn for 11–14 px. Emoji never appear in chrome; the note text keeps its tokens (`📅 🔁 🔔 ⏳ 🛫 ✅ ➕`), which are source, not presentation.
 
   | name | meaning | SF Symbol |

@@ -74,8 +74,8 @@ The executor runs where the plaintext and the CRDT live; the agent loop runs nex
 | Token scope | Grants (vault capabilities) | Registry ops |
 |---|---|---|
 | `read` | `note.read` | ops with `read: true`, `search`, note reads, `/changes` |
-| `write` | `note.create`, `note.edit` | non-destructive writes |
-| `destructive` | `note.delete`, `note.move`, and the right to run `destructive: true` ops | `task.delete`, `card.delete`, `lane.delete`, `canvas.node.remove`, `canvas.edge.remove` (always confirmed, §6) |
+| `write` | `note.create`, `note.edit`, `note.comment` (amended by SPEC-QUADRO-VIVO §10.3, §18) | non-destructive writes |
+| `destructive` | `note.delete`, `note.move`, and the right to run `destructive: true` ops | `task.delete`, `card.delete`, `lane.delete`, `canvas.node.remove`, `canvas.edge.remove`, `comment.delete` (always confirmed, §6; `comment.delete` added by SPEC-QUADRO-VIVO §10.3) |
 
 ### 3.2 Effective capabilities
 
@@ -157,7 +157,7 @@ Every write of a tainted run needs confirmation (§6.3). The confirmation summar
 
 ### 6.3 `needs_confirmation`
 
-A request from an `lpk_` that would write needs confirmation when **any** op is `destructive`, or the run is tainted. Session callers never need one.
+A request from an `lpk_` that would write needs confirmation when **any** op is `destructive`, or the run is tainted. Session callers never need one. Book-wide bulk rewrites are confirmed too: the projects bulk ops and the 20-note cumulative rule of SPEC-PROJECTS-V2 §7, and `links.convert {part: frontmatter, scope: book}` (the reference migration, SPEC-OPS §7.8; 2026-12-08).
 
 1. The executor validates and checks capabilities first, applies nothing, and answers `409`:
    ```json

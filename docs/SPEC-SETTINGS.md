@@ -108,7 +108,11 @@ Which ids may live where (rules, not an exhaustive list; the registry is authori
 |---|---|---|
 | device | everything that depends on hardware or window: font size, density, mouse, escape timeout, split ratio, paths, `editor.external-command`, `.vimrc` path | server data |
 | account | taste that should follow the person: theme, language, vim, key profile, suggestions, reading width, motion, link format, on-launch | file paths, per-device sizes, credentials |
-| book | `books.*` ids: task statuses, folder and template rules, calendar options, timezone, link format override, reading width override | UI chrome, theme, vim |
+| book | `books.*` ids: task statuses, folder and template rules, calendar options, timezone, link format override, reading width override | UI chrome, theme, vim (folder styles are book data, tones only, not chrome; amended by SPEC-CORES-TIPOS §12 A5) |
+
+Rows added by other specs (registry rows, all following §3.1):
+- SPEC-CORES-TIPOS §11 (A5): `appearance.kind-tones` and `appearance.link-kind-icons` (bool, default `true`, account and device scopes) and `books.explorer.folders` (list, book scope; "Estilo das pastas" / "Folder styles").
+- SPEC-QUADRO-VIVO §18: `issues.flow_policy`, `issues.follow`, `issues.trail` and `comments.heading` (book scope, written with `vault.manage`, never agent-patched) and `comments.author` (device scope, local books only).
 
 The UI MUST show each value's source: a short badge (`dispositivo`/`device`, `conta`/`account`, `livro`/`book`) and, when a higher scope overrides a lower one, the overridden value in muted text ("tema: Dracula (conta); neste aparelho: Nord"). Changing a value writes to the scope the user is looking at; a scope switcher (`Tab`, or `s` in the TUI) moves between "this device / my account / this book". A row with several scopes starts on the first one in `scopes`.
 

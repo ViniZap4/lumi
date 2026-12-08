@@ -159,6 +159,7 @@ data: {"after_ms":0}
 | `vault.head` | Qualquer mudança em notas (criar, editar conteúdo, mover, renomear, apagar, copiar para dentro), venha de onde vier: cliente, fs-watcher ou federação. Também o envio ou a remoção de um anexo pela API (`PUT`/`DELETE …/files/*`). | Se `seq > cursor`, chama `GET …/changes?after=cursor`. |
 | `vault.access` | A conta ganhou acesso (convite aceito em outro aparelho, cópia recebida, transferência) ou o papel mudou. | Cria o livro, ou atualiza `can_edit` e o estado "Somente leitura". |
 | `vault.updated` | Mudou nome, dono, lista de federações ou status de federação (`severed`). | Refaz `GET /api/vaults/:vault`. |
+| `comment.added` | Um comentário foi escrito numa nota que a conta pode ler (`{vault_id, note_id, comment_id, re?, author_id, origin, mentions, created_at}`; só ids, nunca o texto). Acrescentado por SPEC-QUADRO-VIVO §10.3. | Atualiza o contador de "Conversas" no Início; lê a nota para ver o texto. Não sobe `seq`. |
 | `vault.revoked` | `reason`: `removed` (saiu dos membros), `deleted`, `severed_unreadable` (o seguidor perdeu a réplica). | Fecha o editor, marca o livro e oferece **[Remover da lista]**. Uma pasta espelho, se houver, fica. |
 | `session.ended` | Sessão revogada, expirada ou usuário apagado (LGPD). O stream é fechado logo depois. | Conta → "Precisa entrar". Não reconecta. |
 | `reconnect` | Desligamento do servidor ou fim do tempo máximo de vida (30 min). | Reconecta depois de `after_ms` mais jitter. |

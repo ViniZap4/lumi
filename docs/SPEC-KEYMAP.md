@@ -40,6 +40,7 @@ Machine-readable copies in `lumi-spec`:
 | `settings` | Se | the settings screen (SPEC-SETTINGS §7; all clients, wave S2); `state.stepper` = the inline number stepper is open |
 | `reading` | Rd | a reading mode is open (assisted reading, SPEC-LEITURA §6; all clients, wave R0); the leader is suspended there (E13) |
 | `panel` | Pn | the floating issue/card panel while it has keyboard focus (SPEC-NAVEGACAO §4; all clients) |
+| `folderstyle` | Fs | the folder style picker opened with `s` on an explorer folder (SPEC-CORES-TIPOS §7; keys `h l j k Enter Esc x i`; amended by SPEC-CORES-TIPOS §12 A6; all clients) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
@@ -71,10 +72,11 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 | `Space P o` + `p`/`b`/`s`/`r`/`i`/`g` | the same view in a vsplit | projects v2 |
 | `Space d a` / `d c` / `d h` | Agenda / Calendário / today's daily note (`daily.today`) | SPEC-DATES, owner 2026-12-02; also `:agenda`, `:calendario`, `:hoje` and the palette. `Space a` stays AI |
 | `Space g h` | Início (`home.open`) | owner 2026-12-03 (SPEC-PARTE2 §2.1); also `:inicio` and palette "Início". `Space g` is a leader group ("ir para") |
+| `Space t c` / `t r` | cancel the task under the caret / edit its recurrence | `task.cancel` / `task.recurrence.edit` (amended by SPEC-QUADRO-VIVO §9.2, §12; also on `N`, `R`, `BR`, `Pj2`, `Pn` where a task is focused) |
 | `Space t t` / `t l` / `t n` | toggle task / list open tasks of the book / the task under the caret becomes a note | `t n` = **Transformar tarefa em nota** (`task.promote`, editor NORMAL; SPEC-TEMPLATES §4.5, §6.2) |
 | `Space i t` | insert a template at the caret | **Inserir modelo** (`template.insert`, editor NORMAL, one undo step; SPEC-TEMPLATES §4.3, §6.2). `Space i` is a leader group ("inserir") |
 | `Space \|` … | table: rows, columns, alignment, sort, format | only while the cursor is inside a GFM table (§4.2); owner 2026-12-01 |
-| `Space y h` / `y b` | copy a link to the caret's heading / block (`[[nota#Título]]`, `[[nota#^id]]`) | editor NORMAL, web and Mac; SPEC-PARTE2 §14; owner 2026-12-01 |
+| `Space y h` / `y b` | copy a markdown link to the caret's heading / block (`[Título](<nota.md#Título>)`, `[Nota](<nota.md#^id>)`; lumi never writes wikilinks, owner 2026-12-08) | editor NORMAL, web and Mac; SPEC-PARTE2 §14; owner 2026-12-01 |
 | `Space w …` | aliases of `<C-w> …` | |
 | `Space a a` / `a s` / `a d` / `a c` / `a k` / `a r` | AI: ask / summarize / document / canvas from selection / cards from selection / review | wave 3; hidden when AI is off. Mac (R2, 2026-12-03): `a a` (`ai.ask`), `a s` (`ai.summarize`: the panel asked for a summary of the note), `a k` (`ai.cards`: the selection, else the caret's paragraph, becomes task lines after it, one undo step); Mac (2026-12-03): `a d` (`ai.document`: the selection, else the whole note, reorganised as a structured document, shown as a `ga` proposal to accept), `a c` (`ai.canvas`: the selection, else the caret's paragraph, else the note in the reader, becomes a new `<nota> (mapa).canvas` beside the note through `canvas.create`, opened in a vsplit), `a r` (`ai.review`: the panel asked for a review, read tools only; the note is not changed) |
 | `Space s` | sync and share (opens `gs`) | |
@@ -90,7 +92,7 @@ AI entries never show when AI is unconfigured (no upsell, no disabled items); `g
 
 ## 4. Allocation table
 
-Status column: **Q7** = the keyboard package changes this (at least one client changes; `changes_for` in the data says which); **parity** = one client catches up with behaviour the others already have; empty = current behaviour on every listed client. "clients: all" means web, apple and tui.
+Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 A6) are the markers of those packages, like **HOME3**; **Q7** = the keyboard package changes this (at least one client changes; `changes_for` in the data says which); **parity** = one client catches up with behaviour the others already have; empty = current behaviour on every listed client. "clients: all" means web, apple and tui.
 
 ### Global layer
 
@@ -222,6 +224,7 @@ Status column: **Q7** = the keyboard package changes this (at least one client c
 | `r` | X | `file.rename` | renomear | all |  |
 | `d` | X | `file.delete` | apagar | all |  |
 | `y` | X | `file.duplicate` | duplicar | all |  |
+| `s` | X (folder) | `folder.style` | estilo da pasta | all | CT · SPEC-CORES-TIPOS §7, A6 (cases carry `change: "CT"`) |
 | `p` | X | `file.paste` | colar | all |  |
 | `.` | X | `explorer.hidden.toggle` | mostrar ocultos | all |  |
 | `z` `p` | X | `explorer.preview.toggle` | prévia | all |  |
@@ -364,8 +367,8 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 |---|---|---|---|---|---|
 | `j` | BR | `cursor.down` n=1 | descer | all |  |
 | `k` | BR | `cursor.up` n=1 | subir | all |  |
-| `<Tab>` | BR | `cursor.down` n=1 | descer | all |  |
-| `K` | BR | `hover.open` | prévia do link | all |  |
+| `<Tab>` | BR | `panel.toggle` / `panel.focus` | painel | all | QV · changed: was a `cursor.down` alias (`j` stays); amended by SPEC-QUADRO-VIVO §12 |
+| `K` | BR | `hover.open` | prévia do link | all | QV · E17: when a writable card is focused `K` moves it up (`board.card.move` dir=up); hover otherwise, `g h` always (SPEC-QUADRO-VIVO §12) |
 | `<CR>` | BR | `link.follow` split=none | seguir link | all |  |
 | `o` | BR | `link.follow` split=vertical | abrir ao lado | all | Q7 · projects v2 (on a project board: the issue note in a split) |
 | `g` `p` | BR BE (project) | `project.open` view=home | abrir projeto | all | Q7 · projects v2; `state.project`, nothing elsewhere |
@@ -378,7 +381,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `H` | BR | `board.card.move` dir=left | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
 | `L` | BR | `board.card.move` dir=right | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
 | `J` | BR | `board.card.move` dir=down | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
-| `<S-Left>` `<S-Right>` `<S-Down>` `<S-Up>` | BR BE | `board.card.move` dir=… | mover cartão | all | parity: apple, tui (`K` stays `hover.open` in BR: up is Shift-Up there) |
+| `<S-Left>` `<S-Right>` `<S-Down>` `<S-Up>` | BR BE | `board.card.move` dir=… | mover cartão | all | parity: apple, tui (`K` is `hover.open` in BR unless a writable card is focused, then it moves up, E17; amended by SPEC-QUADRO-VIVO §12) |
 | `h` | BE | `cursor.left` | coluna à esquerda | all |  |
 | `l` | BE | `cursor.right` | coluna à direita | all |  |
 | `j` | BE | `cursor.down` n=1 | descer | all |  |
@@ -735,12 +738,12 @@ Context `projects2` (web, Apple, TUI; group `project`; `change: parity` on every
 | `<CR>` / `o` | any | `project.item.open` split=none / vertical | abrir / ao lado |
 | `H` `L` | list, board | `board.card.move` dir=left/right | status anterior / próximo |
 | `J` `K` | list, board | `board.card.move` dir=down/up | descer / subir na ordem (`issue.move`) |
-| `x` | any | `project.item.toggle` | concluir / reabrir |
+| `x` | any | `project.item.toggle` (on a card with tasks: `card.advance`, E16; in the panel row-scoped, E18) | concluir / reabrir (amended by SPEC-QUADRO-VIVO §12) |
 | `m`, `g` `S` | any | `task.status.pick` | status |
 | `t` | list, board, tree | `issue.type` | tipo |
 | `p` | any | `issue.projects` | projetos (multi) |
 | `>` / `<` | any | `issue.parent` action=set / clear | pai |
-| `c` / `r` | any | `issue.cycle` / `issue.release` | ciclo / release |
+| `c` / `r` | any | `issue.cycle` / `issue.release` | ciclo / release (unchanged on fields; `C` comments and `r` replies on comment rows, E18; SPEC-QUADRO-VIVO §12) |
 | `V` / `d` `d` / `y` `y` | any | `project.select` / `project.item.delete` (cancel, inline confirm) / `project.item.yank` | |
 | `e` / `a` / `A` | any | `project.item.edit` / `project.item.add` (capture) / `project.item.add` child | |
 | `R` | any | `project.reports` | relatórios (drawer) |
@@ -783,14 +786,14 @@ Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `boo
 
 | id | exception | why |
 |---|---|---|
-| E1 | In `board.edit` and `canvas.edit` the capitals `H J K L` move the card / nudge the node; hover there is `gh` (elsewhere `K` is hover). | Vim lets a key change meaning by mode; it is documented, never silent. |
+| E1 | In `board.edit` and `canvas.edit` the capitals `H J K L` move the card / nudge the node; hover there is `gh` (elsewhere `K` is hover, except board Reading with a writable card focused, E17). | Vim lets a key change meaning by mode; it is documented, never silent. |
 | E2 | In `board.edit`, `m*` is card metadata (`md` due, …; wave 2.5). Marks (`m{a-z}`) exist only in text buffers. | C17. |
 | E3 | The TUI reader and split preview are read-only **vim buffers**: vim motions apply there (`j/k` move a cursor line, `w b e`, `H M L`, `y` yanks), and lumi-owned keys override them (`f F K gf - q Space gs gb <C-w>`, `Enter` on a link, `d/u` half page). Web and Mac readers scroll instead of moving a cursor, keep `b` = page up and `H/L` = note history. | The TUI has no pointer-free scrolling model other than a cursor. |
 | E4 | The TUI canvas has no Edit mode (canvas.edit runs as canvas.read): it draws the canvas (pan, zoom, fit, `Tab` and spatial `hjkl` focus, `Enter`/`gf` open, `K` cards) and `g O` shows the outline; node edits stay on web and Mac. A selection exists from the start (the first node in reading order); `Esc` clears it, then `hjkl` pan. | SPEC-PARTE2 §6. |
 | E5 | In the explorer, `y`/`p` duplicate and paste files (yazi), not yank text. | yazi convention. |
 | E6 | `[` and `]` cycle books in the reader and explorer, but are motion prefixes in the preview and editor (`]]`, `]t`, `]l`, `]c`). | Books cycling predates the motions and is single-key where no motion exists. |
 | E7 | Board `x` toggles done (Obsidian habit); canvas `x` cuts the node. `gt` toggles everywhere. | Q7. |
-| E8 | `d`/`u` are half-page scrolls in reading contexts (less-style), operators/undo elsewhere. | Reading contexts have no text to operate on. |
+| E8 | `d`/`u` are half-page scrolls in reading contexts (less-style), operators/undo elsewhere; **amended** (SPEC-QUADRO-VIVO §12): board Reading (`BR`) writes cards, so `u` / `<C-r>` are undo / redo there. | Reading contexts have no text to operate on; board Reading does, and needs undo. |
 | E9 | ⌘ chords (`⌘K`, `⌃⌘1–9`, `⌃⌘Z`) exist on web and Mac only. | Terminals have no ⌘. |
 | E10 | On web outside macOS, `Ctrl-f`/`Ctrl-b` are taken in reading contexts and the explorer only; browser find stays on the browser menu / F3, and in the editor `Ctrl-f` is vim's. | Q7 `Ctrl-f` page down. |
 | E11 | In the project view (`project`) `:` opens lumi's command line (`cmdline.open`), as `Space ;` does. | The view has no vim buffer, and the owner asked for `:` ex commands there (projects v2, 2026-12-03); elsewhere outside the editor `:` stays unbound. |
@@ -798,6 +801,9 @@ Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `boo
 | E13 | While a reading mode is open (`reading`) the leader is suspended: `Space` pauses and resumes, `Space Space` is unbound (the palette is ⌘K on web and Mac, or `Esc` then `Space Space`), digits `1`-`4` pick the mode (no counts), `-` is wpm down (not `explorer.open`), `r` is the ramp and `s`/`a s` are voice and summary. The leader and every reader key return on `Esc`. | A pacer needs one key that stops it at once (SPEC-LEITURA §6). |
 | E14 | In the editor's Normal/Visual modes `f`/`F` stay vim's find-character; hint mode there is `Space h` / `Space H` (and `Ctrl-Shift-h` / `⌘⇧H` anywhere, insert included). `Ctrl-o`/`Ctrl-i` keep vim's jumplist inside the buffer and cross to the previous/next note only when the jumplist is exhausted (`state.jumps: false`). | A vim engine cannot lose `f{char}` or the jumplist; owner decision 1 in SPEC-NAVEGACAO §9. |
 | E15 | A terminal sends `Tab` for `Ctrl-i`, so the TUI binds `nav.forward` to `Ctrl-i` only where `Tab` is free (reader, preview, project view); `Space ]` is its universal forward key. | Terminal key encoding. |
+| E16 | On cards (`projects2` list and board, board Reading and Edit) `x`/`gt` advance the card's next task (`card.advance`) and fall back to concluir/reabrir only on a card with no task; in text contexts `x`/`gt` keep toggling done (amended by SPEC-QUADRO-VIVO §12). | A card's checklist is what moves its work (owner-validated prototype). |
+| E17 | In board Reading `K` moves the focused writable card up, else it is hover; `g h` is always hover (LUMI-259; SPEC-QUADRO-VIVO §12). | `J` without `K` was a trap. |
+| E18 | In the panel (`panel`) `x` and `r` are row-scoped by `state.row` = `field` \| `task` \| `comment`: `x` cycles the task / resolves the comment / concludes the field, `r` replies on a comment row and is `issue.release` on a field row; `C` writes a comment (SPEC-QUADRO-VIVO §12). | One list of rows, one "answer what is under the cursor" meaning. |
 
 ## 6. Transition (one release)
 
