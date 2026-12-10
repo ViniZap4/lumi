@@ -1,11 +1,12 @@
-# LFM 1.3: lumi-flavoured markdown
+# LFM 1.4: lumi-flavoured markdown
 
 - Status: **normative** for the reader, the split preview, hover cards and every other surface that renders a markdown note as prose, on web, Mac and TUI. Phase 3, WP 1.8 (pulled forward into wave 0/1).
 - Decided by the owner on 2026-11-26 (`docs/phase3/PHASE3-PROPOSAL.md` §7): Q8 (a) Obsidian-like soft breaks, Q14 (a) no new language. Research input: `docs/phase3/research/05-language.md`.
 - **LFM 1.1** (owner decision 2026-12-01): embeds take a display size and an alignment, Obsidian-style with `|` (§3.14), and the embed kinds `video`, `audio` and `pdf` (§3.7, §3.11).
 - **LFM 1.2** (owner request 2026-12-01): note transclusion `![[nota#Título]]` / `![[nota#^id]]` gets a defined rendering, block ids `^id` become live (hidden, carried as `"id"`), and heading / block links navigate (§3.16). Everything else is unchanged; §9 lists what moved.
 - **LFM 1.3** (owner request 2026-12-03): task statuses and compound markers (§3.4, `docs/SPEC-PROJECTS.md` §2): `[/]`, `[-]`, `[>]`, `[x!]`… are task items carrying `status` and `modifier`.
-- Conformance data: `lumi-spec` repo, `vectors/lfm/` (403 vectors in 21 suites, plus `render-tree.schema.json` and `vectors.schema.json`), `vectors/transclusion/` (fragment extraction, slugs, the depth / cycle / limit walk) and `vectors/taskstatus/` (the status registry and the checkbox rule).
+- **LFM 1.4** (SPEC-QUADRO-VIVO §10.1, QV0, 2026-12-10): the `comment` callout kind (a thread is a flat run of `> [!comment]` callouts, folded `[!comment]-` = resolved) and the block id ending a callout's **title line** (§3.6, §3.16).
+- Conformance data: `lumi-spec` repo, `vectors/lfm/` (413 vectors in 22 suites, plus `render-tree.schema.json` and `vectors.schema.json`), `vectors/transclusion/` (fragment extraction, slugs, the depth / cycle / limit walk) and `vectors/taskstatus/` (the status registry and the checkbox rule).
 - Out of scope: Live Preview decorations (they follow this spec's syntax rules but render in the editor), the Kanban and JSON Canvas note views (`SPEC-PARTE2.md` §5–6), and the programmable layer itself (wave 4). Section 4 only reserves its syntax.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -14,13 +15,13 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 ## 1. The profile
 
-LFM 1.3 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
+LFM 1.4 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list items, strikethrough, extended autolinks) + the Obsidian conventions lumi already renders, pinned below:
 
 | Extension | Section | Notes |
 |---|---|---|
 | YAML frontmatter | §2.2 | Split off before rendering. The server's rule wins. |
 | Soft line breaks render as line breaks | §3.1 | Q8. Same as Obsidian, unlike GitHub. |
-| Callouts `> [!kind]±`: 11 kinds + 16 aliases, foldable | §3.6 | |
+| Callouts `> [!kind]±`: 12 kinds (1.4: `comment`) + 16 aliases, foldable | §3.6 | |
 | Task list items, incl. the empty task, task statuses and compound markers | §3.4 | Statuses are Obsidian Tasks custom statuses (1.3); compound markers `[x!]` are a lumi extension. |
 | `==mark==` | §3.5 | |
 | Footnotes `[^id]` / `[^id]: text` | §3.12 | Single-line definitions only. |
@@ -33,7 +34,7 @@ LFM 1.3 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list item
 | Embed size and alignment `![[x.png\|400\|center]]`, `![alt\|600x300\|right](url)` | §3.14 | 1.1. Size is Obsidian's; alignment is a lumi extension. |
 | Note transclusion `![[nota#Título]]`, block ids `^id`, heading / block links | §3.16 | 1.2. Obsidian syntax. |
 
-Nothing else is part of LFM 1.3. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
+Nothing else is part of LFM 1.4. In particular there are **no** definition lists (goldmark's `DefinitionList` is on in the TUI; the vectors do not use it), no GFM tagfilter semantics beyond §3.9, no Obsidian comments `%%…%%`, no HTML attributes. Syntax that later waves will give meaning to is listed in §4 and renders as plain text or code in 1.1.
 
 **One renderer per client, one tree.** Each client keeps its own parser (marked on the web, swift-markdown/cmark-gfm on Apple, goldmark in the TUI, drawn by its own renderer). Phase 3 does not unify them (§6 of the proposal). Each client instead ships an adapter that maps its own output onto the render tree (§5), and its CI runs the shared vectors (§7). "Pinned" in this spec means: the vector encodes it, and a client that differs is non-conformant until it changes or the vector is revised by a spec change.
 
@@ -108,10 +109,11 @@ CommonMark lists. The tree records `ordered`, `start` (ordered only), and `tight
 ### 3.6 Callouts
 
 - A blockquote whose **first line** starts (after `>` and optional spaces) with `[!kind]`, where `kind` matches `[A-Za-z][\w-]*`, optionally followed by `+` (foldable, open) or `-` (foldable, closed), is a callout. The rest of that line is the title, parsed as inline markdown. The following lines are the body (blocks).
-- Kinds are case-insensitive. The 11 kinds are `note abstract info todo tip success question warning danger example quote`; LFM 1.4 adds `comment` (amended by SPEC-QUADRO-VIVO §10.1: the tree keeps `"kind": "comment"`, other renderers fall back to `note`, and a block id ending a callout's title line names the callout). Aliases: `summary tldr → abstract`, `hint important → tip`, `check done → success`, `help faq → question`, `caution attention → warning`, `fail failure missing error bug → danger`, `cite → quote`. Any other kind renders as `note`.
+- Kinds are case-insensitive. The 12 kinds are `note abstract info todo tip success question warning danger example quote comment`; `comment` is new in LFM 1.4 (SPEC-QUADRO-VIVO §10.1): the tree keeps `"kind": "comment"`, and a renderer that does not know it falls back to `note`, as for any unknown kind. Aliases: `summary tldr → abstract`, `hint important → tip`, `check done → success`, `help faq → question`, `caution attention → warning`, `fail failure missing error bug → danger`, `cite → quote`. Any other kind renders as `note`.
 - An empty title becomes the **written** kind, lowercased, with its first letter uppercased (`[!WARNING]` → "Warning", `[!tldr]` → "Tldr", `[!my-kind2]` → "My-kind2").
 - Callouts nest (a callout inside a callout, in a list item, in a quote). A marker on any line but the first is literal text inside a plain quote. A marker outside a quote is text.
-- The tree: `{"t":"callout","kind","fold":"none|open|closed","title":[…],"c":[…]}`. The written kind is not in the tree (the default title carries it).
+- **Title-line id and comments (1.4).** A trailing ` ^id` token on a callout's **first line** (the title) is a block id like any other (§3.16): it is removed from the title and becomes `"id"` on the callout (`> [!comment] @ana · 2026-12-08 09:10 ^c1`). Only the last token counts: in `… · re ^c1 ^c2` the id is `c2` and `re ^c1` stays in the title text. A comment callout is `[!comment]` with that metadata title; folded `[!comment]-` means **resolved** (`fold: "closed"`), `[!comment]` / `[!comment]+` is open. The grammar of the title and the thread rules belong to SPEC-QUADRO-VIVO §10.1, not to the render tree.
+- The tree: `{"t":"callout","kind","fold":"none|open|closed","id?","title":[…],"c":[…]}`. The written kind is not in the tree (the default title carries it).
 
 ### 3.7 Wikilinks and embeds
 
@@ -403,7 +405,7 @@ Writing rules that keep this true (all clients, AI and CLI included):
 
 - Location: `lumi-spec` repo, `vectors/lfm/<suite>.json`, consumed as the `spec/` submodule (Q1). The umbrella copy at `spec/` is the same repo.
 - File format (`vectors.schema.json`): `{lfm: "1.0"|"1.1"|"1.2", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
-- Suites (403 cases): `breaks` 22, `callouts` 48, `tasks` 20, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 8, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `refs` 24 (1.2), `task-status` 27 (1.3), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14. A file whose `lfm` is `1.1`, `1.2` or `1.3` holds cases that need that version (`embeds`, `embeds-size`; `refs`; `task-status`).
+- Suites (413 cases): `breaks` 22, `callouts` 48, `tasks` 20, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 8, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `refs` 24 (1.2), `task-status` 27 (1.3), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14, `comments` 10 (1.4). A file whose `lfm` is `1.1`, `1.2`, `1.3` or `1.4` holds cases that need that version (`embeds`, `embeds-size`; `refs`; `task-status`; `comments`).
 - Transclusion (`vectors/transclusion/`): `fragment.cases.json` (43), `slug.cases.json` (14), `expand.cases.json` (6 walks over `fixtures/book/`). Every client implements `fragment(body, subpath)` and `slug(text)` and makes its renderer take the walk's decisions.
 - The trees were bootstrapped from the web renderer's output, reviewed case by case against this spec, and hand-pinned wherever the spec decides differently (29 cases today; see §8).
 
@@ -475,8 +477,9 @@ Found by running the web renderer on every vector, by running glamour 0.10 with 
 
 ## 9. Versioning
 
-- This is LFM **1.3**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
+- This is LFM **1.4**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
 - Notes do not declare a version. If one is ever needed, frontmatter `lfm: <version>` is reserved for it.
 - **1.1** (2026-12-01, owner decision): embed size and alignment (§3.14); `video`, `audio` and `pdf` embed kinds (§3.7, §3.11). Two 1.0 pins moved with the owner's approval, both of which 1.0 had left open on purpose ("renderers MAY specialise by extension"): `![doc](file.pdf)` is now `kind: "pdf"` (vector `emb-pdf`), and `![[x.mp4]]` / `![[x.mp3]]` / `![[x.pdf]]` are media embeds instead of note transclusions. A 1.0 note renders the same in 1.1 unless it ends an embed's alias/alt with a field that is a valid size or alignment, or embeds one of those file types. The suite files that need 1.1 declare `"lfm": "1.1"`.
 - **1.2** (2026-12-01, owner request): note transclusion rendering, block ids and heading / block links (§3.16). One reserved form went live: `^id` at the end of a block is hidden and carried as `"id"` (the three `res-anchor-*` vectors moved from `reserved.json` to `refs.json` with their 1.2 trees). Same-note targets (`[[#h]]`, `![[#h]]`) are wikilinks / note embeds with an empty `target`. A 1.1 note renders the same in 1.2 unless a line ends with ` ^id`.
 - **1.3** (2026-12-03, owner request "mais opções de marcações … funcionando como um toggle"): task statuses and compound markers (§3.4). Two 1.0 pins moved with the owner's approval: `- [-] cancelled` and `- [/] half` are task items now (`task-dash-status` and `task-slash-status` moved from `tasks.json` to `task-status.json` with their 1.3 trees). A 1.2 note renders the same in 1.3 unless a list item starts with a one-character marker other than `[ ]`, `[x]`, `[X]`, or with a compound marker. Clients that do not render statuses yet list the `task-status` cases in their XFAIL tables.
+- **1.4** (2026-12-10, SPEC-QUADRO-VIVO §10.1, wave QV0): the `comment` callout kind (12 kinds) and the block id on a callout's title line, so a comment can be linked and replied to by id. Additive: a 1.3 note renders the same unless it uses `[!comment]` (older renderers fall back to the `note` style) or ends a callout's title line with ` ^id` (older renderers show the marker as text). Vectors: the `comments` suite.
