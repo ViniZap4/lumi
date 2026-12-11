@@ -83,7 +83,7 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 | `Space l` | link helper | exists |
 | `Space p` | split preview | exists |
 | `Space v r` | ler com foco: opens the reading mode (`reading.enter`, last mode) | `reader`, `preview`, `editor.normal`; SPEC-LEITURA §6; `v` is the "ver" group shared with SPEC-SLIDES `Space v f`; also `:ler`, `:read` and the palette. Inside the mode `1` to `4` pick Foco, RSVP, Voz, Ritmo |
-| `Space v p` | ver propriedades: shows / hides the issue's properties rail (`issue.props.toggle`) | `panel` (an issue note's view, web and Apple); SPEC-QUADRO-VIVO §11. The TUI has no rail |
+| `Space v p` | ver propriedades (`issue.props.toggle`), per context: in the docked / floating panel folds / unfolds the secondary properties (the panel is always the top line); in a full-screen panel or an issue pane hides / shows the rail or top line | `panel` (an issue note's view, web and Apple); SPEC-QUADRO-VIVO §11, SPEC-PROPRIEDADES §7. The TUI has no rail |
 | `Space ?` | searchable keymap | |
 | `Space [` / `Space ]` | back / forward in the pane's history (`nav.back`, `nav.forward`) | SPEC-NAVEGACAO §1; the TUI's forward key (a terminal sends `Tab` for `Ctrl-i`) |
 | `Space h` / `Space H` | hint mode / hint mode opening in a split (`hints.start`) | **editor Normal/Visual only**, where `f`/`F` are vim's; SPEC-NAVEGACAO §3.1. Elsewhere `f`/`F` |
@@ -281,7 +281,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `g` `b` | Hm | `books.open` | livros (cursor no livro aberto, limpa o filtro) | all | parity |
 | `u` | Hm | `books.link` | ligar livro de um servidor | all | `change: LUMI-144`, `changes_for: [web, apple, tui]` · 2026-12-10 |
 | `s` | Hm | `accounts.open` | contas e servidores (Configurações) | all | `change: LUMI-144`, `changes_for: [web, apple, tui]` · 2026-12-10 |
-| `J` / `K` | Hm | `books.move` dir=down / up | mover livro (dentro da conta) | all | `change: LUMI-144`, `changes_for: [web, apple]` · 2026-12-10: the reorder of the removed switcher moves to Início rows (TUI landed) |
+| `J` / `K` | Hm | `books.move` dir=down / up | mover livro (dentro da conta) | all | `change: LUMI-144`, `changes_for: [web, apple]` · 2026-12-10: the reorder of the removed switcher moves to Início rows (TUI landed) · 2026-12-11 LUMI-292: one rule, Início lists the manual order and `J`/`K` move within it, never `last_opened_at` (SPEC-PARTE2 §2.1, `spec/vectors/home`) |
 | `g` `1` | Hm | `books.goto` n=1 | ir ao livro | all | parity |
 | `r` | Hm | `explorer.refresh` | atualizar | all | parity |
 | `Space` `Space` | Hm | `palette.open` | comandos | all | parity |
@@ -763,12 +763,23 @@ All rows are `change: parity` in the data (`changes_for` = the clients that have
 | `<C-w>` `z` | Pn | `panel.zoom` (toggle; SPEC-QUADRO-VIVO §11, LUMI-291) | tela cheia | web, apple |
 | `<Esc>`, `q` | Pn | `panel.close` (in full screen `Esc` leaves full screen first) | fechar painel | all |
 | `<Tab>`, `j`, `k`, `<CR>`, `e` | Pn | `panel.focus`, `cursor.down/up`, `project.item.open`, `project.item.edit` | | all |
+| `<CR>` / `e` (row `field`) | Pn | `prop.edit` (= `project.item.edit` on a field row): opens the row's typed editor; a checkbox toggles (SPEC-PROPRIEDADES §9) | editar propriedade | all (`change: PROPS`) |
+| `a` (row `field`) | Pn | `prop.add`: key box with suggestions, then that key's typed editor | nova propriedade | all (`change: PROPS`) |
+| `d` `d` (row `field`) | Pn | `prop.remove`: unset at once, "Desfazer" toast (`u`); `title`, `type`, `status`, `projects` refuse | remover propriedade | all (`change: PROPS`) |
+| `<Down>` / `<Up>`, `<C-n>` / `<C-p>` | PE (`editor: combobox`) | `prop.suggest.next` / `prop.suggest.prev` | sugestões | all (`change: PROPS`) |
+| `<Tab>` | PE (`combobox`) | `prop.accept`; with `multi: true` `prop.chip.add` (adds the chip, the editor stays open) | aceitar / adicionar valor | all (`change: PROPS`) |
+| `<CR>` | PE (`text`, `combobox`, `date`) | `prop.accept` (accepts and commits: one write) | aceitar | all (`change: PROPS`) |
+| `<BS>` | PE (`combobox`, `multi: true`, `empty: true`) | `prop.chip.remove` (with text in the box it is text) | remover último valor | all (`change: PROPS`) |
+| `<Esc>` | PE (any) | `prop.cancel` (nothing is written; a second `Esc` is the panel's) | cancelar | all (`change: PROPS`) |
+| `<Down>`; `<Tab>` on an empty box | PE (`date`) | `prop.date.grid` (the keyboard moves into the grid) | ir ao calendário | all (`change: PROPS`) |
+| `h` / `l`, `j` / `k`, `H` / `L` | PE (`grid`) | `prop.date.move` `{unit: day\|week\|month, by: ±1}` | mover data | all (`change: PROPS`) |
+| `t`, `x`, `<CR>`, `i` / `/` | PE (`grid`) | `prop.date.today`, `prop.date.clear`, `prop.date.pick`, `prop.date.box` | hoje, limpar, escolher, voltar à caixa | all (`change: PROPS`) |
 | `<C-w>` `N` / `Space w N` | R P N BR BE CR CE Hm Pj2 | `window.new` | nova janela | web (tab), apple |
 | `<C-w>` `T` / `Space w T` | R P N BR BE CR CE | `window.open.note` | abrir em nova janela | web (tab), apple |
 | `<D-S-n>` | the above + X | `window.new` | nova janela | apple |
 | `<D-o>` | the above + X | `file.open` | abrir arquivo | apple |
 
-Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `books.overview`, Pn = `panel`. In `projects2` the existing `1`-`4` stay aliases for one release (SPEC-NAVEGACAO §2); the reader's `H`/`L` stay `note.history.*` aliases of `nav.back`/`nav.forward`.
+Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `books.overview`, Pn = `panel`, PE = `prop.editor` (an open property editor; `state.editor` = `text` | `combobox` | `date` | `grid`, plus `multi` and `empty`). Inside a box (`text`, `combobox`, `date`) every other printable key is text: the panel's keys never leak into an editor. In `projects2` the existing `1`-`4` stay aliases for one release (SPEC-NAVEGACAO §2); the reader's `H`/`L` stay `note.history.*` aliases of `nav.back`/`nav.forward`.
 
 ## 5. Deliberate exceptions
 

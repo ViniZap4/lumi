@@ -60,7 +60,7 @@ Campos comuns: `server_url`, `username`, `user_id`, `display_name`, `added_at` e
 No macOS, o registro e os tokens seguem o §8.
 | **Web** | IndexedDB `lumi`, store `accounts` | Cifrado com AES-GCM por uma `CryptoKey` **não extraível**, gerada uma vez por navegador e guardada na store `keys` (`device-key`). |
 
-**Ameaças no web, sem rodeios.** A chave não extraível impede que o token apareça em claro numa cópia do `localStorage`, num dump de devtools, numa extensão que só lê o storage ou num log. Ela **não protege contra XSS**: um script na página pode chamar `decrypt`. Também não protege contra uma cópia do perfil inteiro aberta em outro navegador. A proteção real vem de outro lugar: CSP estrita (`script-src 'self'`), nenhuma dependência carregada em runtime, TTL deslizante do servidor, revogação e o botão "Sair deste aparelho". O formulário de login tem "Lembrar neste aparelho", ligado por padrão. Desligado, o token fica só em memória. A chave fixa de `crypto.ts` sai do código.
+**Ameaças no web, sem rodeios.** A chave não extraível impede que o token apareça em claro numa cópia do `localStorage`, num dump de devtools, numa extensão que só lê o storage ou num log. Ela **não protege contra XSS**: um script na página pode chamar `decrypt`. Também não protege contra uma cópia do perfil inteiro aberta em outro navegador. A proteção real vem de outro lugar: CSP estrita (`script-src 'self'`), nenhuma dependência carregada em runtime, TTL deslizante do servidor, revogação e o botão "Sair de @user neste navegador" (§8.1, item 5). O formulário de login tem "Lembrar neste aparelho", ligado por padrão. Desligado, o token fica só em memória. A chave fixa de `crypto.ts` sai do código.
 
 O TUI passa a aceitar várias contas no mesmo servidor. `Upsert` e `Find` usam (`server`, `username`). Um arquivo sem `version` é lido como v1 (uma linha por servidor, sem perda) e regravado como v2 no próximo save.
 
@@ -381,6 +381,7 @@ Tudo segue a linguagem visual atual: monoespaçada, rótulos em minúsculas, `li
 - Web, "Lembrar neste aparelho": **desmarcado por padrão** (sessão só na aba; com a opção marcada, token no IndexedDB).
 - Renomear livro ligado: renomeia para todos (exige `vault.manage`), sem apelido local.
 - Painel de administração do servidor: fica para a **onda 3**, no modelo do porvia (ADR 0037).
+- (11/12/2026) Rótulos de saída: sempre "Sair de <conta>" (`@user`, com o host quando dois usuários coincidem), com o escopo só quando vai além do cliente: "neste Mac", "neste navegador", "Remover @user deste Mac". Tabela em §8.1, item 5.
 
 ## 8. Login compartilhado entre o app e o TUI no Mac
 
@@ -392,7 +393,19 @@ Tudo segue a linguagem visual atual: monoespaçada, rótulos em minúsculas, `li
 1. **Um registro de contas só**, `~/.config/lumi/accounts.yaml` `version: 3`, lido e escrito pelo app e pelo TUI. Ele **não guarda segredo**. Entrar, sair, adicionar ou remover uma conta num cliente aparece no outro em menos de 1 s (o app observa o diretório; o TUI confere o arquivo a cada 1 s enquanto está aberto e em todo comando).
 2. **Uma sessão por cliente, não um token compartilhado.** O app guarda o seu token no Keychain (como hoje). O TUI guarda o seu em `~/.config/lumi/tokens.yaml` (0600). Quando um cliente vê no registro uma conta para a qual não tem sessão, ele pede ao outro um **link de aparelho** (§8.4): o cliente que tem sessão pede ao servidor um código de uso único, ligado a um desafio PKCE do cliente que pede, e o cliente que pede troca o código por uma **sessão nova, própria e revogável**. A senha é digitada uma vez só, em qualquer um dos dois.
 3. **Quem confirma.** Se quem tem a sessão é o TUI, ele atende o pedido do app sem perguntar. Se quem tem a sessão é o app, ele **sempre pergunta** ("O lumi no Terminal quer entrar como alice em lumi.work.com. [Permitir] [Não permitir]"). O motivo está em §8.2.
-4. **Sair.** "Sair deste app" encerra só a sessão daquele cliente. "Sair neste Mac" encerra a sessão dele **e todas as sessões ligadas a ela** no servidor (`POST /api/auth/logout` com `{"scope":"device"}`), e marca `signed_out_at` no registro para o outro cliente apagar o próprio token mesmo que as sessões não estejam ligadas. "Remover conta" faz o mesmo que "Sair neste Mac" e tira a linha do registro.
+4. **Sair.** "Sair de @user" encerra só a sessão daquele cliente. "Sair de @user neste Mac" encerra a sessão dele **e todas as sessões ligadas a ela** no servidor (`POST /api/auth/logout` com `{"scope":"device"}`), e marca `signed_out_at` no registro para o outro cliente apagar o próprio token mesmo que as sessões não estejam ligadas. "Remover @user deste Mac" faz o mesmo que "Sair de @user neste Mac" e tira a linha do registro.
+5. **Rótulos de saída** (decisão do dono, 11/12/2026). A regra: sempre "Sair de <conta>", e o escopo só aparece quando vai além do próprio cliente. `<conta>` é `@user`; quando duas contas no aparelho têm o mesmo usuário, o host vem entre parênteses (`@vini (lumi.work.com)`).
+
+   | Cliente | Ação | pt-BR | en |
+   |---|---|---|---|
+   | Mac | só este app (revoga a própria sessão) | Sair de @vini | Sign out of @vini |
+   | Mac | app e Terminal (`logout {scope: device}`) | Sair de @vini neste Mac, com a linha secundária "app e Terminal" | Sign out of @vini on this Mac ("app and Terminal") |
+   | Mac | remover a conta | Remover @vini deste Mac | Remove @vini from this Mac |
+   | Web | sessão do navegador | Sair de @vini neste navegador | Sign out of @vini in this browser |
+   | TUI | `lumi accounts signout` (só o terminal) | Sair de @vini | Sign out of @vini |
+   | TUI | `lumi accounts signout --mac` | Sair de @vini neste Mac | Sign out of @vini on this Mac |
+
+   O `--mac` do TUI não é exclusivo do macOS: em Linux e Windows ele também chama `logout {scope: device}` e grava `signed_out_at`, e o rótulo vira "Sair de @vini neste computador" / "Sign out of @vini on this computer", sem a menção ao Lumi.app. No iPhone e no iPad, "Remover @vini deste aparelho". Confirmações e avisos seguem a mesma forma ("Sair de qual conta?", "saiu de @vini neste Mac").
 
 ### 8.2 Por que não compartilhar o token pelo Keychain
 
@@ -498,9 +511,9 @@ Um código lido do disco por outro processo não serve para nada sem o verificad
 |---|---|---|---|
 | Entrar com senha | upsert da linha | sessão nova | vê a conta; se não tem sessão, pede link |
 | Ligar por link | upsert da linha | sessão nova no mesmo `link_group` | — |
-| Sair deste app | nada | revoga a própria sessão | continua conectado |
-| Sair neste Mac | `signed_out_at = agora` | `logout {scope: device}` | apaga o próprio token se o seu `signed_in_at`, truncado ao segundo, não for posterior a `signed_out_at` (uma entrada no mesmo segundo perde), e chama `logout` por garantia |
-| Remover conta | linha removida | `logout {scope: device}` | linha sumiu → apaga o token e chama `logout` |
+| Sair de @user | nada | revoga a própria sessão | continua conectado |
+| Sair de @user neste Mac | `signed_out_at = agora` | `logout {scope: device}` | apaga o próprio token se o seu `signed_in_at`, truncado ao segundo, não for posterior a `signed_out_at` (uma entrada no mesmo segundo perde), e chama `logout` por garantia |
+| Remover @user deste Mac | linha removida | `logout {scope: device}` | linha sumiu → apaga o token e chama `logout` |
 | 401 / `session.ended` | nada | — | não muda |
 
 ### 8.6 Migração
