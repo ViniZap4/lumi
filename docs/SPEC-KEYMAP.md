@@ -28,7 +28,7 @@ Machine-readable copies in `lumi-spec`:
 | `reader` | R | a markdown note in Reading, and the empty book home |
 | `preview` | P | the split preview with keyboard focus |
 | `explorer` | X | the floating explorer at the files level |
-| `books` | Bk | the book switcher: the dropdown under the shell's book chip, list focus (SPEC-PARTE2 §2 "Books"; it replaced the explorer's books level on 2026-12-04) |
+| ~~`books`~~ | ~~Bk~~ | removed 2026-12-10 (LUMI-144): the book switcher dropdown is gone, books are switched on Início (`home`); its cases left the vectors |
 | `editor.normal` / `editor.visual` | N / V | the vim editor (Source, Live); only **lumi-owned** keys are listed here, the rest is the vim engine (§8) |
 | `board.read` / `board.edit` | BR / BE | a Kanban note in Reading / Edit |
 | `canvas.read` / `canvas.edit` | CR / CE | a canvas in Reading / Edit |
@@ -36,7 +36,7 @@ Machine-readable copies in `lumi-spec`:
 | `project` | Pj | the project note view (`project.md` in Reading, SPEC-PROJECTS §4.0); `state.tab` = `home` \| `backlog` \| `sprint` \| `roadmap` \| `issues` \| `reports` (web, Apple, TUI) |
 | `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple, TUI) |
 | `admin.list` / `admin.detail` / `admin.audit` | AdL / AdD / AdA | the admin panel (`web-client/admin`, SPEC-ADMIN §6): a list page, a detail page, the audit log. Admin client only (`clients: ["admin"]`) |
-| `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web and Apple, the TUI later); `j/k`, `Enter`, `Esc` keep their `books` meaning; `p` and, on Apple since L2 (2026-12-06), `m`/`.` (the per-book menu) are the keys added so far. Inside the open menu `j/k`, `Enter` and each entry's own letter act (`o` open, `u` link, `p` people, `r` rename, `s` switch server, `x` unlink/remove with an inline confirm: `Enter`/`y` confirms, anything else cancels); `Esc` backs out one level (confirm, menu, screen). `s` (servers), the direct `u`/`x` keys and the `gs` landing come later |
+| `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web and Apple, the TUI later); `j/k`, `Enter`, `Esc` mean cursor, open and back (as the removed `books` context did); `p` and, on Apple since L2 (2026-12-06), `m`/`.` (the per-book menu) are the keys added so far. Inside the open menu `j/k`, `Enter` and each entry's own letter act (`o` open, `u` link, `p` people, `r` rename, `s` switch server, `x` unlink/remove with an inline confirm: `Enter`/`y` confirms, anything else cancels); `Esc` backs out one level (confirm, menu, screen). `s` (servers), the direct `u`/`x` keys and the `gs` landing come later |
 | `settings` | Se | the settings screen (SPEC-SETTINGS §7; all clients, wave S2); `state.stepper` = the inline number stepper is open |
 | `reading` | Rd | a reading mode is open (assisted reading, SPEC-LEITURA §6; all clients, wave R0); the leader is suspended there (E13) |
 | `panel` | Pn | the floating issue/card panel while it has keyboard focus (SPEC-NAVEGACAO §4; all clients) |
@@ -98,17 +98,17 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 
 | keys | contexts | command | label | clients | status |
 |---|---|---|---|---|---|
-| `Space` `Space` | R P X BR BE CR CE Bk | `palette.open` | comandos | all | Q7 |
+| `Space` `Space` | R P X BR BE CR CE | `palette.open` | comandos | all | Q7 |
 | `Space` `Space` | N V | `palette.open` | comandos | all | Q7 |
 | `<D-k>` | R P X BR BE CR CE N | `palette.open` | comandos | web, apple |  |
-| `Space` `;` | R P X BR BE CR CE Bk N V | `cmdline.open` | linha de comando | all | Q7 · owner 2026-12-01 (`:` is vim only) |
+| `Space` `;` | R P X BR BE CR CE N V | `cmdline.open` | linha de comando | all | Q7 · owner 2026-12-01 (`:` is vim only) |
 | `?` | R P X BR BE CR CE | `help.open` | ajuda | all |  |
 | `,` | R P X BR CR | `settings.open` | ajustes | all |  |
 | `-` | R P BR BE CR CE | `explorer.open` | explorar | all |  |
 | `-` | N | `explorer.open` | explorar | all |  |
 | `Space` `e` | R P N BR BE CR CE | `explorer.open` | explorar | all | Q7 |
-| `g` `b` | R P N BR BE CR CE | `books.open` | livros | all |  |
-| `g` `b` | X | `books.open` | livros | all |  |
+| `g` `b` | R P N BR BE CR CE | `books.open` | livros (Início; LUMI-144) | all |  |
+| `g` `b` | X | `books.open` | livros (Início; LUMI-144) | all |  |
 | `p` | BkO | `books.people` | pessoas e acesso | web apple | `change: L2`, `changes_for: [tui]` · 2026-12-06 · opens the book's settings on Pessoas (Apple L2 landed 2026-12-06) |
 | `m` | BkO | `menu.open` | menu de contexto | apple | 2026-12-06 · the per-book action menu (SPEC-LIVROS-SERVIDORES §7) |
 | `.` | BkO | `menu.open` | menu de contexto | apple | 2026-12-06 · same as `m` |
@@ -120,7 +120,7 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `g` `s` | R P N BR BE CR CE X | `sync.details` | sincronização e atividade | all | Q7 |
 | `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
 | `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
-| `Space` `g` `h` | R P X Bk BR BE CR CE N | `home.open` | início | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
+| `Space` `g` `h` | R P X BR BE CR CE N | `home.open` | início | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
 | `Space` `P` `p` | R P X BR BE CR CE N Hm | `project.open` view=home | projeto | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
 | `Space` `P` `b` | R P X BR BE CR CE N Hm | `project.open` view=backlog | backlog | all | parity (apple) · TUI 2026-12-03 |
 | `Space` `P` `l` | R P X BR BE CR CE N Hm | `project.open` view=backlog plan=true | planejar sprint | all | parity (apple) · TUI 2026-12-03 |
@@ -236,28 +236,9 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `<Esc>` | X | `explorer.back` | voltar / fechar | all |  |
 | `g` `a` | X | `accounts.open` | contas | tui | Q7, transition |
 
-### Book switcher
+### Book switcher (removed)
 
-| keys | contexts | command | label | clients | status |
-|---|---|---|---|---|---|
-| `j` | Bk | `cursor.down` n=1 | descer | all |  |
-| `k` | Bk | `cursor.up` n=1 | subir | all |  |
-| `l` | Bk | `explorer.enter` | abrir | all |  |
-| `<CR>` | Bk | `explorer.enter` | abrir | all |  |
-| `h` | Bk | `explorer.parent` | — (nada acima) | all |  |
-| `<Esc>` | Bk | `explorer.back` | voltar / fechar (limpa o filtro primeiro) | all |  |
-| `3` `j` | Bk | `cursor.down` n=3 | descer | all | parity |
-| `g` `g` | Bk | `cursor.top` | início | all | parity |
-| `G` | Bk | `cursor.bottom` | fim | all | parity |
-| `<C-d>` | Bk | `scroll.half` n=1 | meia página | all | parity |
-| `<C-u>` | Bk | `scroll.half` n=-1 | meia página | all | parity |
-| `/` | Bk | `explorer.filter` | filtrar | all | parity |
-| `n` | Bk | `explorer.match.next` | próximo resultado | all | parity |
-| `N` | Bk | `explorer.match.prev` | resultado anterior | all | parity |
-
-HOME2 (owner 2026-12-03): the books level gets the explorer's motions; web implements them, Apple and TUI catch up (`change: parity`, `changes_for: [apple, tui]`).
-
-Owner 2026-12-04: the explorer's books level is replaced by the **book switcher** under the shell's book chip (SPEC-PARTE2 §2 "Books"). Command ids are unchanged: `gb` is still `books.open` (it now drops the switcher; `h` at the explorer's book root opens it too), and the `Bk` rows above describe the switcher's list (after `Tab` leaves its filter). `h` keeps `explorer.parent` for the conformance vectors but has nothing above it (the accounts are the list's headers); `/` focuses the filter. Switcher-only keys, not in the vectors: arrows and `<C-n>`/`<C-p>` always move, `j`/`k`, `g1`–`g9` and `[`/`]` also work in the filter while it is empty, `<Tab>` leaves the filter, `<CR>` opens from the filter too, `o` opens the book's last note in a cross-book pane, `q` closes, any other letter types into the filter.
+Owner 2026-12-07, specified 2026-12-10 (LUMI-144, SPEC-PARTE2 §2 "Books"): the dropdown book switcher under the shell's book chip is removed from every client, with its context `books` (the `Bk` rows that stood here and their 19 vector cases). Switching books happens on Início. Command ids are unchanged: `gb` stays `books.open` in every context and now opens **Início** with the cursor on the open book's row and the filter empty (from Início it clears the filter and returns the cursor there); a click on the book chip, palette "Livros" / "Trocar de livro" and `h` at the explorer's book root do the same. `[`/`]` (`books.prev`/`books.next`) keep cycling books directly from anywhere (decision 2026-12-10, the fast path), and `g1`–`g9` keep opening a book by its stable number. The switcher's action rows became Início keys: `a` novo livro, `u` ligar livro de um servidor, `s` contas e servidores (table below).
 
 ### Início
 
@@ -296,7 +277,10 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `N` | Hm | `explorer.match.prev` | resultado anterior | all | parity |
 | ~~`b`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
 | ~~`x`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
-| `g` `b` | Hm | `books.open` | livros (vai à seção Livros) | all | parity |
+| `g` `b` | Hm | `books.open` | livros (cursor no livro aberto, limpa o filtro) | all | parity |
+| `u` | Hm | `books.link` | ligar livro de um servidor | all | `change: LUMI-144`, `changes_for: [web, apple, tui]` · 2026-12-10 |
+| `s` | Hm | `accounts.open` | contas e servidores (Configurações) | all | `change: LUMI-144`, `changes_for: [web, apple, tui]` · 2026-12-10 |
+| `J` / `K` | Hm | `books.move` dir=down / up | mover livro (dentro da conta) | all | `change: LUMI-144`, `changes_for: [web, apple]` · 2026-12-10: the reorder of the removed switcher moves to Início rows (TUI landed) |
 | `g` `1` | Hm | `books.goto` n=1 | ir ao livro | all | parity |
 | `r` | Hm | `explorer.refresh` | atualizar | all | parity |
 | `Space` `Space` | Hm | `palette.open` | comandos | all | parity |
@@ -457,6 +441,8 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `<Esc>` | CE | `mode.escape` | cancelar | web, apple |  |
 
 ### Hover card, palette, AI proposal
+
+Hover card lifecycle (LUMI-179, 2026-12-10): the `H` keys below are the card's own keys; any other keydown closes the card at once and then runs normally, and `Esc` is consumed by the card (SPEC-PARTE2 §4.1, vectors `spec/vectors/hover/lifecycle.cases.json`).
 
 | keys | contexts | command | label | clients | status |
 |---|---|---|---|---|---|
@@ -767,13 +753,14 @@ All rows are `change: parity` in the data (`changes_for` = the clients that have
 | `<A-Left>` / `<A-Right>` | the above + N V | `nav.back` / `nav.forward` | voltar / avançar | web |
 | mouse buttons 4/5, pane-header `‹ ›` | | `nav.back` / `nav.forward` | | web, apple (TUI: mouse reports 4/5 where the terminal sends them) |
 | `v` | Pj2 (Issues: list, board, tree) | `project.display` mode=next | próximo modo | all |
-| `f` / `F` | Bk BkO Se Pn; TUI: Pj Pj2 Cal | `hints.start` (`F`: `split: true`) | dicas | all |
+| `f` / `F` | BkO Se Pn; TUI: Pj Pj2 Cal | `hints.start` (`F`: `split: true`) | dicas | all |
 | `Space` `h` / `Space` `H` | N V | `hints.start` (`H`: `split: true`) | dicas | web, apple |
 | `<C-S-h>` / `<D-S-h>` | N V | `hints.start` | dicas | web / apple (works in insert and in a modeless editor too) |
 | `<Tab>` | Pj2 | `panel.toggle` (panel closed) / `panel.focus` (open: focus to the panel and back) | painel lateral | all |
 | `<C-w>` `P` | Pj2 Pj BR BE Pn | `panel.toggle` | painel lateral | all |
 | `<C-w>` `L` / `<C-w>` `H` | Pj2 BR BE Pn with `panel: true` | `panel.dock` side=right / left | painel à direita / esquerda | all (unbound without a panel) |
-| `<Esc>`, `q` | Pn | `panel.close` | fechar painel | all |
+| `<C-w>` `z` | Pn | `panel.zoom` (toggle; SPEC-QUADRO-VIVO §11, LUMI-291) | tela cheia | web, apple |
+| `<Esc>`, `q` | Pn | `panel.close` (in full screen `Esc` leaves full screen first) | fechar painel | all |
 | `<Tab>`, `j`, `k`, `<CR>`, `e` | Pn | `panel.focus`, `cursor.down/up`, `project.item.open`, `project.item.edit` | | all |
 | `<C-w>` `N` / `Space w N` | R P N BR BE CR CE Hm Pj2 | `window.new` | nova janela | web (tab), apple |
 | `<C-w>` `T` / `Space w T` | R P N BR BE CR CE | `window.open.note` | abrir em nova janela | web (tab), apple |
@@ -819,7 +806,7 @@ Old keys keep working for one release where they do not collide with a new meani
 | canvas.edit | `a` | add text node | prefix `at af al ag` (the which-key popup lists them; double-click on empty space still adds text in Edit, and in Reading switches to Edit when the user may write — SPEC-PARTE2 §5a) | *at texto · af arquivo · al link · ag grupo* |
 | canvas.edit | `d` | delete node | prefix: `dd` deletes, `x` cuts | *dd apaga · x recorta* |
 | canvas (both) | `hjkl` with a node selected | pan | spatial focus (arrows still pan) | — |
-| TUI explorer, reader | `ga` | accounts | accounts stay one release; then unbound (accounts are the group headers of the `gb` switcher) | *contas agora em gb* |
+| TUI explorer, reader | `ga` | accounts | accounts stay one release; then unbound (accounts are Início's group headers and `s` there, LUMI-144) | *contas agora em gb* |
 | TUI board.edit | `Space` | toggle done | leader (`x` toggles) | *x conclui · Space é líder* |
 | web, Mac | `gs` | — | sync details + agent activity | — |
 

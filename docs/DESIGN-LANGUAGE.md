@@ -405,7 +405,7 @@ One line at the bottom of the window replaces the v2 top bar (38 px), note bar (
 | # | item | rules |
 |---|---|---|
 | 1 | **mode pill** | `NORMAL`, `INSERIR`, `VISUAL`, `SUBSTITUIR`, `IA`; the only coloured object in the line |
-| 2 | **crumbs** `livro / pasta / nota` | a click on the book opens `gb`; a click on a crumb opens the explorer there; a click on the note crumb renames (`r`) |
+| 2 | **crumbs** `livro / pasta / nota` | a click on the book opens Início (`gb`, LUMI-144); a click on a crumb opens the explorer there; a click on the note crumb renames (`r`) |
 | 3 | **message slot** | one inline message at a time: errors, required actions, transition notices from SPEC-KEYMAP §6; banners (offline, orphan conflicts, book banners) become this slot plus a palette action |
 | 4 | **view token** | `ler · ao vivo · fonte` (or `ler · editar · fonte` for boards/canvas); a click cycles; ⌘E / ⌘⇧E stay |
 | 5 | **zoom token** | only while a pane is zoomed |

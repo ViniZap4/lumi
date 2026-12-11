@@ -114,7 +114,7 @@ Cross-refs: SPEC-PROJECTS-V2 §6 mock and §6.1 table, SPEC-KEYMAP §4.9.
 | context | `f`/`F` before | now |
 |---|---|---|
 | `reader`, `preview`, `explorer`, `board.*`, `canvas.*`, `home` | yes | unchanged |
-| `books` (switcher), `books.overview`, `settings`, `panel`, `projects2`/`project`/`calendar` on the **TUI**, the empty book home | partly | **yes** |
+| ~~`books` (switcher)~~ (removed 2026-12-10, LUMI-144), `books.overview`, `settings`, `panel`, `projects2`/`project`/`calendar` on the **TUI**, the empty book home | partly | **yes** |
 | `editor.normal` / `editor.visual` | vim `f{char}` | **stays vim's `f`/`F`** (find char). Hint mode is **`Space h`** (`hints.start`) and **`Space h` + `Shift`: `Space H`** (`F`). `Space f` is taken (finders), `Space h` was free |
 | any context, including the editor in insert and a modeless editor | none | `Ctrl-Shift-h` (web) / `⌘⇧H` (Mac): `hints.start`, so a keyboard user who is typing can still reach the chrome |
 
@@ -130,7 +130,7 @@ Disabled controls get no label. Offscreen targets get none (scroll first). At mo
 
 ### 3.3 Scope and layers
 
-Hints are computed for the **topmost layer** only: an open modal, sheet, palette, hover card, book switcher, floating explorer or the floating panel when it has focus. With no overlay open the layer is **the whole window**: the focused pane first, then the other panes, then the shell chrome (book chip, toolbar, status line). So `f` always reaches the chrome and the other panes without moving focus first. Labels of the focused pane's content get the shortest labels.
+Hints are computed for the **topmost layer** only: an open modal, sheet, palette, hover card, floating explorer or the floating panel (the book switcher layer is gone since LUMI-144; the hover card's own lifecycle is SPEC-PARTE2 §4.1) when it has focus. With no overlay open the layer is **the whole window**: the focused pane first, then the other panes, then the shell chrome (book chip, toolbar, status line). So `f` always reaches the chrome and the other panes without moving focus first. Labels of the focused pane's content get the shortest labels.
 
 ### 3.4 Alphabet, order and labels
 
@@ -196,7 +196,7 @@ A new window does **not** mirror the window it was made from: it ignores the boo
 | Mac `⌘⇧N`; menu Janela ▸ Nova janela | `window.new` | calm start (above), current book |
 | `Ctrl-w N` (vim "new window"; alias `Space w N`) | `window.new` | same (web: new tab) |
 | `Ctrl-w T` (vim "to new tab"; `Space w T`) | `window.open.note` | the current pane's note/view in a new window (the source pane stays; it is a copy, not a move) |
-| Context menu "Abrir em nova janela" on a note/folder row, a book in the switcher/overview, a link, a tab/pane header | `window.open.note` / `window.open.book` | the note, or the book's calm home |
+| Context menu "Abrir em nova janela" on a note/folder row, a book on Início or in the overview, a link, a tab/pane header | `window.open.note` / `window.open.book` | the note, or the book's calm home |
 | Palette "Nova janela", "Abrir nota em nova janela", "Abrir livro em nova janela" | same | |
 | Mac drag a pane header out of the window | | the pane's note in a new window (the source pane stays) |
 
