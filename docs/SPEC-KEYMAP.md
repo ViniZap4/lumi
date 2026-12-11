@@ -83,6 +83,7 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 | `Space l` | link helper | exists |
 | `Space p` | split preview | exists |
 | `Space v r` | ler com foco: opens the reading mode (`reading.enter`, last mode) | `reader`, `preview`, `editor.normal`; SPEC-LEITURA §6; `v` is the "ver" group shared with SPEC-SLIDES `Space v f`; also `:ler`, `:read` and the palette. Inside the mode `1` to `4` pick Foco, RSVP, Voz, Ritmo |
+| `Space v p` | ver propriedades: shows / hides the issue's properties rail (`issue.props.toggle`) | `panel` (an issue note's view, web and Apple); SPEC-QUADRO-VIVO §11. The TUI has no rail |
 | `Space ?` | searchable keymap | |
 | `Space [` / `Space ]` | back / forward in the pane's history (`nav.back`, `nav.forward`) | SPEC-NAVEGACAO §1; the TUI's forward key (a terminal sends `Tab` for `Ctrl-i`) |
 | `Space h` / `Space H` | hint mode / hint mode opening in a split (`hints.start`) | **editor Normal/Visual only**, where `f`/`F` are vim's; SPEC-NAVEGACAO §3.1. Elsewhere `f`/`F` |

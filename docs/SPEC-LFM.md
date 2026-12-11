@@ -311,6 +311,7 @@ These forms are reserved now so that books written today keep their meaning. **I
 
 Rules that hold even then:
 - Computed output is never written to the file or the CRDT. Opening, rendering or indexing a note produces zero updates.
+- **Date chips** (presentation, no node kind): renderers MAY draw the date tokens of the SPEC-DATES shared reader (`📅 ✅ ⏳ 🛫 ➕ ❌ 🔁`, `(@date time)`, `[due:: …]`, `@{…}`, `@@{…}`) as chips — a line icon in a theme tone and a short localized date (hoje / amanhã / ontem when near), overdue (an open task's past due) in the danger tone, today in the accent, records and closed tasks muted — outside code and links. The render tree keeps the token's source text (`text`), so the vectors do not change. Live Preview shows the chip off the cursor line and the raw token on it.
 - Anchors are never auto-inserted by rendering or indexing.
 - Field types, the query grammar and the evaluator are specified when wave 4 starts (W4.0 spike, Q14). Phase 3 adds no other new syntax.
 
