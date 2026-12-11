@@ -6,18 +6,18 @@ A local-first, markdown-based note-taking system. **v2** is multi-tenant and col
 
 ## Download
 
-**Latest release: [v0.4.1](https://github.com/ViniZap4/lumi/releases/tag/v0.4.1)** · [all releases](https://github.com/ViniZap4/lumi/releases)
+**Latest release: [v0.4.2](https://github.com/ViniZap4/lumi/releases/tag/v0.4.2)** · [all releases](https://github.com/ViniZap4/lumi/releases)
 
 | Platform | File |
 |----------|------|
-| macOS app (Apple Silicon + Intel, macOS 14+) | [`Lumi_v0.4.1_macos_universal.dmg`](https://github.com/ViniZap4/lumi/releases/download/v0.4.1/Lumi_v0.4.1_macos_universal.dmg) |
-| TUI — macOS Apple Silicon | [`lumi-tui_v0.4.1_darwin_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.1/lumi-tui_v0.4.1_darwin_arm64.tar.gz) |
-| TUI — macOS Intel | [`lumi-tui_v0.4.1_darwin_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.1/lumi-tui_v0.4.1_darwin_amd64.tar.gz) |
-| TUI — Linux x86_64 | [`lumi-tui_v0.4.1_linux_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.1/lumi-tui_v0.4.1_linux_amd64.tar.gz) |
-| TUI — Linux ARM64 | [`lumi-tui_v0.4.1_linux_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.1/lumi-tui_v0.4.1_linux_arm64.tar.gz) |
-| TUI — Windows x86_64 | [`lumi-tui_v0.4.1_windows_amd64.zip`](https://github.com/ViniZap4/lumi/releases/download/v0.4.1/lumi-tui_v0.4.1_windows_amd64.zip) |
+| macOS app (Apple Silicon + Intel, macOS 14+) | [`Lumi_v0.4.2_macos_universal.dmg`](https://github.com/ViniZap4/lumi/releases/download/v0.4.2/Lumi_v0.4.2_macos_universal.dmg) |
+| TUI — macOS Apple Silicon | [`lumi-tui_v0.4.2_darwin_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.2/lumi-tui_v0.4.2_darwin_arm64.tar.gz) |
+| TUI — macOS Intel | [`lumi-tui_v0.4.2_darwin_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.2/lumi-tui_v0.4.2_darwin_amd64.tar.gz) |
+| TUI — Linux x86_64 | [`lumi-tui_v0.4.2_linux_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.2/lumi-tui_v0.4.2_linux_amd64.tar.gz) |
+| TUI — Linux ARM64 | [`lumi-tui_v0.4.2_linux_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.2/lumi-tui_v0.4.2_linux_arm64.tar.gz) |
+| TUI — Windows x86_64 | [`lumi-tui_v0.4.2_windows_amd64.zip`](https://github.com/ViniZap4/lumi/releases/download/v0.4.2/lumi-tui_v0.4.2_windows_amd64.zip) |
 
-Checksums: [`SHA256SUMS.txt`](https://github.com/ViniZap4/lumi/releases/download/v0.4.1/SHA256SUMS.txt).
+Checksums: [`SHA256SUMS.txt`](https://github.com/ViniZap4/lumi/releases/download/v0.4.2/SHA256SUMS.txt).
 
 The macOS app is ad-hoc signed and **not notarized**: on first launch right-click → Open, or run `xattr -dr com.apple.quarantine /Applications/Lumi.app`. For the TUI, put `lumi` on your `PATH`, then `lumi login https://your-server` and `lumi`.
 
