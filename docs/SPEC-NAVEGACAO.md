@@ -212,6 +212,16 @@ A window is a **browser tab**: `window.new` runs `window.open(<origin>/#/home?wi
 
 Not applicable: the TUI is one terminal; run it in another terminal or tmux window. `lumi open` is unchanged.
 
+### 5.6 Dragging a note link (Mac, web; owner v0.4.1)
+
+Dragging is an extra path; the keyboard keeps `Ctrl-w f` / `Ctrl-w F` / `Ctrl-w T` and no key is added.
+
+- **Sources.** An internal note link in the reader, the Live editor, explorer rows, backlinks, board cards and panel links. A press becomes a drag after **4 px** of travel; a shorter press stays a click (follow) or selection. External links are not lumi drags: they keep the system's / browser's default.
+- **Payload.** One in-app note reference: Mac `com.vinizap.lumi.note-ref` with `lumi-note:<book-relative path>` (the explorer row's type, so every pane target takes both); web `application/x-lumi-link` JSON `{vault, path}` plus `text/uri-list` with the deep link `#/b/<vault>/n/<note>` (SPEC-PARTE2 §8).
+- **Drop on a pane** (the explorer's drop zones, SPEC-PARTE2 §3): the nearest edge within **30 %** of the pane's width/height opens the note in a split on that side (left/right = vertical, top/bottom = horizontal, the new pane on the dropped side); the centre opens it in that pane. While a lumi link is over a pane, a calm overlay shows the half (or the whole pane) it will take, in theme tones (`accent` at low alpha, never hex).
+- **Drop outside the window.** Mac: a drop no target took, outside every window of the app, opens the note in a **new independent window** (§5.1 exception: the note directly). Web: the browser's default for the deep link (a new tab or window). A refused or missed drop inside a window does nothing.
+- **Alive.** The drop-zone highlight moves on the `snappy` spring; under Reduce Motion it switches without animation.
+
 ---
 
 ## 6. Per-type icons
