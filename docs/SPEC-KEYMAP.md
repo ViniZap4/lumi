@@ -853,6 +853,22 @@ Every row and case is `change: NOTA` with all three clients in `changes_for` unt
 
 New command ids: `comment.sheet.toggle`, `comment.sheet.close`, `comment.back`, `comment.compose.leave`. `z a` in `panel` (fold the secondary properties) is retired with the chips; the panel's `composer: true` rows of §4.10 / QV stay until each client moves its composer into the sheet, then they retire.
 
+### 4.13 The panel body reads first (SPEC-QUADRO-VIVO §11 "Reading first"; owner 2026-12-12)
+
+The panel's body opens in Reading; the editor mounts only on an explicit entry. Every row and case is `change: PANELREAD`; `changes_for` lists the clients that have not gated it (web and apple gate it since 2026-12-12; tui remains, its panel has no body editor). New state value: `row: body` (the panel cursor is on the body). New command id: `panel.body.read`.
+
+| keys | context / state | command | label |
+|---|---|---|---|
+| `e`, `<CR>` | Pn `row: body` | `project.item.edit`: the editor, vim Normal, caret at the remembered spot or the last character of the first paragraph | editar |
+| `i` / `a` | Pn `row: body` | `project.item.edit` `mode: insert` / `append`: the editor in Insert, before / after a remembered caret; at the default landing both write just after the first paragraph | inserir / acrescentar |
+| `j` / `k` | Pn `row: body` | `cursor.down` / `cursor.up` (unchanged: the body is one row) | |
+| `<Esc>` | N `in_panel: true` (idle Normal) | `panel.body.read`: back to Reading, the panel cursor on the body row | voltar à leitura |
+| `<Esc>` | N (a pane's editor) | unbound for lumi (vim's) | |
+| double click | Pn body | the editor in Normal at the clicked spot | |
+| click on a link / a task box | Pn body (Reading) | follow / cycle, without entering the editor | |
+
+`a` on a `field` row stays `prop.add` (§4.10). Read-only bodies refuse the entry keys with the read-only notice.
+
 ## 5. Deliberate exceptions
 
 | id | exception | why |
