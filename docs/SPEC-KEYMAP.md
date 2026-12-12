@@ -41,6 +41,7 @@ Machine-readable copies in `lumi-spec`:
 | `settings` | Se | the settings screen (SPEC-SETTINGS §7; all clients, wave S2); `state.stepper` = the inline number stepper is open |
 | `reading` | Rd | a reading mode is open (assisted reading, SPEC-LEITURA §6; all clients, wave R0); the leader is suspended there (E13) |
 | `panel` | Pn | the floating issue/card panel while it has keyboard focus (SPEC-NAVEGACAO §4; all clients) |
+| `comments` | Cm | the conversation sheet of a note while it has keyboard focus, in the panel or a whole note (SPEC-QUADRO-VIVO §10.5; all clients); `state.composer` = the composer has focus |
 | `folderstyle` | Fs | the folder style picker opened with `s` on an explorer folder (SPEC-CORES-TIPOS §7; keys `h l j k Enter Esc x i`; amended by SPEC-CORES-TIPOS §12 A6; all clients) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
@@ -85,7 +86,8 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 | `Space l` | link helper | exists |
 | `Space p` | split preview | exists |
 | `Space v r` | ler com foco: opens the reading mode (`reading.enter`, last mode) | `reader`, `preview`, `editor.normal`; SPEC-LEITURA §6; `v` is the "ver" group shared with SPEC-SLIDES `Space v f`; also `:ler`, `:read` and the palette. Inside the mode `1` to `4` pick Foco, RSVP, Voz, Ritmo |
-| `Space v p` | ver propriedades (`issue.props.toggle`), per context: in the docked / floating panel folds / unfolds the secondary properties (the panel is always the top line); in a full-screen panel or an issue pane hides / shows the rail or top line | `panel` (an issue note's view, web and Apple); SPEC-QUADRO-VIVO §11, SPEC-PROPRIEDADES §7. The TUI has no rail |
+| `Space v p` | ver propriedades (`issue.props.toggle`): open / close the properties grid in place of the quiet line, one meaning in every context (amended 2026-12-11, `change: NOTA`; it used to fold in the panel and hide the rail in panes) | `panel`, `reader`, `editor.normal` on a note with properties (web, Apple, TUI); SPEC-QUADRO-VIVO §11.1, SPEC-PROPRIEDADES §7 |
+| `Space v c` | ver conversas (`comment.sheet.toggle`): open / close the conversation sheet | `panel`, `reader`, `preview`, `editor.normal`, `comments` (all clients, `change: NOTA`); SPEC-QUADRO-VIVO §10.5 |
 | `Space ?` | searchable keymap | |
 | `Space [` / `Space ]` | back / forward in the pane's history (`nav.back`, `nav.forward`) | SPEC-NAVEGACAO §1; the TUI's forward key (a terminal sends `Tab` for `Ctrl-i`) |
 | `Space h` / `Space H` | hint mode / hint mode opening in a split (`hints.start`) | **editor Normal/Visual only**, where `f`/`F` are vim's; SPEC-NAVEGACAO §3.1. Elsewhere `f`/`F` |
@@ -827,6 +829,29 @@ Every row and case is `change: PNAV` with all three clients in `changes_for` unt
 New command ids: `project.views`, `project.filter.save`, `project.note`, `project.rules`, `project.adopt`, `picker.clear`, `cycle.new`, `cycle.start`, `cycle.close`, `cycle.plan`, `cycle.prev`, `cycle.next`, `cycle.active`, `cycle.pick`, `cycle.goto`. New expectations: `refuse` (consumed, shake + notice) and `noop` (consumed silently). New context: `picker` (Pk). New state: `tab: cycle`, `dock`, `projects_model`, `zoom`, `in_panel`, `query`, `row: group`.
 
 **Legend per view** (the five keys the legend line shows, SPEC-NAVEGACAO-PROJETOS §1): Quadro `h l` · `x` · `Tab` · `a` · `/`; Lista and Árvore `j k` · `h l` · `Tab` · `a` · `/`; Ciclo `[c ]c` · `L H` · `h l` · `c` · `Tab`; Roadmap `h l` · `j k` · `Tab` · `z` · `/`; Relatórios `h l` · `t` · `1–6` · `v` · `?`. `project.display` and `project.reports` keep their ids but no `projects2` row uses them. Collisions checked: `[` / `]` were already prefixes in Pj2 (`[v`, `]v`) and have no single-key meaning there; `g a` and `[c` / `]c` had no Pj2 meaning (the AI operator `ga` and the callout motions live in text contexts; the meaning change is E19); `g` + digit is free in Pj2 (`g1`–`g9` = `books.goto` exist only in the explorer and Início); `c`, `C`, `S`, `X`, `H`, `L`, `>`, `<` change only on the Ciclo view (E19); `S` was unbound in Pj2.
+
+### 4.12 The quiet note (SPEC-QUADRO-VIVO §10.5, §11.1; owner 2026-12-11)
+
+Every row and case is `change: NOTA` with all three clients in `changes_for` until each client's wave gates it (M1 web, M2 Apple, M3 TUI). Data: `spec/vectors/keymap` (33 cases); what the lines compute is in `spec/vectors/notaline`.
+
+| keys | context / state | command | label |
+|---|---|---|---|
+| `Space v p` | Pn, R, N (TUI: Pn) | `issue.props.toggle`: open / close the properties grid | propriedades |
+| `Space v c` | Pn, R, P, N, Cm | `comment.sheet.toggle` | conversas |
+| `C` | R (new; Pn, Pj2, BR unchanged) | `comment.new`: the sheet opens with the composer | comentar |
+| `C` | N | unbound for lumi: vim's change-to-end stays (`Space v c` then `C`) | |
+| `j` / `k`, `g g` / `G` | Cm | `cursor.down` / `cursor.up`, `cursor.top` / `cursor.bottom` (threads in the list; the next / previous thread in a thread) | |
+| `<CR>`, `l` | Cm | `comment.expand`: open the thread (or show / hide the resolved ones on that row) | abrir conversa |
+| `h`, `<BS>` | Cm | `comment.back`: from a thread to the list | voltar às conversas |
+| `x` / `r` / `C` | Cm | `comment.resolve.toggle` / `comment.reply` / `comment.new` | resolver / responder / comentar |
+| `u` | Cm | `history.undo` (the last comment changeset) | desfazer |
+| `f`, `?` | Cm | `hints.start`, `help.open` | dicas, ajuda |
+| `<Esc>` | Cm | `comment.sheet.close`: focus returns where the sheet was opened from | fechar conversas |
+| `<D-CR>` (web on macOS, Apple), `<C-CR>` (web), `<C-s>` (TUI) | Cm `composer: true` | `comment.send` | enviar |
+| `<Esc>` | Cm `composer: true` | `comment.compose.leave`: the draft stays; a second `Esc` closes the sheet | sair e guardar o rascunho |
+| any other key | Cm `composer: true` | text (the leader too; `Enter` is a new line; `@` opens the mention list, whose `↓ ↑ Ctrl-n Ctrl-p Tab Enter Esc` act on the list only) | |
+
+New command ids: `comment.sheet.toggle`, `comment.sheet.close`, `comment.back`, `comment.compose.leave`. `z a` in `panel` (fold the secondary properties) is retired with the chips; the panel's `composer: true` rows of §4.10 / QV stay until each client moves its composer into the sheet, then they retire.
 
 ## 5. Deliberate exceptions
 

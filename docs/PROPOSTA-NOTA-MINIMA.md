@@ -1,10 +1,12 @@
 # Proposal: the quiet note (properties and comments on demand)
 
-Status: **proposal**, 2026-12-11, for the owner's review. Nothing here is normative until accepted; then it amends SPEC-QUADRO-VIVO §11 (panel layout, timeline), SPEC-PROPRIEDADES §7 (placement) and §9, SPEC-KEYMAP §4.10 and `spec/vectors/keymap` together. Prototype: `lab/nota-minima/` (`./serve.sh`, then http://127.0.0.1:4173/nota-minima/), with a "Hoje | Proposta" switch on the same issue.
+Status: **accepted 2026-12-11, D1–D3 as recommended; promoted to [`SPEC-QUADRO-VIVO.md`](./SPEC-QUADRO-VIVO.md) §10.5 (conversation line and sheet), §11.1 (properties line and grid) and §20 (implementation brief), [`SPEC-PROPRIEDADES.md`](./SPEC-PROPRIEDADES.md) §7 (placement: the line by default everywhere, the rail opt-in as "Lateral") and [`SPEC-KEYMAP.md`](./SPEC-KEYMAP.md) §4.12 (`change: "NOTA"`), with the vectors `spec/vectors/notaline` (Go `go/notaline`).** This document stays as the rationale. Where it differs from the specs, the specs win; §12 lists the refinements made after acceptance. Prototype: `lab/nota-minima/` (`./serve.sh`, then http://127.0.0.1:4173/nota-minima/).
 
 > Owner, 2026-12-11 (paraphrased): "Na nota tem muita coisa acontecendo, como as propriedades e os comentários. Mantenha, mas mude como os comentários aparecem e como se interage com eles. A intenção continua minimalista."
 
 ## Resumo (pt-BR)
+
+**Aceita em 2026-12-11** (D1–D3 como recomendado) e refinada no mesmo dia (§12). As regras agora estão nas specs; este texto fica como justificativa.
 
 Hoje uma issue aberta mostra, antes e depois do texto, tudo o que ela sabe: o cabeçalho com pílula de status e barra de progresso, de 5 a 13 propriedades (as vazias como "—"), "Daqui vai para" com três linhas, a linha do tempo inteira (cada movimento do quadro, cada comentário aberto com avatar, corpo e ações) e o compositor sempre visível. Na nota inteira as propriedades ainda ganham uma coluna lateral de 280 px. O texto da nota, que é o motivo de abrir, fica espremido no meio.
 
@@ -326,3 +328,36 @@ The TUI sections "Tarefas", "Caminho", "Daqui vai para", "Comentários", "Propri
 1. **M1 (web):** properties line + grid, conversation line + sheet, `Space v c`, `C` in `reader`, section hidden in Reading/Live; keymap vectors.
 2. **M2 (Apple):** the same in `IPPanelLayout` and the whole note; `IPRail` only behind "Lateral".
 3. **M3 (TUI):** the box layout of §9.4; section heads retired; golden renders updated.
+
+## 12. Refinements after acceptance (2026-12-11)
+
+The owner accepted D1–D3 and asked for a more refined version. A critical pass changed these points, now normative in the specs:
+
+- **Properties line:**
+  - Separators are ` · ` at 55 % of `ink3`, fainter than the values.
+  - Priority shows as `p0` / `p1` text in its tone after the status. The two-dot version read as two statuses.
+  - Late tasks are their own item, `1 atrasada` in `warning`, which never drops. An overdue due date reads `venceu …` and never drops either.
+  - Overflow is no longer "drop from the right": it follows an explicit rank (progress, then assignee or tags, then a plain date, then the urgent priority). That rank is pure and vector-tested (`Fit`).
+  - The hover text `+5 propriedades` was cut; `+N` has a tooltip naming the keys.
+  - Plain notes lead with their tags.
+- **Conversation line:**
+  - With no comments there is no line at all. `comentar · C` appears only on hover of the column's bottom edge or as an `f` target.
+  - The new-activity dot leads the line (not at the far end, where it read as decoration).
+  - Only open threads make news. Your own comments never do; agent comments do.
+  - A note never opened on this device has no dot.
+  - When narrow, the line drops the resolved count first.
+- **Sheet:**
+  - Height is the content, capped at `min(60 %, column − 160 px)` so the title and the properties line stay visible. Narrow columns get the whole column.
+  - The note behind gains bottom padding so its end stays reachable.
+  - `Esc` returns focus where the sheet was opened from.
+  - The board-move history (`caminho`) left the sheet: it is a read-only `Caminho` row in the grid, next to the status it explains.
+- **Composer:** drafts persist per device and per `(server, account, book, note)`, saved on input, blur, `visibilitychange` and `pagehide`, and are wiped with the replicas (LGPD). `@` opens the book's members. `Enter` is a new line; `⌘⏎` / `Ctrl-Enter` / `Ctrl-s` send.
+- **Motion:** the sheet and the grid use **snappy** (90 % at 112 ms, within 1 % by 220 ms), not glide. Exits use `exit` (120 ms). Level changes slide 8 px and never crossfade. `reduzido` is a 100 ms dissolve.
+- **Keys:**
+  - `Space v c` also works inside the sheet (toggle).
+  - The sheet is a context of its own (`comments`) with `h` / `Backspace` back and `l` / `Enter` in.
+  - In the editor `C` stays vim's, so the path from Source/Live is `Space v c` then `C`.
+- **TUI:** the line is fitted in cells (`lipgloss.Width`). It shows `● Revisão · p1 · vence dom · 1 atrasada · +6` at 120 columns and `● Revisão · 1 atrasada · +8` at 80, and no progress bar (only `1/3`). The five section heads are retired.
+- **Themes:** the prototype runs in the dark (Tokyo Night) and light (Tokyo Day) tokens. Every colour is a tone.
+
+**New decision (one, with a default):** *D4. Where the dot's read marker lives.* Recommended: **per device** (as Início's "Conversas" today; no server state, nothing to sync, LGPD-simple). Alternative: per account on the server, so reading on the Mac clears the dot on the web, which needs a new table and feed event.

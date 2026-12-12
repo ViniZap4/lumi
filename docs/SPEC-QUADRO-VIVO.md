@@ -310,19 +310,55 @@ Audit against SPEC-PROJECTS §2 and SPEC-DATES: statuses, the picker (`gS`, righ
 - **Account erasure** (the user's own deletion or an admin erasure): ledger rows get `user_id = null`; the server rewrites the **author token** of every ledger-matched comment header in every book to a pseudonym `@ex-membro-<4 hex>` (4 random hex digits drawn at erasure, unique in the book and stable for that user there; never derived from the user id or name, so it cannot be reversed by hashing candidates), with a system changeset (origin `op:system`, not revertable by members); bodies are not touched (they are the book's content and the book owner is its controller). Audit `comment.pseudonymise` with counts only.
 - Comment text never enters audit rows, metrics, feed events or logs; changesets hold it only in the inverse (30 days, SPEC-OPS §12).
 
+### 10.5 Display and interaction: the conversation line and sheet (the quiet note)
+
+Normative since 2026-12-11 (owner; rationale in [`PROPOSTA-NOTA-MINIMA.md`](./PROPOSTA-NOTA-MINIMA.md), D2 and D3 adopted). It replaces the "Activity at the end: one timeline" of §11 on every client and applies to **every note** that holds comments, issue or not, in the panel and in a whole note. The format of §10.1 and the ops of §10.2 do not change. Vectors: `vectors/notaline/convline.json` (`Summarise`, Go `go/notaline`); keys: SPEC-KEYMAP §4.12 (`change: "NOTA"`).
+
+**What the body shows.** In Reading and Live the comments section (§10.1 section rule) does not render in the body. Live replaces it with one atomic, read-only range (the cursor cannot enter it; `G` lands before it), as the panel already does. Source shows the file as it is. Comment callouts outside the section still render in place and are counted by the line.
+
+**The conversation line.** One line pinned to the bottom of the note column: inside the panel, above its bottom edge; in a whole note, at the bottom of the pane at the reading measure, above the window's margin line and never part of it. It is the small size in `ink3`, 28 px tall (web, Apple), and has no box and no hairline (a hairline fades in only while text scrolls under it). Content, left to right, separated by ` · ` in `ink3` at 55 %:
+- the **new-activity dot** (`unread`), a static 6 px disc in the `accent` tone that **leads** the line, then
+- `N conversa(s)` (open threads); when none is open the line reads only `N resolvida(s)`;
+- the latest activity of the open threads, `@author há 2 h` (`@author (agente)` for agent comments; relative time per SPEC-DATES);
+- `N resolvida(s)`, `N pendente(s)` (offline queue, §10.2) and `rascunho` (an unsent draft for this note on this device), each only when non-zero.
+
+When the line is too narrow it drops, in this order, the resolved count, then the latest activity; the open count, pending and draft never drop. Rules of `Summarise`:
+- Only **open** threads make news: the latest activity and the dot read open threads only (a reply to a resolved thread reopens it, §10.2, so it becomes news).
+- **Unread** means a comment of an open thread is later than this device's read marker for the note, and was not written by you (your own comments never are; an agent's are, even under your name). A note never opened on this device has no dot. Times compare at minute resolution; a comment at the marker's minute is seen.
+- The read marker is per device and per note (the same state as Início's "Conversas", §10.3) and moves to now when the sheet opens.
+- **Empty state:** with no comments, no draft and nothing pending there is **no line at all**. When the session can comment (`note.comment`), a hint `comentar · C` (en `comment · C`) appears in its place only while the pointer is over the bottom 32 px of the column, or as an `f` hint target. The TUI shows nothing (its legend has `C comentar`).
+
+**The sheet.** `Space v c` (`comment.sheet.toggle`), a click or `Enter` on the line (its panel row), its `f` hint, or `C` opens the sheet. It rises from the line over the bottom of the same column:
+- **Height:** its content, at least 3 rows, at most `min(60 % of the column, column − 160 px)`, so the title and the properties line stay visible. A **narrow column** (panel narrower than 360 px or column shorter than 480 px; the narrow-screen bottom sheet of SPEC-NAVEGACAO §4) gets the whole column below the panel's header. TUI: the lower half of the box, at least 8 rows; a box under 24 rows gets the whole box.
+- **Coexistence:** the sheet has the column's own surface, a hairline top edge, no shadow and no scrim. The note above stays readable and scrolls by pointer, and it gains bottom padding equal to the sheet's height so its last lines can scroll into view. The keyboard stays in the sheet (context `comments`).
+- **Level 1, the list:** a head `Conversas` with `ver no arquivo` (raw callouts, as before) and `×`. Then one row per **open** thread, newest activity first: an 18 px initial disc (accent; agents in `secondary` with `✦`), `@root author`, the root's first line (one line, ellipsis), and on the right `↳ N · há 40 min` (replies, latest activity). Last comes a row `N resolvida(s)` in `ink3` (`Enter` lists them below, dimmed; `Enter` again hides them). With no threads the list reads `Nenhuma conversa ainda · C para comentar`.
+- **Level 2, a thread:** a head `‹ Conversas` and `×`, then the messages in file order: disc, `@author` (+ `agente` badge, + `não verificado` from the ledger, §10.2, never hidden while content shows), relative time (`· editado`), and the body rendered by the shared renderer at panel scale with mentions highlighted. The thread's actions appear **once** at its end, `responder` and `resolver` / `reabrir`, in `ink3`. Key caps show only while the keyboard is in the sheet.
+- **Focus return:** `Esc` from the list or a thread closes the sheet and returns focus to where it came from: the panel's conversation-line row, the reader's scroll position, the editor's cursor. `h` / `Backspace` / `‹` return from a thread to the list, keeping the list's cursor.
+
+**The composer.** It exists only while composing: `C` (a new thread), `r` or `responder` (a reply; replying to a resolved thread reopens it), at the sheet's foot.
+- It is a growing text box, 1 to 8 lines, then it scrolls. Above it in `ink3`: `nova conversa · como @user` or `respondendo a @bia ×` (`×` turns it into a new thread). Placeholder `Comentar em markdown… (⌘⏎ envia)`.
+- Keys: `⌘⏎` (Apple, web on macOS), `Ctrl-Enter` (web) and `Ctrl-s` (TUI) send. `Enter` is a new line. `Esc` leaves and keeps the draft: the sheet stays on its level, and a second `Esc` closes it. Every other key is text, the leader included. An empty or whitespace-only body refuses: the box shakes once and nothing is written.
+- **Drafts** persist per device and per `(server, account, book, note)`, with the reply target. Web keeps them in `localStorage`, Apple in Application Support next to the replicas, and the TUI under `<UserCacheDir>/lumi/drafts/` (0600). They are saved as you type (debounced 300 ms) and on blur, `visibilitychange` and `pagehide` (web) or scene/app inactive (Apple). A draft is never synced. It is wiped with the offline replicas (sign-out, `session.ended`, `vault.revoked`; LGPD, offered in the export) and cleared on send.
+- **Mentions:** `@` at the start of a word opens a list of the book's members (username and display name, the shared fuzzy matcher, at most 8). `↓`/`↑`/`Ctrl-n`/`Ctrl-p` move, `Tab`/`Enter` insert `@username ` (`Enter` here does not send or break the line), `Esc` closes only the list, and a character that matches nobody closes it. The body keeps the plain `@username` of §10.1. Suggestions read only the book's members.
+- A sent comment lands in its thread (the sheet moves to that thread), and the remote-edit flash marks it once. Offline it is shown as `pendente` and counted on the line.
+
+**Motion** (DESIGN-LANGUAGE §6). The sheet rises on **snappy** (translate only, so the text never reflows; 90 % at 112 ms, within 1 % by 220 ms) and leaves on `exit` (120 ms). A level change swaps at once, and the incoming level slides 8 px from its side on snappy with a `fade` (140 ms); the outgoing level is removed, never crossfaded. Resolving a thread collapses its row on snappy and the count rolls its digit. A sent comment gets the `flash` (700 ms). The dot is static and nothing animates at rest. **Reduzido:** every change is a `dissolve` (100 ms), with no transforms. The TUI does not animate.
+
+**What is hidden by default:** every comment body, resolved threads, the composer, the thread actions until a thread is open, and the comments section in the body. Never hidden: `não verificado` on shown messages, pending comments (counted on the line) and a read-only notice.
+
 ## 11. The floating panel (SPEC-NAVEGACAO §4) on a flow board
 
 **Two shapes, one panel** (owner, LUMI-271/272/273; the issue model of [`briefs/issue-model.md`](./briefs/issue-model.md), epic LUMI-142: an issue does not have to be a note). Both shapes are built from one shared component, so they look and key the same: the same width (NAVEGACAO §4.2), chrome, header, property chips, body, section heads and row keys. This section does not spec inline issues; it only fixes how a panel shows each shape.
 
 1. **A note issue: the panel is the note.** Top to bottom, one scroll:
    - **Header:** the type icon in its tone (CORES-TIPOS §5), the key, the status pill (stage tone), the title, then on **one line** the segmented progress bar and its text `1/3 · 1 fazendo · 1 atrasada` (§6.2; `· N cancelada(s)` when any).
-   - **Properties** (SPEC-PROJECTS-V2 §6.1) as compact chips: status, type, priority, assignee and projects always; the rest (due, est, cycle, release, labels) fold behind `+N` (`z a` toggles).
+   - *Amended 2026-12-11 by §11.1 (the quiet note): the chips, the rail default and the flow strip below are replaced by the properties line and grid; the text stays as history.* **Properties** (SPEC-PROJECTS-V2 §6.1) as compact chips: status, type, priority, assignee and projects always; the rest (due, est, cycle, release, labels) fold behind `+N` (`z a` toggles).
    - **Side rail** (owner, v0.4.1): an issue note opened in a pane shows its properties as a **right side rail** by default, GitHub-style: a vertical list laid out as an aligned label/value grid (amended 2026-12-11 by [`SPEC-PROPRIEDADES.md`](./SPEC-PROPRIEDADES.md): every property is **typed** and edits in place with a typed editor: date picker, combobox with chips, note picker, checkbox, inline text), display names and tones from the registry (never raw ids), empty fields collapsed behind `+N`. **Placement rule (owner, 2026-12-11; SPEC-PROPRIEDADES §7):** the panel (docked or floating) is already a side column, so inside it the properties are **always** the compact top line above (wrapping chips), never a second column. The rail is the default only when the issue is open as a **whole note**: the panel in full screen (`Ctrl-w z`; under 720 px / pt the top line stays) or a pane at least **1100 px** wide (web; Apple 1100 pt); narrower panes show the properties on top. `Space v p` (`issue.props.toggle`, context `panel`) acts per context: in the docked panel it folds / unfolds the secondary properties (as `z a`); in a whole note or a pane it hides / shows them (the rail's button too). The placement setting (rail | top, per device; Ajustes on Apple, the rail's buttons everywhere) and the hidden state apply to the whole-note context only. The TUI shows the top line only.
    - **The note body is the note itself** (owner, v0.4.1 feedback; supersedes the draft editor below on clients that have a note editor): the panel mounts the **same live editor** the client uses for notes (Live, the vim engine and keymap, the person's `.vimrc`) over the note's own document (the live session on a bound book, minimal ranged ops, own-edit undo; the local buffer on a local book), showing only the note's **editable window**: after the frontmatter (the properties are the header) and before the comments section (the timeline). No Save/Cancel box: edits land as they are typed. Layout: header, properties and "Daqui vai para" on top; the editor takes the room in the middle (it scrolls itself, like a note); the timeline below in its own scroll (≤ ~40 % of the panel). Rows become properties → flow targets → **the body** (`row: body`) → comments; `J` lands on the body, `Enter` / `e` / `i` (or a click) put the keyboard in the editor, `Esc` in idle normal mode hands it back to the body row (`Ctrl-w h/j/k/l` leave spatially, to the board or a pane: amended 2026-12-11 by [`SPEC-NAVEGACAO-PROJETOS.md`](./SPEC-NAVEGACAO-PROJETOS.md) §3.2), `Ctrl-w z` toggles full screen and `Ctrl-w P` closes the panel from inside the editor. Readers without write access, and clients without a note editor, keep the rendered body below.
    - **The note body, rendered and directly interactive** (LUMI-291, folds LUMI-245; the fallback): the panel is a usable note, not a preview. Links open (a click follows like the reader, ⌘-click beside; relative links resolve from the issue note); task rows sit **in place** inside the body (status glyph, text without date tokens, due / recurrence chips, overdue mark of §7), a click cycles (§9.1), right-click / long-press is the status picker; there is **no separate tasks list**. `e` / `i` (or the pencil) edit the prose **in place** inside the panel for people who can write: the body (comments excluded) becomes an editor, `⌘⏎` saves, `Esc` cancels; the save is one minimal ranged edit of the changed span (`note.edit`, or the open live session's ranged op), never a replace-all. `Enter` / `o` still open the note in the pane. Comment callouts and the comments heading are left out of the body.
    - **Embeds are compact** in the panel: a note embed (`![[…]]`, e.g. the parent issue under `## Issue`) never renders the target's `# Title` as a heading. It is one small linked line (kind icon in its tone, the target's title, `→` opens it, ⌘-click beside) and a two-line plain excerpt of its first prose, with a quiet chevron that expands the full fragment inline (interactive, depth rules of LFM §3.16). Images and other media keep their LFM sizing.
    - **Flow strip:** "Daqui vai para" (forward targets with `L`, branch with `J`, returns with `H`, or "`H` reabrir (volta para onde veio)"; "Começo do fluxo" at step 0), each target a row that moves the issue (`x` / `Enter`, checked against the policy).
-   - **Activity at the end: one timeline** (GitHub-style, LUMI-291). A thin vertical rule (hairline, `ink3` at low contrast) runs down the left and connects every event in order:
+   - *Amended 2026-12-11 by §10.5 (the quiet note): the timeline is replaced by the conversation line and sheet; trail hops move to the grid's `Caminho` row (§11.1).* **Activity at the end: one timeline** (GitHub-style, LUMI-291). A thin vertical rule (hairline, `ink3` at low contrast) runs down the left and connects every event in order:
      - **Trail events** (§5): one quiet line per recorded hop, a small dot in the destination stage's tone on the rule, "moveu para **Revisão**" (`↺ voltou para Fazendo` for a return, warning tone on the glyph only). The trail stores one instant (`at`, the last move): hops without an instant come first in path order; the last hop sorts by `at` among the comments. The first stop of a fresh trail reads "criada em **A fazer**". "… N antes" folds older hops past the 16 kept stops (§5.2).
      - **Comments** (§10): the author's avatar (initial, accent; agents `secondary` with the "agente" badge) **sits on the rule**; beside it `@autor · há 2 h` (· editado), and the body rendered **like a note** by the shared renderer at panel scale (headings, lists, code, quotes, links, mentions highlighted), no box around it. Replies follow their root on the same rule with a smaller avatar and "respondeu"; a resolved thread folds to one line on the rule `✓ resolvida · @autor: <48 chars>… · N mensagens` (`Enter` expands). Actions (Responder, Resolver / Reabrir) are discreet text in `ink3` that brightens on hover / when the row is focused.
      - Empty state: "Nenhum comentário ainda · c para comentar" (en "No comments yet · c to comment"); "ver no arquivo" toggles the raw callouts.
@@ -339,7 +375,48 @@ Audit against SPEC-PROJECTS §2 and SPEC-DATES: statuses, the picker (`gS`, righ
 
 **Columns size to their cards (LUMI-290).** On the Quadro and note boards a column (a flow step with its stacked stages, or a note-board lane) is as tall as its cards, up to the board's visible height (minus the return-arrow tracks), and scrolls **inside itself** past that; the board scrolls only horizontally. The focused card scrolls into view inside its column (`nearest`), with and without the panel open; return arrows start at the column's visible bottom.
 
+### 11.1 The properties line and grid (the quiet note)
+
+Normative since 2026-12-11 (owner; rationale in [`PROPOSTA-NOTA-MINIMA.md`](./PROPOSTA-NOTA-MINIMA.md), D1 adopted). It replaces the panel's property chips and makes the side rail opt-in (SPEC-PROPRIEDADES §7). It applies to issue notes, to plain notes with frontmatter, to note-board cards (the card panel) in the panel and the whole note, and to the TUI. Vectors: `vectors/notaline/propline.json` (`Compose`, `Fit`; Go `go/notaline`).
+
+**Closed (the default everywhere): one line under the title.** It is the small size in `ink3` on one line that never wraps, 20 px tall, 6 px below the title and 16 px above the text. Items are separated by ` · ` in `ink3` at 55 %. The type is not an item: it is the kind icon before the key above the title. `Compose` picks the items, in this order:
+
+| item | shows when | text (pt-BR; en from the catalog) | tone |
+|---|---|---|---|
+| status | the note has `status` | a 7 px dot + the status name | the stage tone (dot and name) |
+| priority | `p0` or `p1` | `p0` / `p1` | `danger` / `warning` |
+| assignee | set (issue) | `@ana`; several: `@ana +1` | — |
+| tags | set (a note without `status`) | `#leitura #ensaio` | the label tone |
+| date | the first set of `due`, `target`, `start` (issue) | `vence dom` / `alvo 15 jan` / `início 1 dez` (SPEC-DATES chips); an overdue `due` reads `venceu ontem` | overdue: `warning` |
+| progress | the note has tasks | `1/3`, after a 3–5 segment bar on web and Apple (none on the TUI) | — |
+| late | late tasks and the issue is not closed | `1 atrasada` | `warning` |
+| `+N` | other set properties | `+5` | — |
+
+- **Empty values never show.** `null`, `""` and `[]` are not items and do not count in `+N` (`false` and `0` are values). A note with no visible properties and no tasks has no line.
+- **Overflow (`Fit`).** The client measures each item (pixels on web and Apple, cells via `lipgloss.Width` on the TUI). While the line is wider than the column it drops items: progress first, then the assignee or tags, then a date that is not overdue, then the urgent priority. The rightmost of a rank goes first, and a dropped property joins `+N`. Status, an overdue date and late tasks never drop. If the line still does not fit, it ends in `…`. Items are never truncated mid-word, except the status name past 24 characters.
+- **Hover** brightens the line to `ink2`; `+N` has a tooltip naming the hidden keys. A **click** on an item opens the grid with that row focused and its editor open. A click elsewhere on the line opens the grid.
+- In the panel the line is a **row** (`j`/`k`); `Enter` opens the grid.
+
+**Open: the grid.** `Space v p` (`issue.props.toggle`), a click, `Enter` on the line row or its `f` hint opens the grid **in place of the line**. It pushes the text down and never covers it.
+- It is the SPEC-PROPRIEDADES §7 grid with **only the set rows**, then `+ propriedade` (`a`). The add box lists the empty built-ins first, so nothing is lost by hiding them.
+- When the trail has two or more stops, a read-only row `Caminho` shows `A fazer → Fazendo → Revisão` (the §5.2 display; returns `↺` in `warning`). The trail no longer appears in the comments.
+- Sub-issues are one row `Sub-issues 1/2 ▸` (`Enter` lists them).
+- Keys inside: `j`/`k`, `Enter`/`e` edit, `a` add, `d d` remove, `u` undo, `Esc` closes (SPEC-PROPRIEDADES §9 unchanged). Focus returns to the line row (panel) or the reading position.
+- Open or closed is remembered per device and per context (panel, whole note), not per note. The default is closed.
+- **Lateral** (opt-in, per device; Ajustes → Aparência → Propriedades da nota: `Linha` (default) | `Lateral`): in a whole note at least 1100 px / pt wide, the open grid sits in a 280 px right rail instead of in place. The line stays under the title.
+
+**The flow strip** of the panel becomes one line under the properties line: `→ Testando L   ↺ Fazendo H` (`ink3`, no section head). `x` / `Enter` on that row opens the move picker (§4.3). A whole note has no flow line.
+
+**Motion.** The grid's rows enter on **snappy** (opacity and a 4 px rise, staggered 16 ms, at most 6 rows staggered, so visible travel ends by 220 ms), while the line leaves on `exit` (120 ms). Closing is `exit`. A written value gets the row flash of SPEC-PROPRIEDADES §7. **Reduzido:** `dissolve` (100 ms). Nothing animates at rest.
+
+**TUI.**
+- The line is the first line under the title in the panel box, `● Revisão · p1 · @ana · vence dom · 1/3 · 1 atrasada · +5` when it fits (the status glyph from the theme table in its tone, `·` separators in `TextDim`; widths measured with `lipgloss.Width`, so ambiguous-width glyphs count right). `Fit` trims it to the box's inner width: at 120 columns (panel 48, 44 inner) `● Revisão · p1 · vence dom · 1 atrasada · +6`; at 80 columns (panel 32, 28 inner) `● Revisão · 1 atrasada · +8`. A whole note in the reader gets the full width.
+- `Space v p` or `Enter` on the line replaces it with the property rows (the existing `label value` rows, set rows only, then `+ propriedade`); `Esc` restores the line.
+- The section heads `Tarefas`, `Caminho`, `Daqui vai para`, `Comentários` and `Propriedades` are retired: tasks are the body's own lines, the trail is the grid's `Caminho` row, the flow is one line, and the comments are the conversation line (§10.5) as the box's last line.
+
 ## 12. Keys
+
+*The quiet note (§10.5, §11.1) adds `Space v c`, `C` in `reader`, the `comments` context and one meaning for `Space v p`: SPEC-KEYMAP §4.12, `change: "NOTA"`.*
 
 Rows to add or change in SPEC-KEYMAP (`bindings.json`, `keymap.cases.json` and the doc together; the proposed cases are `vectors/quadro/keymap.cases.json`, merged into `vectors/keymap` at QV0 with `change: "QV"` (a new marker for this package, like `HOME3`) and `changes_for` = every client). New state keys: `card` (a card is focused and the board is writable), `row` (`field|task|comment`, panel), `composer` (the comment composer has focus). New command ids: `card.advance`, `task.cancel`, `task.recurrence.edit`, `task.cycle`, `comment.new`, `comment.reply`, `comment.resolve.toggle`, `comment.expand`, `comment.send`, `board.card.pick`.
 
@@ -500,3 +577,59 @@ Independent review (principal engineer), applied in place:
 - **Keys:** `x`/`gt` advance on `projects2` list/board only; BR `Tab` and `u` called out as changes (E8 amended); the composer swallows keys.
 - **Motion:** the panel exit is ≤ 140 ms (DESIGN-LANGUAGE §6.2).
 - **§18** gained the missing amendments (SPEC-PROJECTS-V2 §3.1/§3.6/§4.1, SPEC-AI §3.1, SPEC-LIVROS feed, SPEC-SETTINGS, SPEC-KEYMAP leader/E8/schema, SPEC-PARTE2 §5, SPEC-OPS context/errors, PERF-BUDGETS).
+
+## 20. The quiet note: implementation brief (§10.5, §11.1; waves M1 web, M2 Apple, M3 TUI)
+
+The goal is **less code**: two small lines and two on-demand surfaces replace the chips, the rail default, the flow section, the timeline and the always-on composer. Each client wave ends by removing itself from `changes_for` on the `NOTA` keymap cases it gates (SPEC-KEYMAP §4.12) and by porting `vectors/notaline` (Go reference `go/notaline`). The lab prototype `lab/nota-minima/` is the visual reference; this spec wins.
+
+**Vectors every client passes:** `vectors/notaline/propline.json` (`compose`, `fit`), `vectors/notaline/convline.json`, and the `NOTA` cases of `vectors/keymap/keymap.cases.json` (33; per client: the ones without `clients` or naming it).
+
+### M1 web
+
+- **New** `src/lib/notaline.ts` (+ `notaline.vectors.test.ts`): `compose`, `fit`, `summarise` ported from `go/notaline`. **New** `src/components/note/PropLine.svelte` (the line, measured with one `canvas.measureText` pass on resize, not per keystroke) and `ConversationLine.svelte` + `ConversationSheet.svelte` (list, thread, composer, mention list). These four files are shared by the panel and the whole note.
+- **Change:**
+  - `components/panel/PanelDoc.svelte`: `props(all)` becomes the line / grid; drop `railable` and `hidden`.
+  - `components/projects2/IssuePaneView2.svelte`: drop the `ip-rail` aside, its head buttons and `paneLayout === 'top'`. The grid renders in place; the rail renders only under **Lateral**.
+  - `components/panel/PanelFlow.svelte`: one line.
+  - `lib/props/placement.svelte.ts`: `PropsPlace` becomes `line | lateral`; the hidden state goes; open / closed is per context.
+  - The reader and Live (`markdown.ts` section pass, `live-preview.ts` atomic range) hide the comments section.
+  - `lib/nav/nav-keys.ts` / the panel and reader keymaps gain `Space v c`, `C` in the reader and the `comments` context.
+  - Drafts: `lib/projects2/comments-client.ts` `saveDraft` gains the `(server, account, book, note)` key, `visibilitychange` / `pagehide` saves and the wipe on sign-out next to `offline-store.ts`.
+- **Delete:**
+  - `components/panel/PanelComments.svelte` (timeline, rule, avatars on the rule, per-message actions, the always-on composer).
+  - `lib/panel-timeline.ts` and its test: hops leave the comments; the grid's `Caminho` row reads `ops/trail.ts` directly.
+  - The rail head buttons (`⤒` / `⇥` / `⇤`), the `z a` fold, and the `ip-chips` / `.pr` top-line CSS.
+- **Catalog:** `lib/i18n/catalog/` pt-BR / en strings for `conversa(s)`, `resolvida(s)`, `pendente(s)`, `rascunho`, `comentar · C`, `vence` / `venceu` / `alvo` / `início`, `atrasada(s)`, `+ propriedade`, `Caminho`, `Linha | Lateral` (the command labels are in already).
+- **Gate:** `nav/nav-keys.vectors.test.ts` stops skipping `NOTA`, and the cases drop `web` from `changes_for`. Visual check: headless Playwright with the mock API, light and dark, reduced motion.
+
+### M2 Apple
+
+- **New** `LumiKit/Quadro/NoteLine.swift` (+ `NoteLineVectorTests`): the `go/notaline` port. **New** `LumiUI/Note/PropLineView.swift`, `ConversationLineView.swift` and `ConversationSheetView.swift`, shared by `IPPanelLayout` and the whole-note reader.
+- **Change:**
+  - `LumiUI/Projects2/P2PanelSections.swift`: `layout()` becomes header → line → flow line → body, with the conversation line in `footer`. Remove `IPChips` from the panel.
+  - `LumiUI/Projects2/IssuePanelRail.swift`: `IPRail` only behind `IssuePropsPlacement.lateral`.
+  - `LumiKit/Projects2/IssuePropsPlacement.swift`: `line | lateral`; drop `hidden`.
+  - `LumiUI/Settings/IssuePropsSettingsRow.swift`: `Linha | Lateral`.
+  - `LumiKit/Projects2/P2Flow.swift` and `P2Panel.swift`: drafts move from the in-memory `drafts` map to a per-device store keyed `(server, account, book, note)` under Application Support (wiped with the replicas).
+  - `P2ViewModel.resolve`: the `comments` context.
+  - The reader and editor hide the comments section.
+- **Delete:**
+  - `timeline()`, `event()`, `thread()` and `message()` in `P2PanelSections.swift`.
+  - `LumiKit/Projects2/P2Timeline.swift`; the grid's `Caminho` uses `QV` trail display directly.
+  - The rail's head buttons, the `Ajustes` hidden toggle and `togglePanelProps` folding.
+- **Catalogs:** `Resources/*.xcstrings` (pt-BR and en, `L10nTests` parity), with the same keys as the web.
+- **Gate:** `P2KeymapVectorTests` stops skipping `NOTA`. Offscreen renders for light / dark and Reduce Motion; never launch the app.
+
+### M3 TUI
+
+- **New** `ui/noteline.go` (+ `noteline_vectors_test.go`). It imports `github.com/ViniZap4/lumi-spec/go/notaline` (bump the `lumi-spec/go` requirement in `go.mod`; `go/ops` already comes from there) rather than porting it, and only renders: the properties line fitted with `lipgloss.Width` to the box's inner width, and the conversation line as the box's last line.
+- **Change:**
+  - `ui/p2_panel.go` `renderP2Panel`: header, line, flow line, body (tasks are body lines), conversation line. The sheet takes the lower half of the box (the whole box under 24 rows).
+  - `panelRows`: line → flow → body → conversation; the sheet has its own cursor.
+  - `ui/p2_props.go`: the rows render only while the grid is open (`Space v p` / `Enter` on the line), set rows only.
+  - Drafts: `p2Panel.draft` persists under `<UserCacheDir>/lumi/drafts/` (0600), wiped by `lumi logout` and `vault.revoked`.
+  - Keymap: `Space v c`, `C` in the reader, the `comments` context, `Ctrl-s` send.
+  - `@` mention completion over the book's members in the composer.
+- **Delete:** the section heads and blocks `tarefas`, `caminho`, `daqui vai para`, `comentários` and `propriedades` in `renderP2Panel`, and `commentWhen`'s inline thread rendering (moved into the sheet).
+- **i18n:** `i18n/msg_*.go` pt/en pairs, with the plurals through `i18n.N`. Goldens are regenerated (`go test ./ui -update`) at 80 and 120 columns in pt-BR and English.
+- **Gate:** `keymap_vectors_test.go` gates once `tui` leaves `changes_for`.
