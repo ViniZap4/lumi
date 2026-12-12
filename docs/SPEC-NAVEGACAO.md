@@ -27,7 +27,7 @@ Owner rule applied: for every open question the recommended option is adopted. O
 A navigation that **replaces what the pane shows** pushes one entry; the pane then shows the new target:
 
 - opening a note from the explorer, a link (`gf`, `Enter`, click), a wikilink, a heading/block link to another note, `Space g h` Início, a search result, a deep link opened in this pane;
-- opening a canvas, a Kanban board, a `lumi-view: table` note, the calendar/agenda pane, the project view (and **changing its Issues display or switching Issues/Roadmap**, §2), a fullscreen issue (the issue note opened from a board/list), the settings view, the book home, the books overview, Início;
+- opening a canvas, a Kanban board, a `lumi-view: table` note, the calendar/agenda pane, the project view (a **view change updates** the entry instead, decision D2 of [`SPEC-NAVEGACAO-PROJETOS.md`](./SPEC-NAVEGACAO-PROJETOS.md) §5, amended 2026-12-11), a fullscreen issue (the issue note opened from a board/list), the settings view, the book home, the books overview, Início;
 - a heading or block link **inside the same note** that moves more than one viewport (`gf` on `[[#Título]]`, `Space y h` results, outline jumps).
 
 Not entries: scrolling, the cursor moving, switching Reading ↔ Live ↔ Source (it **updates** the current entry's `mode`), opening a split (the new pane starts its own history, see §1.5), opening a floating panel (§4), the explorer, palette, hover card, hint mode and modals (they are overlays; `Esc` closes them), filter text, selection.
@@ -86,6 +86,8 @@ The restored pane uses the shared-axis slide on the swift spring, travelling tow
 ---
 
 ## 2. Issues: lista, quadro and árvore in one tab (SPEC-PROJECTS-V2 §6)
+
+> **Superseded 2026-12-11** by [`SPEC-NAVEGACAO-PROJETOS.md`](./SPEC-NAVEGACAO-PROJETOS.md) §2: one bar of six views (`1` Quadro · `2` Lista · `3` Árvore · `4` Ciclo · `5` Roadmap · `6` Relatórios), Quadro by default, `v` opens a view picker, a view change updates the history entry. Kept below as the P0 history.
 
 The project view's header becomes **`Issues` | `Roadmap`**. Lista, Quadro and Árvore are three **displays** of the one Issues view, chosen with a segmented control `Lista · Quadro · Árvore` at the right of the filter bar. Same filter, same lens, same grouping, **same cursor row/card/node** (the issue under the cursor stays selected when the display changes) and same open panel (§4); only the arrangement changes. Roadmap stays its own tab (a different data source, `roadmap.read`).
 
@@ -160,6 +162,7 @@ A **panel** shows a card (Kanban note) or an issue (Lista/Quadro/Árvore, §2; t
 
 - **Open:** `Tab` in the Issues view (Lista/Quadro/Árvore) on the issue under the cursor; `Ctrl-w P` on a card or issue in any context that has one; a click on a card/row while the setting "Abrir no painel" is on; the context menu and the palette ("Abrir no painel"). `F` in hint mode stays "open in a split".
 - **Follow the cursor:** with the panel open and the focus on the board/list, moving the cursor to another card/row **replaces the panel's content** in place (a short crossfade), so the panel previews the selection. Pinned panels are not in this wave.
+- **The panel is a window** (amended 2026-12-11, [`SPEC-NAVEGACAO-PROJETOS.md`](./SPEC-NAVEGACAO-PROJETOS.md) §3.2, D3): `Ctrl-w h/j/k/l` and `Ctrl-h/j/k/l` reach it on its docked side and come back from it; `S-Tab` works as `Tab`; a key the focused panel does not bind is refused, never passed to the board; it makes room in every issue view (§4 there).
 - **Focus:** opening moves focus **into the panel**; `Tab` toggles focus between the board and the panel while it stays open; `Esc` in the panel closes it and returns focus to the card it came from; `q` closes as well; `Enter`/`o` in the panel open the issue **fullscreen** in the pane (a navigation, §1: back returns to the board). While the panel has focus it is a hint layer (§3.3) and the which-key popup, `?` and the palette work as everywhere.
 - Hands inside the panel are the SPEC-PROJECTS-V2 hands on **its** issue: `x m t p > < c r e dd yy` and `j/k` between fields, `e`/`Enter` edits a field; plus task and comment rows, where `x`, `X` and `r` are row-scoped (amended by SPEC-QUADRO-VIVO §11, E18). The board keeps its own hands while it has the focus.
 - Only one panel exists per window; opening another replaces it. The panel is not a history entry and not part of the saved layout; it closes on a note/view change in its pane, sign-out or the issue's deletion (a toast says so).
@@ -168,7 +171,7 @@ A **panel** shows a card (Kanban note) or an issue (Lista/Quadro/Árvore, §2; t
 
 - Docked **right** by default, or **left**. Setting: Ajustes → Aparência → "Painel lateral" (`panel.dock`: `right` | `left`, default `right`; per device; web, Apple, TUI `config.yaml`). Live toggle: `Ctrl-w L` docks right, `Ctrl-w H` docks left (the vim "move window far right/left" keys; only while a panel is open, otherwise they stay unbound), and the panel header has a flip button. Mouse: drag the panel's header across the window's midline.
 - Width: 38 % of the window, min 360 px / 44 columns, max 560 px / 72 columns; the pane area keeps at least 320 px / 40 columns (below it the panel overlays the pane instead of shrinking it). The width is resizable by dragging the inner edge and remembered per device.
-- It overlays, with a soft shadow and 12 px radius; it does **not** push content (no reflow while editing), except on boards, where it insets the viewport (LUMI-250; amended by SPEC-QUADRO-VIVO §11). The panel never covers the explorer's layer or the which-key popup.
+- It overlays, with a soft shadow and 12 px radius; it does **not** push content (no reflow while editing), except in project issue views (Quadro, Lista, Árvore, Ciclo, Roadmap), where it insets the body when the pane keeps at least 320 px (TUI 40 columns) beside it (LUMI-250; amended by SPEC-QUADRO-VIVO §11 and SPEC-NAVEGACAO-PROJETOS §4, 2026-12-11). It docks to its owning pane, not to the window. The panel never covers the explorer's layer or the which-key popup.
 - **Narrow screens** (< 640 px, or TUI < 100 columns) turn it into a **bottom sheet** (web/Apple) / a full-width bottom region (TUI, 60 % of the height), same keys; `Ctrl-w L/H` do nothing there.
 
 ### 4.3 TUI

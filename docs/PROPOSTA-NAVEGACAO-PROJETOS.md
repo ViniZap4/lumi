@@ -1,6 +1,6 @@
 # Proposal: one way to move around a project (LUMI-140, LUMI-141)
 
-Status: **accepted** 2026-12-11: the owner adopted D1–D4 as recommended (§7) and approved the sprint ruler concept. Nothing here is normative until the N0 wave lands; then it amends SPEC-PROJECTS-V2 §6/§6.1, SPEC-NAVEGACAO §1.1/§2/§4, SPEC-QUADRO-VIVO §11 and SPEC-KEYMAP §4.9/§4.10/§5 together with `spec/vectors/keymap`. Out of scope: inline issues (LUMI-142) and the data model. Inputs: the briefs `docs/briefs/projects-ux.md` (W0 item 3, D1/D2/D6/D9) and `docs/briefs/navigation-interaction.md` (wave F), and today's code on all three clients (§1).
+Status: **promoted to [`SPEC-NAVEGACAO-PROJETOS.md`](./SPEC-NAVEGACAO-PROJETOS.md) on 2026-12-11** (wave N0: the spec, SPEC-KEYMAP §4.11, `vectors/keymap` `PNAV` cases, `vectors/projnav`). Accepted 2026-12-11: the owner adopted D1–D4 as recommended (§7) and approved the sprint ruler concept. This document stays as the rationale and the per-client audit (§1); the spec wins where they differ (`3]c` became `7]c`, since counts start with `7`–`9`). It amends SPEC-PROJECTS-V2 §6/§6.1, SPEC-NAVEGACAO §1.1/§2/§4, SPEC-QUADRO-VIVO §11 and SPEC-KEYMAP §4.9/§4.10/§5 together with `spec/vectors/keymap`. Out of scope: inline issues (LUMI-142) and the data model. Inputs: the briefs `docs/briefs/projects-ux.md` (W0 item 3, D1/D2/D6/D9) and `docs/briefs/navigation-interaction.md` (wave F), and today's code on all three clients (§1).
 
 ## Resumo (pt-BR)
 

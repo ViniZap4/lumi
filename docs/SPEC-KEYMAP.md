@@ -34,6 +34,7 @@ Machine-readable copies in `lumi-spec`:
 | `canvas.read` / `canvas.edit` | CR / CE | a canvas in Reading / Edit |
 | `home` | Hm | Início, the launch view (SPEC-PARTE2 §2.1) |
 | `project` | Pj | the project note view (`project.md` in Reading, SPEC-PROJECTS §4.0); `state.tab` = `home` \| `backlog` \| `sprint` \| `roadmap` \| `issues` \| `reports` (web, Apple, TUI) |
+| `projects2` | Pj2 | the v2 project view (SPEC-PROJECTS-V2 §6, [`SPEC-NAVEGACAO-PROJETOS.md`](./SPEC-NAVEGACAO-PROJETOS.md)); `state.tab` = `board` \| `list` \| `tree` \| `cycle` \| `roadmap` \| `reports` (web, Apple, TUI) |
 | `calendar` | Cal | the Calendário / Agenda pane (month, week, day, agenda list; owner 2026-12-03 calendar redesign; web, Apple, TUI) |
 | `admin.list` / `admin.detail` / `admin.audit` | AdL / AdD / AdA | the admin panel (`web-client/admin`, SPEC-ADMIN §6): a list page, a detail page, the audit log. Admin client only (`clients: ["admin"]`) |
 | `books.overview` | BkO | the full-screen "Livros e servidores" list (SPEC-LIVROS-SERVIDORES §7; web and Apple, the TUI later); `j/k`, `Enter`, `Esc` mean cursor, open and back (as the removed `books` context did); `p` and, on Apple since L2 (2026-12-06), `m`/`.` (the per-book menu) are the keys added so far. Inside the open menu `j/k`, `Enter` and each entry's own letter act (`o` open, `u` link, `p` people, `r` rename, `s` switch server, `x` unlink/remove with an inline confirm: `Enter`/`y` confirms, anything else cancels); `Esc` backs out one level (confirm, menu, screen). `s` (servers), the direct `u`/`x` keys and the `gs` landing come later |
@@ -43,9 +44,10 @@ Machine-readable copies in `lumi-spec`:
 | `folderstyle` | Fs | the folder style picker opened with `s` on an explorer folder (SPEC-CORES-TIPOS §7; keys `h l j k Enter Esc x i`; amended by SPEC-CORES-TIPOS §12 A6; all clients) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
+| `picker` | Pk | a list picker over a view (the view, cycle and grouping pickers of SPEC-NAVEGACAO-PROJETOS; `state.query`, `state.row: group`) |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
 
-A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues view, `panel: true` while the floating panel is open, `jumps: true` while the vim jumplist has an older/newer entry in the buffer, `selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused, `tab` in the project view, `project: true` on a project board: a project's backlog or sprint).
+A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues view, `panel: true` while the floating panel is open, `jumps: true` while the vim jumplist has an older/newer entry in the buffer, `selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused, `tab` in the project view, `project: true` on a project board: a project's backlog or sprint, `dock` = `left` \| `right` \| `bottom` where the open issue panel is docked, bottom being the narrow-screen sheet: SPEC-NAVEGACAO-PROJETOS §3.2).
 
 ## 3. Leader, which-key, chords
 
@@ -68,7 +70,7 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
 | `Space n n` / `n c` / `n k` / `n s` / `n d` / `n t` | new note / canvas / board / sprint / daily / from a template | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h`; `n t` = **Nova nota a partir de modelo** (`template.new`: picker with preview + name; `note.create {path, template}`, the folder rule names the file; SPEC-TEMPLATES §6.2, 2026-12-03) |
 | `Space n p` / `n m` / `n e` / `n i` | new project / milestone / epic / issue | SPEC-PROJECTS §4 (owner 2026-12-03); `n s` (new sprint) lands with them. Each opens a small create prompt (Enter confirms, Tab between fields) |
-| `Space P p` / `P b` / `P l` / `P s` / `P r` / `P i` / `P g` | open the book's project note at Projeto / Backlog / Planejar sprint (backlog plan mode) / Sprint / Roadmap / Issues / Relatórios **in the current pane** (several projects: a quick picker) | SPEC-PROJECTS §4.0 (projects v2, owner 2026-12-03: navigation, no sheet). Capital `P` because `Space p` is the split preview; also `:projeto`, `:backlog`, `:sprint`, `:roadmap`, `:issues`, `:relatorios` and the palette |
+| `Space P p` / `P b` / `P l` / `P s` / `P r` / `P i` / `P g` | **v1 books** (`projects_model: 1`; v2 books: `Space P p k l t c r g b v` + `o`, SPEC-NAVEGACAO-PROJETOS §2, §4.11) open the book's project note at Projeto / Backlog / Planejar sprint (backlog plan mode) / Sprint / Roadmap / Issues / Relatórios **in the current pane** (several projects: a quick picker) | SPEC-PROJECTS §4.0 (projects v2, owner 2026-12-03: navigation, no sheet). Capital `P` because `Space p` is the split preview; also `:projeto`, `:backlog`, `:sprint`, `:roadmap`, `:issues`, `:relatorios` and the palette |
 | `Space P o` + `p`/`b`/`s`/`r`/`i`/`g` | the same view in a vsplit | projects v2 |
 | `Space d a` / `d c` / `d h` | Agenda / Calendário / today's daily note (`daily.today`) | SPEC-DATES, owner 2026-12-02; also `:agenda`, `:calendario`, `:hoje` and the palette. `Space a` stays AI |
 | `Space g h` | Início (`home.open`) | owner 2026-12-03 (SPEC-PARTE2 §2.1); also `:inicio` and palette "Início". `Space g` is a leader group ("ir para") |
@@ -710,7 +712,7 @@ Entry: `Space v r` (`reading.enter`, args mode=last) in `reader`, `preview` and 
 
 ### 4.9 The v2 project view (SPEC-PROJECTS-V2 §6, wave P0, 2026-12-06)
 
-Context `projects2` (web, Apple, TUI; group `project`; `change: parity` on every row and case, `changes_for: [web, apple, tui]`, so each client runs them report-only until its project view lands: TUI P1, web P2, Apple P3). `state.tab` is the view: `list`, `board`, `tree` or `roadmap`. The global layer (palette, `Space ;`, `?`, `,`, `-`, `Space e`, `g b`, `g s`, `Space n p/i`, hint mode) is shared with `project`. v1's `project` rows stay valid for model-1 books and go away at P4; outside the project view `Space P …` follows the book's `projects.model`.
+**Amended 2026-12-11 by §4.11** (project navigation, `change: PNAV`): the views are `1`–`6` Quadro, Lista, Árvore, Ciclo, Roadmap, Relatórios, `v` opens the view picker, `R` aliases `6`, `s g` opens the grouping picker, `Space P b` opens Ciclo; where this table disagrees, §4.11 wins. Context `projects2` (web, Apple, TUI; group `project`; `change: parity` on every row and case, `changes_for: [web, apple, tui]`, so each client runs them report-only until its project view lands: TUI P1, web P2, Apple P3). `state.tab` is the view: `list`, `board`, `tree` or `roadmap`. The global layer (palette, `Space ;`, `?`, `,`, `-`, `Space e`, `g b`, `g s`, `Space n p/i`, hint mode) is shared with `project`. v1's `project` rows stay valid for model-1 books and go away at P4; outside the project view `Space P …` follows the book's `projects.model`.
 
 | keys | tab | command | label |
 |---|---|---|---|
@@ -753,7 +755,7 @@ All rows are `change: parity` in the data (`changes_for` = the clients that have
 | `<D-[>` / `<D-]>` | the above + N V | `nav.back` / `nav.forward` | voltar / avançar | web, apple |
 | `<A-Left>` / `<A-Right>` | the above + N V | `nav.back` / `nav.forward` | voltar / avançar | web |
 | mouse buttons 4/5, pane-header `‹ ›` | | `nav.back` / `nav.forward` | | web, apple (TUI: mouse reports 4/5 where the terminal sends them) |
-| `v` | Pj2 (Issues: list, board, tree) | `project.display` mode=next | próximo modo | all |
+| `v` | Pj2 (every view) | `project.views` (the view picker; amended 2026-12-11, §4.11; was `project.display` mode=next) | visões | all |
 | `f` / `F` | BkO Se Pn; TUI: Pj Pj2 Cal | `hints.start` (`F`: `split: true`) | dicas | all |
 | `Space` `h` / `Space` `H` | N V | `hints.start` (`H`: `split: true`) | dicas | web, apple |
 | `<C-S-h>` / `<D-S-h>` | N V | `hints.start` | dicas | web / apple (works in insert and in a modeless editor too) |
@@ -779,7 +781,52 @@ All rows are `change: parity` in the data (`changes_for` = the clients that have
 | `<D-S-n>` | the above + X | `window.new` | nova janela | apple |
 | `<D-o>` | the above + X | `file.open` | abrir arquivo | apple |
 
-Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `books.overview`, Pn = `panel`, PE = `prop.editor` (an open property editor; `state.editor` = `text` | `combobox` | `date` | `grid`, plus `multi` and `empty`). Inside a box (`text`, `combobox`, `date`) every other printable key is text: the panel's keys never leak into an editor. In `projects2` the existing `1`-`4` stay aliases for one release (SPEC-NAVEGACAO §2); the reader's `H`/`L` stay `note.history.*` aliases of `nav.back`/`nav.forward`.
+Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `books.overview`, Pn = `panel`, PE = `prop.editor` (an open property editor; `state.editor` = `text` | `combobox` | `date` | `grid`, plus `multi` and `empty`). Inside a box (`text`, `combobox`, `date`) every other printable key is text: the panel's keys never leak into an editor. In `projects2` the digits are permanent view keys `1`–`6` (SPEC-NAVEGACAO-PROJETOS §2, §4.11; amends SPEC-NAVEGACAO §2's one-release aliases); the reader's `H`/`L` stay `note.history.*` aliases of `nav.back`/`nav.forward`.
+
+### 4.11 Project navigation (SPEC-NAVEGACAO-PROJETOS, owner 2026-12-11)
+
+Every row and case is `change: PNAV` with all three clients in `changes_for` until each client's wave gates it (N1: views, digits, `v`, `R`, `Space P`, `Esc`, `g`-digit parsing; N2: `S-Tab`, the panel as a window; N3: Ciclo and the ruler, Relatórios keys; N5: `s g`, `s s`, Lista folds). Behaviour is in [`SPEC-NAVEGACAO-PROJETOS.md`](./SPEC-NAVEGACAO-PROJETOS.md); the computable parts are in `vectors/projnav`. Rows with a `state` win over the plain row.
+
+| keys | context / state | command | label | wave |
+|---|---|---|---|---|
+| `1` … `6` | Pj2 | `project.tab` view=board / list / tree / cycle / roadmap / reports, immediate in every view (E12) | quadro … relatórios | N1 |
+| `7`–`9` then digits | Pj2 | a count (`7j`, `71j`, `7]c`, `91c`); `1`–`6` never start one | | N1 |
+| `v` | Pj2 | `project.views` (the view picker; notice once per device for one release) | visões | N1 |
+| `]` `v` / `[` `v` | Pj2 | `project.tab.next` / `.prev`, the six with wrap | próxima / anterior visão | N1 |
+| `R` | Pj2 | `project.tab` view=reports (transitional, notice *R agora é 6 · Relatórios*) | relatórios | N1 |
+| `Space P k/l/t/c/r/g` | Pj2 | `project.open` view=board / list / tree / cycle / roadmap / reports | quadro … relatórios | N1 |
+| `Space P b` | Pj2 | `project.open` view=cycle (D1: planning lives in Ciclo) | ciclo (planejar) | N1 |
+| `Space P v` / `P p` / `P o` + letter | Pj2 | unchanged (overview, picker, vsplit) | | |
+| `Space P` `p k l t c r g b v`, `Space P o` + letter | R P X BR BE CR CE N Hm Cal, `projects_model: 2` | the same tree from every shell context in a v2 book; v1 books keep `p b l s r i g` (`projects_model: 1`) | | N1 |
+| `Space v s` | Pj2 | `project.note` (the project note's source; also `:nota` / `:note`); `:regras` / `:rules` = `project.rules`, `:adotar` / `:adopt` = `project.adopt` (command line and palette only) | nota do projeto (fonte) | N1 |
+| `<Esc>` | Pj2 `selection: false, panel: false` | `noop` (consumed silently; never leaves the project) | | N1 |
+| `<Tab>` | Pj2 `tab: reports` | `refuse` ("sem issue aqui") | | N1 |
+| any key without a row | Pn | `refuse` (the focused zone owns its keys: `h l H L v`, digits, `]c`, `g a` never reach the board) | | N1 |
+| `<C-w> h` / `l` | Pn `zoom: true` | `refuse` (full screen: no window beside it) | | N2 |
+| `<C-w> h/j/k/l` | N `in_panel: true` + `dock` | toward the board's side `panel.focus`, else `pane.focus` (SPEC-QUADRO-VIVO §11 amended) | voltar ao quadro | N2 |
+| `j k G q h l` / `<C-n> <C-p> <C-j> <C-k>` `↓ ↑` / `<CR>` / `<Esc>` | Pk (`picker`; `query`, `row: group`) | move, end, close, fold only with an empty query (text otherwise) / always move / run, or fold on a quarter header / `picker.clear` with a query, else `palette.close` | | N1 (`v` picker), N3 (cycle picker), N5 (grouping) |
+| `<Esc>` | Pj2 `selection: true` / `panel: true` | `mode.escape` / `panel.close` (the ladder; never leaves the project) | limpar seleção / fechar painel | N1 |
+| `g` digits `<CR>` | Pj2 | `cycle.goto` {n} (D4; one pattern row `["g", "{n}", "<CR>"]`, `{n}` = a digit `1`–`9` then digits; `g 4 2` is pending `g42`, never a which-key prefix of its own; `Esc` or another key drops it) | ir ao ciclo | N1 (parse), N3 (jump) |
+| `<S-Tab>` | Pj2, Pn | as `<Tab>`: `panel.toggle` / `panel.focus` | painel lateral | N2 |
+| `<C-w> l`, `<C-l>` | Pj2 `panel: true, dock: right` | `panel.focus` (D3: the panel is the window on its side) | ir ao painel | N2 |
+| `<C-w> h`, `<C-h>` | Pj2 `panel: true, dock: left` | `panel.focus` | ir ao painel | N2 |
+| `<C-w> j`, `<C-j>` | Pj2 `panel: true, dock: bottom` | `panel.focus` | ir ao painel | N2 |
+| `<C-w> h/j/k/l`, `<C-h/j/k/l>` | Pn | `pane.focus` dir; toward the body's side (`dock`) `panel.focus` | janela / voltar ao quadro | N2 |
+| `[` `c` / `]` `c` | Pj2 (outside Ciclo they open it) | `cycle.prev` / `cycle.next` {n: 1}; a count multiplies | ciclo anterior / próximo | N3 |
+| `[` `C` / `]` `C` | Pj2 | `cycle.prev` / `cycle.next` {n: 6} | 6 ciclos | N3 |
+| `g` `a` | Pj2 | `cycle.active` | ciclo ativo | N3 |
+| `c` / count + `c` | Pj2 `tab: cycle` | `cycle.pick` / `cycle.pick` {n} (= `cycle.goto` {n} without the sheet; E19; elsewhere `c` stays `issue.cycle`) | todos os ciclos | N3 |
+| `C` / `S` / `X` | Pj2 `tab: cycle` | `cycle.new` / `cycle.start` / `cycle.close` (E19) | novo / iniciar / fechar ciclo | N3 |
+| `L` `>` / `H` `<` | Pj2 `tab: cycle` | `cycle.plan` dir=in / out | planejar / devolver | N3 |
+| `J` `K` `x` `t` | Pj2 `tab: cycle` | `board.card.move` down / up, `card.advance`, `issue.type` | | N3 |
+| `h` / `l` / `t` | Pj2 `tab: reports` | `project.chart.prev` / `.next` / `project.chart.table` | gráfico / tabela | N3 |
+| `s` `g` | Pj2 | `project.group` {pick: true} (the grouping picker) | agrupar… | N5 |
+| `s` `s` | Pj2 | `project.filter.save` | salvar filtro como padrão | N5 |
+| `h` / `l` | Pj2 `tab: list` | `project.fold` close / open | dobrar / abrir grupo | N5 |
+
+New command ids: `project.views`, `project.filter.save`, `project.note`, `project.rules`, `project.adopt`, `picker.clear`, `cycle.new`, `cycle.start`, `cycle.close`, `cycle.plan`, `cycle.prev`, `cycle.next`, `cycle.active`, `cycle.pick`, `cycle.goto`. New expectations: `refuse` (consumed, shake + notice) and `noop` (consumed silently). New context: `picker` (Pk). New state: `tab: cycle`, `dock`, `projects_model`, `zoom`, `in_panel`, `query`, `row: group`.
+
+**Legend per view** (the five keys the legend line shows, SPEC-NAVEGACAO-PROJETOS §1): Quadro `h l` · `x` · `Tab` · `a` · `/`; Lista and Árvore `j k` · `h l` · `Tab` · `a` · `/`; Ciclo `[c ]c` · `L H` · `h l` · `c` · `Tab`; Roadmap `h l` · `j k` · `Tab` · `z` · `/`; Relatórios `h l` · `t` · `1–6` · `v` · `?`. `project.display` and `project.reports` keep their ids but no `projects2` row uses them. Collisions checked: `[` / `]` were already prefixes in Pj2 (`[v`, `]v`) and have no single-key meaning there; `g a` and `[c` / `]c` had no Pj2 meaning (the AI operator `ga` and the callout motions live in text contexts; the meaning change is E19); `g` + digit is free in Pj2 (`g1`–`g9` = `books.goto` exist only in the explorer and Início); `c`, `C`, `S`, `X`, `H`, `L`, `>`, `<` change only on the Ciclo view (E19); `S` was unbound in Pj2.
 
 ## 5. Deliberate exceptions
 
@@ -796,13 +843,14 @@ Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `boo
 | E9 | ⌘ chords (`⌘K`, `⌃⌘1–9`, `⌃⌘Z`) exist on web and Mac only. | Terminals have no ⌘. |
 | E10 | On web outside macOS, `Ctrl-f`/`Ctrl-b` are taken in reading contexts and the explorer only; browser find stays on the browser menu / F3, and in the editor `Ctrl-f` is vim's. | Q7 `Ctrl-f` page down. |
 | E11 | In the project view (`project`) `:` opens lumi's command line (`cmdline.open`), as `Space ;` does. | The view has no vim buffer, and the owner asked for `:` ex commands there (projects v2, 2026-12-03); elsewhere outside the editor `:` stays unbound. |
-| E12 | In the project view `1`–`6` pick the tab at once; a count starts with `7`–`9` and later digits continue it (`7j`, `71j`). | Tab keys (owner, projects v2); counts keep working for long lists. |
+| E12 | In the project view (`project`, and `projects2` since 2026-12-11) `1`–`6` pick the tab or view at once; a count starts with `7`–`9` and later digits continue it (`7j`, `71j`, `7]c`, `91c`). After `g`, digits are a cycle number and never pick a view (`g42⏎`). | Tab keys (owner, projects v2); counts keep working for long lists; no delayed key anywhere (D4, SPEC-NAVEGACAO-PROJETOS §6.3). |
 | E13 | While a reading mode is open (`reading`) the leader is suspended: `Space` pauses and resumes, `Space Space` is unbound (the palette is ⌘K on web and Mac, or `Esc` then `Space Space`), digits `1`-`4` pick the mode (no counts), `-` is wpm down (not `explorer.open`), `r` is the ramp and `s`/`a s` are voice and summary. The leader and every reader key return on `Esc`. | A pacer needs one key that stops it at once (SPEC-LEITURA §6). |
 | E14 | In the editor's Normal/Visual modes `f`/`F` stay vim's find-character; hint mode there is `Space h` / `Space H` (and `Ctrl-Shift-h` / `⌘⇧H` anywhere, insert included). `Ctrl-o`/`Ctrl-i` keep vim's jumplist inside the buffer and cross to the previous/next note only when the jumplist is exhausted (`state.jumps: false`). | A vim engine cannot lose `f{char}` or the jumplist; owner decision 1 in SPEC-NAVEGACAO §9. |
 | E15 | A terminal sends `Tab` for `Ctrl-i`, so the TUI binds `nav.forward` to `Ctrl-i` only where `Tab` is free (reader, preview, project view); `Space ]` is its universal forward key. | Terminal key encoding. |
 | E16 | On cards (`projects2` list and board, board Reading and Edit) `x`/`gt` advance the card's next task (`card.advance`) and fall back to concluir/reabrir only on a card with no task; in text contexts `x`/`gt` keep toggling done (amended by SPEC-QUADRO-VIVO §12). | A card's checklist is what moves its work (owner-validated prototype). |
 | E17 | In board Reading `K` moves the focused writable card up, else it is hover; `g h` is always hover (LUMI-259; SPEC-QUADRO-VIVO §12). | `J` without `K` was a trap. |
 | E18 | In the panel (`panel`) `x` and `r` are row-scoped by `state.row` = `field` \| `task` \| `comment`: `x` cycles the task / resolves the comment / concludes the field, `r` replies on a comment row and is `issue.release` on a field row; `C` writes a comment (SPEC-QUADRO-VIVO §12). | One list of rows, one "answer what is under the cursor" meaning. |
+| E19 | In the Ciclo view (`projects2`, `tab: cycle`) `C` / `S` / `X` are `cycle.new` / `cycle.start` / `cycle.close`, `c` is the cycle picker (`cycle.pick`; a count + `c` is `cycle.goto`), `L` / `>` and `H` / `<` plan the issue into the cycle or back (`cycle.plan`); elsewhere `C` comments, `X` cancels a task, `c` is `issue.cycle`, `>` / `<` set / clear the parent, `H` / `L` move along the flow. In every `projects2` view `[c` / `]c` / `[C` / `]C` step the sprint ruler and `g a` is the active cycle (in text contexts `[c` / `]c` are the callout motions of §8.3 and `ga` the AI operator; the project view has no text to move over or operate on). | Ciclo plans by moving issues between its two columns and has its own verbs; comments stay `Space c` and the panel (SPEC-NAVEGACAO-PROJETOS §6.2, 2026-12-11). |
 
 ## 6. Transition (one release)
 
@@ -821,6 +869,8 @@ Old keys keep working for one release where they do not collide with a new meani
 | TUI explorer, reader | `ga` | accounts | accounts stay one release; then unbound (accounts are Início's group headers and `s` there, LUMI-144) | *contas agora em gb* |
 | TUI board.edit | `Space` | toggle done | leader (`x` toggles) | *x conclui · Space é líder* |
 | web, Mac | `gs` | — | sync details + agent activity | — |
+| projects2 | `v` | next display (cycles) | the view picker (`1`–`6` go straight to a view) | *v agora abre as visões; 1–6 vão direto* |
+| projects2 | `R` | reports drawer | alias of `6` (Relatórios), then free | *R agora é 6 · Relatórios* |
 
 ## 7. First-run keyboard profile
 
@@ -844,7 +894,7 @@ The profile is a per-device preference, changeable in Ajustes → Teclado.
   "change": "Q7", "changes_for": ["web", "apple", "tui"] }
 ```
 
-- `expect.command` is a command id from `bindings.json`'s command list, `"pending"` (the sequence is an unfinished prefix; `expect.pending` is what the legend shows, e.g. `"3g"`), or `null` (not bound: the key passes through to the browser, app or vim engine).
+- `expect.command` is a command id from `bindings.json`'s command list, `"refuse"` (consumed: the focused zone shakes and shows a margin notice), `"noop"` (consumed silently), `"pending"` (the sequence is an unfinished prefix; `expect.pending` is what the legend shows, e.g. `"3g"`), or `null` (not bound: the key passes through to the browser, app or vim engine).
 - `expect.args` must match exactly when present.
 - `clients` limits a case to some clients (absent = all three). `state` sets context state before the keys.
 - `change: "Q7"` marks behaviour this package introduces; `change: "parity"` marks a client catching up. On the clients in `changes_for` (all listed clients when absent) runners run `change` cases **report-only** until the WP that implements them lands; that WP makes them gating in the same PR. A pass is not a reason to drop the marker (a no-op case already passes); the marker goes once every client gates on the case.

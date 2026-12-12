@@ -4,7 +4,7 @@ Status: **normative** (owner request 2026-12-11). Web ships first; Apple and the
 
 > "as propriedades que podem ficar na lateral ou no topo recebem tipo, e ficam fáceis de editar com intellisense, onde é possível selecionar: se for data tem um date picker, se for uma lista com valores como tag mostra as opções, se for texto segue, se for link de uma nota mostra as notas; vale também melhorar o estilo."
 
-Every property a client shows, in the issue properties rail or top line (SPEC-QUADRO-VIVO §11) and in any frontmatter properties view, has a **type**. The type picks the editor (a date picker, a combobox with chips, a note picker, a checkbox, inline text) and the suggestions. Conformance: `spec/vectors/props/cases.json` (resolution, note references, typed dates) and `ops/vectors/note.json` (`note.meta.set/user-property*`). Go reference: lumi-spec `go/ops/props.go`.
+Every property a client shows, in the issue properties rail or top line (SPEC-QUADRO-VIVO §11) and in any frontmatter properties view, has a **type**. The type picks the editor (a date picker, a combobox with chips, a note picker, a checkbox, inline text) and the suggestions. Conformance: `spec/vectors/props/cases.json` (resolution, note references, typed dates, write routes, typed inline text) and `ops/vectors/note.json` (`note.meta.set/user-property*`). Go reference: lumi-spec `go/ops/props.go`.
 
 ## 1. Types
 
@@ -50,14 +50,14 @@ At most 50 suggestions show; the filter is the shared fuzzy matcher, accent- and
 
 ## 4. Writes
 
-- **One edit, one write, one undo unit.** Built-in issue fields go through `issue.set {issue, field, value}` (lists as `{add, remove}` deltas, so concurrent adds both survive); every other key through `note.meta.set {set}` / `{unset}`. Each is one changeset (`u` / "Desfazer" reverts it) and one per-key last-writer-wins meta patch: the executor rewrites only that key's lines of the YAML block (SPEC-OPS §4.3), never the whole block.
+- **One edit, one write, one undo unit.** The built-in issue fields `issue.set` takes (`status`, `type`, `priority`, `assignee`, `start`, `due`, `labels`, `parent`, `cycle`, `release`, `projects`, `est`) go through `issue.set {issue, field, value}` (lists as `{add, remove}` deltas, so concurrent adds both survive); every other key through `note.meta.set {set}` / `{unset}`, including `target` and `epic`, which resolve as built-ins (§2.2) but belong to projects.model 1 (`issue.set` refuses them with `unsupported_model`). `PropRoute(key, issue)` gives the op; clients never keep a list of their own. Each is one changeset (`u` / "Desfazer" reverts it) and one per-key last-writer-wins meta patch: the executor rewrites only that key's lines of the YAML block (SPEC-OPS §4.3), never the whole block.
 - **Values:** dates as `YYYY-MM-DD`, datetimes as `YYYY-MM-DDTHH:MM` (never a zone); checkbox as a YAML bool; numbers as numbers; `tags` without `#`; `person` as the username (built-ins, `assignee`) or `@user` (other keys, so the value stays recognisable in Obsidian and by §2.5); clearing a value unsets the key (`null` for issue fields that allow it).
 - **Note links are written as book-relative paths with `.md`**, double-quoted (SPEC-PROJECTS-V2 §3.4). **Never `[[ ]]`**, in any key. A wikilink already in the file is read (§6) and replaced by the path when the property is edited.
 - Read-only books and Viewers see the rows without the editors.
 
 ## 5. User property keys (`note.meta.set`, registry 1.11.0)
 
-`note.meta.set` used to accept only its allow-list. From 1.11.0 a key outside it is a **user property** when it matches `^[A-Za-z_][A-Za-z0-9_.-]{0,63}$` (the unquoted form the frontmatter scanner finds again), is not `lumi` / `lumi-*` / `lumi_*` / `lumi.*` (lumi's namespace), is not immutable (`id`, `created_at`) and is not a YAML keyword (`true`, `false`, `yes`, `no`, `on`, `off`, `null`, `y`, `n`). Its value is a scalar or a flat list of scalars, never a map. Anything else stays `invalid_args`. Agent origins follow the same rules (the agent route allowlist and `ai_policy` still apply; SPEC-AI).
+`note.meta.set` used to accept only its allow-list. From 1.11.0 a key outside it is a **user property** when it matches `^[A-Za-z_][A-Za-z0-9_.-]{0,63}$` (the unquoted form the frontmatter scanner finds again), is not `lumi` / `lumi-*` / `lumi_*` / `lumi.*` (lumi's namespace), is not immutable (`id`, `created_at`), is not a key lumi derives or hides (`updated_at` and every hidden key of §1; the hidden keys lumi's own ops write, such as `key`, `rank`, `trail`, `closed_at` or `released_key`, stay on the allow-list and are never user properties) and is not a YAML keyword (`true`, `false`, `yes`, `no`, `on`, `off`, `null`, `y`, `n`). Its value is a scalar or a flat list of scalars, never a map. Anything else stays `invalid_args`. Agent origins follow the same rules (the agent route allowlist and `ai_policy` still apply; SPEC-AI).
 
 ## 6. Note references (`NoteRef`)
 
@@ -84,7 +84,7 @@ On the properties rows (the panel's one row list, SPEC-QUADRO-VIVO §11; `panel`
 |---|---|
 | `j` / `k` | walk the rows (the panel's cursor) |
 | `Enter` / `e` | edit the row: opens its editor; a checkbox toggles |
-| `a` | add a property: a key box with suggestions (schema keys missing on the note, then keys used in the book); `Tab` / `Enter` accepts the key, then that key's typed editor opens (an unknown key gets inline text, typed by §2.5 on save) |
+| `a` | add a property: a key box with suggestions (schema keys missing on the note, then keys used in the book); `Tab` / `Enter` accepts the key, then that key's typed editor opens (an unknown key gets inline text, typed on save by `PropCoerce`: `true` / `false` a bool, a number (`,` read as `.`, no leading zero, at most 15 digits on each side) a number, anything else the trimmed text; only a key with no value and no type yet is typed this way, an existing text value stays text) |
 | `d d` | remove the property (unset), at once, with the "Desfazer" toast (`u` undoes); built-ins that cannot be unset (`title`, `type`, `status`, `projects`) refuse with a toast |
 
 Inside an editor:
@@ -102,12 +102,12 @@ The date picker opens with the box focused: typed text goes to the box (§8) and
 
 ## 10. Security and LGPD
 
-Values stay in the note's frontmatter (the user's file); suggestions read only what the session can already read (the book's notes, tags and members). User property keys cannot touch identity or op-owned keys (§5). No property value leaves the server except through the existing sync and federation paths (`noteMeta2` carries the keys unchanged).
+Values stay in the note's frontmatter (the user's file); suggestions read only what the session can already read (the book's notes, tags and members). User property keys never reach identity, derived or op-owned keys (§5): `updated_at` is the server's, and an agent (`lpk_`) cannot forge it through `note.meta.set` either. No property value leaves the server except through the existing sync and federation paths (`noteMeta2` carries the keys unchanged).
 
 ## 11. Conformance
 
-- `spec/vectors/props/cases.json`: `resolve` (built-ins, schema, known keys, inference, hidden and read-only keys), `note_ref`, `date_input`. Go `go/ops/props_vectors_test.go`; web `src/lib/props/types.vectors.test.ts`.
-- `ops/vectors/note.json`: `note.meta.set/user-property`, `user-property-list-and-unset`, `user-property-non-ascii-key`, `user-property-map`, `user-property-yaml-keyword`, and `not-allowed` (now `lumi-segredo`).
+- `spec/vectors/props/cases.json`: `resolve` (built-ins, schema, known keys, inference, hidden and read-only keys), `note_ref`, `date_input`, `route` (`PropRoute`: `issue.set` or `note.meta.set`), `coerce` (`PropCoerce`). Go `go/ops/props_vectors_test.go`; web `src/lib/props/types.vectors.test.ts`; Apple `Tests/LumiKitTests/Props/PropsVectorTests.swift`; the TUI calls the Go reference directly.
+- `ops/vectors/note.json`: `note.meta.set/user-property`, `user-property-list-and-unset`, `user-property-non-ascii-key`, `user-property-map`, `user-property-yaml-keyword`, `user-property-derived-updated-at`, `user-property-derived-unset`, and `not-allowed` (now `lumi-segredo`).
 
 ## 12. Status
 
