@@ -160,6 +160,7 @@ data: {"after_ms":0}
 | `vault.access` | A conta ganhou acesso (convite aceito em outro aparelho, cópia recebida, transferência) ou o papel mudou. | Cria o livro, ou atualiza `can_edit` e o estado "Somente leitura". |
 | `vault.updated` | Mudou nome, dono, lista de federações ou status de federação (`severed`). | Refaz `GET /api/vaults/:vault`. |
 | `comment.added` | Um comentário foi escrito numa nota que a conta pode ler (`{vault_id, note_id, comment_id, re?, author_id, origin, mentions, created_at}`; só ids, nunca o texto). Acrescentado por SPEC-QUADRO-VIVO §10.3. | Atualiza o contador de "Conversas" no Início; lê a nota para ver o texto. Não sobe `seq`. |
+| `notice` | Aviso para a conta, sem mudança de acesso (`{reason, …}`; só ids). Hoje: `reason:"group_self_join"` com `group_id` e `actor`, para os donos de um grupo em que um admin da organização entrou (SPEC-ENTERPRISE §4.3). Acrescentado no E1. | Mostra o aviso. Não sobe `seq`; sem replay, quem está offline não recebe. |
 | `vault.revoked` | `reason`: `removed` (saiu dos membros), `deleted`, `severed_unreadable` (o seguidor perdeu a réplica). | Fecha o editor, marca o livro e oferece **[Remover da lista]**. Uma pasta espelho, se houver, fica. |
 | `session.ended` | Sessão revogada, expirada ou usuário apagado (LGPD). O stream é fechado logo depois. | Conta → "Precisa entrar". Não reconecta. |
 | `reconnect` | Desligamento do servidor ou fim do tempo máximo de vida (30 min). | Reconecta depois de `after_ms` mais jitter. |

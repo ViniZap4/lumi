@@ -107,6 +107,7 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 
 - A server MUST behave byte-identically on every existing route, payload, close code and feed event while `organizations` is empty and no identity provider, folder rule, group or policy exists. Golden route tests (`TestCompat_NoOrgGolden`) pin this in E1 and every later wave.
 - Without an organization the server sends **no** new field: `kind`, `group` and `access` (§5.5) appear only once an organization exists, so `TestCompat_NoOrgGolden` compares byte for byte. Clients treat a missing `access` as "direct membership".
+- Exceptions, additive and independent of any organization (E1): `GET /api/vaults/:vault/members` carries `invited_by` (LUMI-21) on memberships created through an invite after E1, omitted when unknown; invites addressed to an account by username (LUMI-26, `invites.invitee_user_id`) never appear in `GET /api/vaults/:vault/invites`, so the list cannot tell the inviter that a username exists (the invitee lists, accepts or declines them under `/api/users/me/invites`).
 - Single sign-on, MFA, the device flow and the policies of §12–§13 do **not** need an organization: they live in `server_settings` and work on any server once configured (JIT users then get no org role). Configuring them is the opt-in; an unconfigured server is unchanged.
 - Existing books get `kind = 'standard'`; existing memberships stay direct memberships; seed roles are unchanged.
 - The migrations in §17 only add tables and nullable or defaulted columns.
@@ -119,7 +120,7 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 
 - A server holds **zero or one** organization (`organizations`, a single row, enforced by a unique constant column). There is no `org_id` on other tables.
 - While the organization exists, every active local account has exactly one org role in `org_members`: `owner`, `admin`, `member` or `guest`. Federated users (`user@peer`) are not org members.
-- Creating the organization (`POST /admin/v1/org` or `lumi-server org create --owner <user>`) MUST name at least one `owner`; every existing active account becomes `member`. The create form asks for the audit retention explicitly (prefilled 365 days, §16.2); it never changes silently. New accounts get the org's `default_role` (`member` unless set to `guest`); a provider MAY override it for its JIT users (§10.3).
+- Creating the organization (`POST /admin/v1/org` or `lumi-server org create --owner <user>`) MUST name at least one `owner`; the host CLI is `lumi-server org create --name n --slug s --owner <user> [--owner …] [--retention-days 365] [--default-role member|guest]` (audited `org.create`, `409 org_exists` if one exists), and `lumi-server org show [--json]` prints it; every existing active account becomes `member`. The create form asks for the audit retention explicitly (prefilled 365 days, §16.2); it never changes silently. New accounts get the org's `default_role` (`member` unless set to `guest`); a provider MAY override it for its JIT users (§10.3).
 - The last `owner` cannot be demoted, disabled or deleted (`409 last_org_owner`). Deleting the organization (`DELETE /admin/v1/org`, step-up) is refused (`409 org_in_use`) while any group, group or org book, `subject org` grant or `org` folder ACL row exists; it then returns the server to §2 behaviour.
 
 ### 3.2 Org roles
@@ -172,7 +173,7 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 | Re-parent | org `admin`/`owner` only (it changes inherited grants, T17) |
 | Delete | org `admin`/`owner`; refused while the group has sub-groups (`409 group_has_children`) or owns books (`409 group_owns_books`) |
 
-- **Self-join.** An org admin/owner (or server admin) who adds themselves to a group, or raises their own group role, does so only with step-up; the server audits `group.self_join` and notifies the group's owners, the Admins of every book the group's grants reach (inheritance included) and the managers of every folder rule naming the group (`TestGroups_AdminSelfJoinAuditedAndNotified`).
+- **Self-join.** An org admin/owner (or server admin) who adds themselves to a group, or raises their own group role, does so only with step-up; the server audits `group.self_join` and notifies the group's owners, the Admins of every book the group's grants reach (inheritance included) and the managers of every folder rule naming the group (`TestGroups_AdminSelfJoinAuditedAndNotified`). Group owners get the account-feed event `notice` `{reason:"group_self_join", group_id, actor}` (new in E1; it changes no access); book Admins get `vault.access{reason:"group_self_join", actor}` as in §7.3; folder-rule managers are notified once E5 adds folder rules. Like every feed event, a notice is not replayed to a user who is offline when it is sent.
 - The last `owner` of a group that owns books cannot leave or be removed (`409 last_group_owner`) unless an org admin does it, in which case the group's book ownership moves per §5.3.
 - Deleting a group deletes its memberships, its grants (`book_grants`, `folder_acl` rows with that subject) and its claim mappings in the same transaction; affected users are re-resolved (§6.7).
 
@@ -221,6 +222,7 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 - → `org`: the actor is an org admin.
 - → `personal`: only from `standard`; the actor is the book owner, the book has exactly one member, no grant, no pending invite, no folder rule, no federation link, no publish mirror and no `lpk_` token naming it. Group and org books never become personal (they must first be transferred out of the org's hands by an org admin, which makes them `standard`).
 - → `standard`: the actor is the owner (from `personal`) or holds `book.kind`.
+- A personal book never becomes `group` or `org` directly (`409 book_kind`, detail "a personal book becomes standard first"): its owner changes it to `standard`, then a group owner or org admin changes the kind.
 - Federated books refuse kind changes (`409 federated`). Every change is audited (`vault.kind_change`) and emits `vault.updated{fields:["kind"]}`.
 
 ### 5.5 Payload
@@ -663,6 +665,9 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 
 SPEC-ADMIN §7.3 step-up (`POST /admin/v1/confirmations`) asks, for an `lps_` session, the password **and** a factor when the admin has one (WebAuthn with user verification or TOTP). The public API's privilege actions (org self-add, group self-join, provider-sensitive grants, password set after SSO, device approval) use `POST /api/auth/step-up {password | mfa}` or a **fresh SSO re-authentication** (`GET /api/auth/sso/:id/start?step_up=1`, with `prompt=login` and `max_age=300`, the ID token's `auth_time` at most 5 minutes old and its `sub` equal to the session user's linked identity) → a 5-minute step-up mark on the session (`sessions.step_up_at`). An account with an enrolled factor must present it on every path. SSO-only accounts therefore always have a step-up path (`TestStepUp_SSOReauth`). The panel's §7.3 confirmations accept the same SSO re-authentication through the BFF for SSO-only admins.
 
+- A privilege action on the public API without a fresh step-up answers `428 {"error":"step_up_required"}`. The client calls `POST /api/auth/step-up {password}` (wrong password `401 invalid_credentials`; after 5 wrong passwords per user in 15 minutes `429 rate_limited`; these do not count toward the login lockout of §12), which answers `{expires_at}`, and retries within 5 minutes.
+- **Limitation until E4.** Until `enterprise_mfa` adds `sessions.step_up_at`, the server keeps step-up marks in memory, keyed by the SHA-256 of the session token, for 5 minutes; a restart clears them and the user confirms again. Until E3 wires SPEC-ADMIN §7.3, every `/admin/v1` caller is treated as stepped up.
+
 ### 13.5 Recovery and resets
 
 Lost factors: recovery codes; else a server admin resets the user's factors (`POST /admin/v1/users/{id}/mfa/reset`, step-up, audited, ends the user's sessions); the last server admin uses `lumi-server user mfa-reset` on the host.
@@ -717,6 +722,9 @@ Per-link audit and health in the panel: frames in/out, last frame time, denied f
 | Federation | `GET/POST /trusted-servers`, `PATCH/DELETE /trusted-servers/{id}`, `POST /trusted-servers/{id}/repin` |
 | Policies | `server_settings` rows (SPEC-ADMIN §3.9): `password_login`, `mfa`, `sso_session_ttl` (1 h–30 d, default 7 d), `audit_retention_days` (30–3650), `org.default_role`, `allowed_email_domains` (informational, used by providers that opt in) |
 
+- Changes that can give the actor access need a person: `PUT/DELETE /groups/{id}/members/{user}`, `PUT /vaults/{id}/grants` and `POST /vaults/{id}/self-add` require an `lps_` panel session; an `lpa_` token gets `403 session_required`, so a self-join or a grant to one's own group is always attributed, audited and announced (§4.3, T5).
+- The organization can also be set up and inspected from the host with `lumi-server org create` and `lumi-server org show` (§3.1).
+
 ### 15.2 Step-up required
 
 Org create/delete, org owner/admin role changes, group delete and re-parent, any grant of a role containing `*`, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`, any change to an IdP-managed group's grants with such roles, folder rule create/delete, self-add, provider create/update/delete/enable/disable, mapping changes, identity pre-link/unlink, MFA reset, `password_login`/`mfa` policy changes, trust approve/revoke/repin.
@@ -754,9 +762,9 @@ Names only; numbers are assigned at merge by order (`scripts/check-migrations.sh
 
 | Migration (name) | Wave | Contents |
 |---|---|---|
-| `enterprise_org` | E1 | `organizations` (singleton), `org_members`, `groups`, `group_members`, `book_grants`, `access_history`; `vaults.kind` (default `standard`), `vaults.owner_group_id`, `vaults.read_only` (default false). `vaults.archived_at` comes from SPEC-ADMIN A3 if not merged first (whoever merges first owns it). |
+| `enterprise_org` | E1 | `organizations` (singleton), `org_members`, `groups`, `group_members`, `book_grants`, `access_history`; `vaults.kind` (default `standard`), `vaults.owner_group_id`, `vaults.read_only` (default false); `vault_members.invited_by` and `invites.invitee_user_id` (LUMI-21, LUMI-26, §2). `vaults.archived_at` comes from SPEC-ADMIN A3 if not merged first (whoever merges first owns it). |
 | `enterprise_sso` | E2 | `identity_providers` (incl. reserved `saml_metadata_xml`, `saml_entity_id`, `scim_enabled` NULL/false), `external_identities` (unique `(issuer, subject)`), `group_mappings`, `sso_states`, `device_codes`; device-link codes gain `kind` (`device`|`sso`) and a nullable issuer; `sessions.auth_method`, `sessions.root_auth_method`, `sessions.parent_ref`; `admin_tokens.auth_method`; `external_identities.confirmed_at` (pending pre-links); `users.email`, `users.email_verified_at`, `users.password_set` (default true), `users.scim_external_id` (reserved, NULL). `server_settings` comes from SPEC-ADMIN A5 if not merged first. |
-| `enterprise_mfa` | E4 | `mfa_factors`, `recovery_codes`; `sessions.restricted`, `sessions.step_up_at`, `admin_tokens.step_up_at`. |
+| `enterprise_mfa` | E4 | `mfa_factors`, `recovery_codes`; `sessions.restricted`, `sessions.step_up_at`, `admin_tokens.step_up_at` (until then step-up marks live in memory, §13.4). |
 | `enterprise_folders` | E5 | `folder_rules` (incl. reserved `sealed_keyring_id`), `folder_acl`; `note_tombstones.reason` (`deleted`|`hidden`|`rekeyed`), `note_tombstones.old_path`, `note_tombstones.new_id`. |
 | `enterprise_federation` | E6 | `trusted_servers`; grant and ACL `remote_*` subjects become usable. |
 
