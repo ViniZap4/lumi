@@ -656,7 +656,7 @@ Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail p
 | `Space Space`, `Space ;` | all | `palette.open`, `cmdline.open` | |
 | `f` / `F` | all | `hints.start` | `f` clicks, `F` only focuses |
 | `?` / `,` | all | `help.open` / `settings.open` | `,` focuses the theme/language pickers |
-| `g d u s b i f t l` | all | `admin.goto` section = overview, users, sessions, vaults, invites, federations, tokens, audit | owner decision 9 of SPEC-ADMIN; `g a`, `g h`, `g p`, `g r` are reserved for AI, health, policies and LGPD (waves A3-A5) |
+| `g d u s b i f t l` | all | `admin.goto` section = overview, users, sessions, vaults, invites, federations, tokens, audit | owner decision 9 of SPEC-ADMIN; `g a`, `g h`, `g p`, `g r` are reserved for AI, health, policies and LGPD (waves A3-A5); `g o`, `g m`, `g x`, `g v` are the enterprise pages (§4.14) |
 | `d` | all | `admin.row.delete` | disable, delete or revoke the cursor row, else the page's main action |
 | `r` / `e` / `u` | all | `admin.row.reset` / `admin.row.enable` / `admin.row.unlock` | |
 | `y` | all | `admin.row.copy` | copies the row id (or the id in a detail page's path) |
@@ -868,6 +868,20 @@ The panel's body opens in Reading; the editor mounts only on an explicit entry. 
 | click on a link / a task box | Pn body (Reading) | follow / cycle, without entering the editor | |
 
 `a` on a `field` row stays `prop.add` (§4.10). Read-only bodies refuse the entry keys with the read-only notice.
+
+### 4.14 Enterprise pages of the admin panel (SPEC-ENTERPRISE §15.3, SPEC-ADMIN §2.10; 2026-12-14)
+
+Five section jumps for the panel pages of the enterprise waves, same contexts and rules as §4.6 (`group: admin`, `clients: ["admin"]`). The allocation below is normative now; the rows and cases (marker `change: ENT`, already in the schemas' `change` enum) land in `spec/vectors/keymap` with wave E3, in the same change that adds the pages and makes the panel's runner (`web-client/admin/src/lib/keys/keymap.vectors.test.ts`) honour §8.1 `change` markers. Today that runner gates every admin case and checks `bindings.json` row for row against the shipped nav, so rows for pages that do not exist would fail it. `g p` (policies) was reserved in §4.6 with this meaning; its page is the enterprise `politicas` page (it also hosts SPEC-ADMIN A5's settings). `g a`, `g h`, `g r` stay reserved.
+
+| keys | contexts | command | page | notes |
+|---|---|---|---|---|
+| `g o` | admin.list, admin.detail, admin.audit | `admin.goto` section = `org` | `organizacao` | |
+| `g m` | same | `admin.goto` section = `groups` | `grupos` | "membros e grupos"; `g g` is `gg` (`cursor.top`), so groups cannot be `g g` |
+| `g x` | same | `admin.goto` section = `access` | `acesso` | the users × books matrix |
+| `g v` | same | `admin.goto` section = `providers` | `provedores` | "pro**v**edores"; `g s` is sessions, `g p` is policies |
+| `g p` | same | `admin.goto` section = `policies` | `politicas` | reserved since §4.6 |
+
+Collisions checked against §4.6 (`g d u s b i f t l`, reserved `g a h r`) and the row keys (`d r e u y x`): none. The apps never see these contexts. Row actions on the new pages reuse §4.6 (`d` remove or revoke with the inline confirm, `y` copy the id, `Enter` open); privilege actions always go through the step-up confirm (SPEC-ADMIN §7.3), never a single key.
 
 ## 5. Deliberate exceptions
 

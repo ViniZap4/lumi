@@ -317,8 +317,14 @@ members.invite        # create invite links
 members.manage        # change roles, remove members
 roles.manage          # create/edit/delete custom roles
 vault.manage          # rename vault, delete vault, manage settings
+vault.export          # export the book (SPEC-ESPELHO-SELADO mirrors keep it)
+vault.federate        # create federation invites and links
 audit.read            # view vault audit log
+folder.manage         # manage restricted folders (docs/SPEC-ENTERPRISE.md §8)
+book.kind             # change the book kind and owning group (docs/SPEC-ENTERPRISE.md §5.4)
 ```
+
+`note.comment` (SPEC-QUADRO-VIVO §10) writes comments through the `comment.*` ops. `folder.manage` and `book.kind` were added by `docs/SPEC-ENTERPRISE.md` (2026-12-14); both are granted by `*` (the seed Admin) and by no other seed role.
 
 Wildcards (`note.*`, `members.*`, `*`) are expanded at check time. Seed roles:
 
@@ -330,6 +336,12 @@ Wildcards (`note.*`, `members.*`, `*`) are expanded at check time. Seed roles:
 | Commenter | `note.read, note.comment` (`comment.*` ops; SPEC-QUADRO-VIVO §10) |
 
 Seed roles are flagged `is_seed = TRUE` and cannot be renamed/deleted from the API; their capability sets are also fixed (administrators can introduce new custom roles for variations).
+
+**Enterprise access (docs/SPEC-ENTERPRISE.md §6).** With an organization, a user's capabilities in a book are the **union** of their direct role (`vault_members`), the owner's Admin, every group grant that reaches them (`book_grants`, inherited down the group tree unless `no_inherit`), the organization grant (never for guests) and, on a group book, Admin for the owning group's owners; then the ceilings intersect: archived (`note.read, vault.export, audit.read`), read-only book (`note.read, note.comment, vault.export` for anyone without `vault.manage`), mirror (`note.read, vault.export`) and agent tokens (SPEC-AI §3.2). Restricted folders then decide, per path, whether a note exists at all for the caller (§8). Without an organization nothing changes: the effective role is the direct role, as above.
+
+### Enterprise tables (docs/SPEC-ENTERPRISE.md §17)
+
+Added by the enterprise waves, numbered at merge: `organizations` (zero or one row), `org_members`, `groups` (`parent_id`, depth ≤ 5), `group_members` (`owner|maintainer|member`, manual or IdP-marked), `book_grants` (`group|org|remote_group` subjects; users stay in `vault_members`), `access_history`; `vaults.kind` (`standard|personal|group|org`, default `standard`), `vaults.owner_group_id`, `vaults.read_only`; `folder_rules`, `folder_acl`; `identity_providers`, `external_identities` (unique `(issuer, subject)`), `group_mappings`, `sso_states`, `device_codes`; `mfa_factors`, `recovery_codes`; `trusted_servers`; plus `users.email`, `users.email_verified_at`, `users.password_set`, `sessions.auth_method`, `sessions.restricted`, `sessions.step_up_at`, `note_tombstones.reason`/`old_path`. A server whose `organizations` table is empty and that configures no provider, folder rule or policy behaves exactly as before.
 
 ### CRDT integration
 
@@ -387,6 +399,7 @@ Live write path (wsync hub):
   - Admin panel login (`POST /admin/v1/session`): the same rules, but the `423` goes only to a **server admin** with the right password; a locked non-admin gets the generic `401`.
 - Session token: 32 bytes random, hex-encoded, stored in Postgres. TTL: 30 days, sliding (`last_used_at` extends).
 - Logout: `POST /api/auth/logout` deletes the session row.
+- Single sign-on, device flow and MFA (docs/SPEC-ENTERPRISE.md §9–§13): OIDC (code + PKCE) and a GitHub OAuth adapter, accounts linked by `(issuer, sub)` only, lumi's own device flow for the TUI (`POST /api/auth/device/code`, `/device/token`), TOTP and WebAuthn under an org policy, and a `password_login` policy that can only be tightened from a working SSO admin session. Sessions issued after SSO or the device flow are ordinary lumi sessions with `auth_method` recorded.
 - Server-admin bootstrap: first run prompts for admin username/password (interactive on TTY, or via env `LUMI_ADMIN_USERNAME` + `LUMI_ADMIN_PASSWORD` in non-interactive mode). Creates user, creates `personal` vault, migrates existing v1 notes if present.
 
 ### LGPD compliance
@@ -547,6 +560,21 @@ GET    /api/info                            → {name, version, protocol, public
 
 GET    /api/vaults/:vault/audit             → audit log     (capability: audit.read)
 
+GET    /api/vaults/:vault/grants            → group and org grants (member)          (docs/SPEC-ENTERPRISE.md §6.1)
+PUT    /api/vaults/:vault/grants            → create/change a grant (members.manage, no escalation)
+DELETE /api/vaults/:vault/grants/:id        →                  (members.manage)
+GET    /api/vaults/:vault/folders           → restricted folders the caller can see (§8.9)
+PUT    /api/vaults/:vault/folders           → create/change a rule (folder.manage + write level on the prefix)
+DELETE /api/vaults/:vault/folders/:id       →                  (folder.manage + write level on the rule's prefix; a rule the caller cannot see is 404)
+GET    /api/org, /api/org/members, /api/org/books; PATCH /api/org/members/:user; POST /api/org/books/:vault/self-add   (org roles, §3.3, §7.3)
+GET    /api/groups, /api/me/groups; POST /api/groups; GET/PATCH/DELETE /api/groups/:group; members and parent routes   (§4.4)
+GET    /api/auth/sso/providers              → enabled providers, public (§9.1)
+GET    /api/auth/sso/:id/start, /callback   → OIDC/GitHub sign-in, ends in POST /api/auth/device-links/redeem (§9.3)
+POST   /api/auth/sso/link/confirm           → password-confirmed email link (§10.1)
+GET    /api/users/me/identities; DELETE /api/users/me/identities/:id   (§10.2)
+POST   /api/auth/device/code, /device/token (public); /device/verify, /device/approve, /device/deny (session)   (§11)
+POST   /api/auth/mfa/verify, /api/auth/step-up; MFA enrolment routes   (§13)
+
 WSS    /api/vaults/:vault/notes/:id/sync    → Yjs sync + awareness for note
 WSS    /api/vaults/:vault/events            → vault-level event stream (member changes, etc.)
 ```
@@ -650,14 +678,15 @@ CI runs unit + integration on every PR. Smoke + Playwright run nightly and on re
 - Mobile clients
 - E2E encryption (server reads plaintext; deployment trust model unchanged)
 - Cross-server vault federation / migration tooling beyond manual export/import
-- Single-sign-on / OIDC / SAML
+- Single-sign-on / OIDC / SAML (superseded for OIDC and GitHub by `docs/SPEC-ENTERPRISE.md`; SAML and SCIM stay reserved, §18)
 - Webhooks / API for third-party integrations
 - Public read-only sharing of vaults
 
 ## Threat model summary
 
 - Server is trusted by all members of a vault; reads plaintext notes and CRDT state.
-- Each server is its own trust boundary; no cross-server identity.
+- Each server is its own trust boundary; no cross-server identity. (Federation and org trust: `docs/SPEC-ESPELHO-SELADO.md`, `docs/SPEC-ENTERPRISE.md` §14.)
+- Org and server admins manage people and books but never read content; personal books show them metadata only. Restricted folders are server-enforced access control, not secrecy from the operator (`docs/SPEC-ENTERPRISE.md` §1, §7, §8).
 - Session tokens are bearer credentials; treat with same care as passwords. Always over TLS in production.
 - Vault content is server-side plaintext; backup/snapshot strategy is the operator's responsibility.
 - DOM XSS via user-authored markdown is mitigated client-side via DOMPurify + CSP (defence in depth); server does no markdown sanitisation.

@@ -202,6 +202,18 @@ Rules:
 
 ## A4. Protocol changes
 
+> **Org trust (2026-12-14, `docs/SPEC-ENTERPRISE.md` §14).** Federation v2
+> adds an optional `trusted_servers` layer on top of everything here: an org
+> admin pins a peer's `(url, public key)` once, book Admins may then link
+> with it without `LUMI_FEDERATION_OPERATORS`, a trust-level capability
+> ceiling clamps every link with that peer on top of the per-link ceiling,
+> `group@peer` subjects may appear in the control state, frames from a
+> follower carry the acting user so home checks per frame (finishing G3), key
+> rotation needs a signature by the pinned key (7-day overlap), and revoking a
+> trust severs its links and live relays within 5 s. Mirrors and publish
+> mirrors keep every rule below; restricted folders never reach a peer with
+> no entitled subject and are never published (SPEC-ENTERPRISE §8.5, §14.5).
+
 ### A4.1 Relay auth
 
 No changes. `sync-challenge` and the upgrade guard still require an active
@@ -648,6 +660,8 @@ this spec.
 | Path traversal from home's metadata | Existing `validateRelPath` + `fs.SafeJoin`. A mirror applies the same checks to a home it cannot fully trust. |
 | Resource exhaustion through backfill | Window of 32 notes in flight and the existing frame caps (manifest paging is not implemented, §A11). |
 | Mirror readers escalating | The resolver clamp is the single choke point, plus the route-table test (§A6). |
+| A peer trusted by one org acts for another URL or swaps its key (federation v2) | Trust is pinned to `(url, public key)`; a rotation must be signed by the pinned key, otherwise an org admin re-pins it by hand (audited). `group@peer` subjects resolve only against the peer that signs them. `docs/SPEC-ENTERPRISE.md` T15, §14. |
+| Restricted folders leak through a mirror or a publish mirror | Home sends a note on a link only if a subject of that peer may read its path; publish mirrors never carry restricted folders. `docs/SPEC-ENTERPRISE.md` T23, §14.5. |
 
 ## A17. LGPD (mirror)
 
@@ -1418,6 +1432,25 @@ new devices. The server then:
 Other members' clients warn about the key change (§B9.5) and re-wrap after
 confirmation. **Books where the user was the only member are unrecoverable.**
 The UI says this when the book is created and again at reset time.
+
+## B9b. Restricted folders and sealed books (2026-12-14)
+
+`docs/SPEC-ENTERPRISE.md` §8 adds **restricted folders**: an allow-list
+enforced by the server process on plaintext books (owner decision O3). They
+are access control, not secrecy from the operator: the database, the disk and
+the backups still hold the text. Operator-proof secrecy for a folder is this
+Part B. The two fit together as follows:
+
+- v1 refuses folder rules on sealed books (`409 sealed`): the server cannot
+  see paths there (D3), so a path rule would be unenforceable metadata.
+- A later phase (after S7) may make a restricted folder a **sealed
+  sub-keyring**: a per-folder key generation chain (§B5 hierarchy, LS1
+  suite) wrapped only to the allow-list's members. `folder_rules` already
+  carries a reserved nullable `sealed_keyring_id` for it; the ACL rows stay
+  the authority for whom the server lets fetch envelopes and to whom clients
+  wrap keys. No table change is needed when that phase starts.
+- Removing someone from a sealed sub-keyring's allow-list would rotate that
+  folder's key exactly like §B9.6 does for the book.
 
 ## B10. Server features lost or changed for sealed books
 

@@ -10,7 +10,9 @@ were added on 2026-11-25 with server mirrors M2. §14 (operations: typed ops, co
 addresses, the `/ops` executor and server-derived `op:*`/`ai:*` origins) was
 added on 2026-11-26 with `docs/SPEC-OPS.md` (Phase 3 WP 2.1). §15 (32-bit client
 IDs, close reason `client_id_alias`) was added on 2026-12-02 after the "Exemplos"
-duplication incident. Passages below that say "today"/"proposed"
+duplication incident. Restricted folders (`docs/SPEC-ENTERPRISE.md` §8: close `4410 access_lost`,
+hidden notes answering like missing ones, filtered manifests and `/changes`, opaque ids) were added on
+2026-12-14 as amendments in §2.4, §5, §10 and §12.7. Passages below that say "today"/"proposed"
 describe the pre-wave-1b server and are kept for history.
 Source of truth read for this spec: `server/internal/crdt/{crdt.go,registry.go}`,
 `server/internal/wsync/{handler.go,hub.go,protocol.go}`,
@@ -144,6 +146,13 @@ Any doc-changing update on a read socket closes it with `4403 "read_only"`
   edit ticket first, so a mirror vault still answers `mirror_read_only`.
 - The ticket is single-use, valid 30 s, bound to the epoch it reported
   (§12.3), and goes in the WS URL as `?ticket=`. `?token=` is deprecated.
+- **Enterprise (`docs/SPEC-ENTERPRISE.md` §6, §8, 2026-12-14).** A note in a
+  restricted folder the caller cannot see answers the mint with
+  `404 {"error":"note_not_found"}`, byte-identical to a missing note. An edit
+  ticket needs `write` level on the note's path; at `read` level it answers
+  `403 {"error":"forbidden"}` like a Viewer, and a book clamped by the
+  read-only flag answers `403 {"error":"read_only_book"}` (read tickets work).
+  Folder rules never change `crdt_epoch`.
 
 ---
 
@@ -302,7 +311,27 @@ Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
     `4403` with reason `client_id_alias` means the client re-sent the
     server's items under aliased 32-bit client IDs (§15). Also terminal.
   - `4404`: note deleted.
-  - `1008`: policy, the per-user concurrent-socket cap (10).
+  - `4410` with reason `access_lost` (`docs/SPEC-ENTERPRISE.md` §8.8): the
+    note is no longer visible to this user (moved into a restricted folder,
+    a folder rule or a group changed). **Terminal.** Drop the doc **and** its
+    offline replica, do **not** create a "conflito offline" copy, do not
+    offer the text for export, do not reconnect; show "Você não tem mais
+    acesso a esta nota." Losing the whole book closes `4403` as before.
+    Clients that predate `4410` do **not** stop (the web's fatal set is
+    4401/4403/4404): they reconnect, get `404` and may turn unsent edits
+    into a conflict copy. Wave E5 (restricted folders on the server) MUST
+    NOT ship before the web and Apple clients handle `4410` and the
+    `/changes` `reason` (wave E8 part, SPEC-ENTERPRISE §19).
+  - A `404` on a ticket mint or lineage probe, or a `4404`, for a note with
+    unsent local edits: before making a "conflito offline" copy the client
+    MUST call `GET …/changes` from its cursor; when the note's id is in
+    `deleted` with `reason: "hidden"` it drops the replica without a copy,
+    with `reason: "rekeyed"` it renames the replica to `new_id` (same
+    epoch, same history) and reopens it. Only `reason: "deleted"` (or a
+    `410 resync_required`, residual R9 of SPEC-ENTERPRISE) leads to a copy.
+  - `4404` with reason `rekeyed`: the note got an opaque id because its
+    folder became restricted (SPEC-ENTERPRISE §8.7); handle as above.
+  - `1008`: policy, the per-user concurrent-socket cap (`LUMI_WS_MAX_USER_CONNECTIONS`, default 32; §1).
   - `4409`: **client-side only**, never sent by the server. The client
     closes its own socket with it when it detects that its replica belongs
     to another CRDT lineage than the server's note (§12). Do not reconnect
@@ -482,6 +511,8 @@ V11, V16 and the legacy-empty case in `src/lib/editor-session.test.ts` and
 | R1 read tickets (`ws-ticket {"mode":"read"}`, `note.read`), read sockets closed `4403 read_only` on a doc-changing update; mirror divergence rebuild closes readers `1012 mirror_rebuild` (§2.3, §2.4, §5) | done | server `feat/mirror-m2-m3-lockout` |
 | C1 empty canvases created as the multi-line `{\n\t"nodes":[],\n\t"edges":[]\n}` (§13.1) | done | server `feat/mirror-m2-m3-lockout` |
 | O1 server executor (§14.5): ops of one note planned in sequence and applied in one yrs transaction (`Hub.ApplyPlannedSeq`), broadcast and mirrored like a WS update; origins `op:<session client>` / `…:revert` and the changeset id recorded in `note_yjs_updates`; changesets + revert; `/outline`, `/structure` | done | server `p3/ops-server` (migration 0013) |
+| E1 enterprise access (`docs/SPEC-ENTERPRISE.md` §6.7): group, grant, org and ceiling changes re-authorise affected live sockets within 5 s (`4403`), the 2-minute revalidation stays | not started | E1 |
+| E5 restricted folders (`docs/SPEC-ENTERPRISE.md` §8): hidden notes `404` at ws-ticket and every REST read; `/changes` and the federation manifest filtered per caller/peer; a note that left the caller's view appears in `deleted`; close `4410 access_lost`; opaque ids inside restricted folders; `crdt_epoch` untouched | not started | E5 |
 
 **Client status (2026-11-25)** for the rules added after wave 3:
 
@@ -490,6 +521,7 @@ V11, V16 and the legacy-empty case in `src/lib/editor-session.test.ts` and
 | Read sockets (§2.3–2.4): read ticket, join empty, never send, `4403 read_only` terminal, `1012 mirror_rebuild` rejoin | done | done | n/a (REST only) |
 | Canvas multi-hunk commits (§13.1) | done | done | n/a (canvas is read-only in the TUI; Source edits go through the server's 3-way `/diff`, which is Myers multi-hunk) |
 | Canvas missing-comma tolerant read (§13.1) | done | done | done (`canvas.HealMissingCommas`, tried only when strict parse fails; `a name.canvas` creates the multi-line empty canvas) |
+| `4410 access_lost` and the `vault.updated{fields:["folders"]}` resync (SPEC-ENTERPRISE §8.8): drop doc and replica, no conflict copy, no export | not started (E8) | not started (E8) | not started (E8): drop the 3-way base, refuse to push, remove the local file on next sync |
 
 The original requirement text follows.
 
@@ -742,6 +774,16 @@ clients of either side refuse to merge their old replicas into it. That is
 the conservative outcome.
 
 Tombstones record the epoch they ended. On reconnect, home refuses to recreate a note it deleted in the same history and sends a delete back instead. A follower sends the deletes it made offline instead of recreating the notes.
+
+**Filtered manifests (`docs/SPEC-ENTERPRISE.md` §8.5, §14.5).** Home's
+manifest, announces and updates on a link carry only notes that some subject
+of that peer may read; a note that moves into a restricted folder is sent as
+a delete on links that lose it, and moves out as an announce. The follower
+applies the folder rules from the signed control state to its own users, so
+its `/changes`, tickets and lists follow the same rules as home's. A note
+whose id changed because it entered a restricted folder (opaque ids, §8.7)
+keeps its CRDT history and `crdt_epoch`; clients key replicas by id, so it is
+a new note to them and the old id is a deletion.
 
 ## 13. Canvas notes and the note id rule
 

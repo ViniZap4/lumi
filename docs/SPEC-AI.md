@@ -85,13 +85,15 @@ For a request on book `V` by token `T` of user `U`:
 effective(V) = role(U, V).caps ∩ scopeCaps(T) ∩ ceiling(ai_policy(V)) − HARD_FLOOR
 ```
 
+- `role(U, V).caps` is the user's **effective** capability set of `docs/SPEC-ENTERPRISE.md` §6.3 (amended 2026-12-14): direct membership ∪ group grants ∪ the organization grant ∪ group-owner Admin, then the archive, read-only-book and mirror ceilings. A token never gains anything from a group its owner left: access is re-resolved on every request, and `T.books` only names books the owner could read at mint.
+- **Restricted folders** (`docs/SPEC-ENTERPRISE.md` §8): every path an agent touches uses the owner's folder level. Agents never reach a restricted folder the token owner cannot reach; a hidden note is `404` (or `not_found` inside `/ops` results) exactly as for the owner's session, multi-note ops (`search`, `agenda.read`, `issue.list`, …) see only visible notes, and `ai.changeset` events drop note ids a subscriber cannot see. Vectors: `spec/vectors/access/resolve.json` (agent cases).
 - `V ∉ T.books` → `403 agent_forbidden` (`details.reason = "book_out_of_scope"`); the book is also missing from `GET /api/vaults`.
 - An op needs every registry `cap` in `effective(V)`; a `destructive` op also needs the `destructive` scope and a ceiling of `allowed`. Missing → `403 forbidden` with `details.capability`.
 - Mirror clamps and `sealed_client_only` apply on top, exactly as for sessions.
 
 ### 3.3 Hard floor
 
-No `lpk_` token, whatever its scope, role or book policy, ever exercises: `members.*`, `roles.*`, invites, `vault.manage`, `vault.delete`, `vault.federate`, `vault.export`, `audit.read`, ownership transfer, vault create/copy/rename/delete, account changes, session or device-link routes, other tokens, `ai_policy`, consents, confirmation approval, or the admin API. The server enforces this twice: a route allowlist in the auth middleware (§3.4) and the capability intersection (`HARD_FLOOR` ⊇ every capability outside `note.*`).
+No `lpk_` token, whatever its scope, role or book policy, ever exercises: `members.*`, `roles.*`, invites, grants, groups, org routes, `folder.manage`, `book.kind`, SSO, device-flow approval, MFA and step-up routes, `vault.manage`, `vault.delete`, `vault.federate`, `vault.export`, `audit.read`, ownership transfer, vault create/copy/rename/delete, account changes, session or device-link routes, other tokens, `ai_policy`, consents, confirmation approval, or the admin API. The server enforces this twice: a route allowlist in the auth middleware (§3.4) and the capability intersection (`HARD_FLOOR` ⊇ every capability outside `note.*`).
 
 ### 3.4 Route allowlist (default deny)
 

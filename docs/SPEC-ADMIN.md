@@ -1,6 +1,7 @@
 # lumi admin portal: management, design and keyboard
 
 - Status: **normative** for `server/internal/admin` (`/admin/v1`) and `web-client/admin`. Written 2026-12-06 from the "Portal de admin" item of `docs/BACKLOG.md`. Open decisions are listed at the end and need the owner.
+- Amended 2026-12-14 by `docs/SPEC-ENTERPRISE.md` (§2.10, §6 keys, §8 wave E3).
 - Extends `server/docs/ADMIN.md` (pt-BR, the route reference), `docs/DESIGN-LANGUAGE.md`, `docs/SPEC-KEYMAP.md`, `docs/SPEC-SETTINGS.md`, `docs/SPEC-AI.md`, `docs/SPEC-ESPELHO-SELADO.md`, `docs/SPEC-LIVROS-SERVIDORES.md`.
 - Keywords MUST / SHOULD follow RFC 2119.
 
@@ -78,6 +79,19 @@ See §3.9. Covers open vs invite-only signup, `LUMI_MAX_FILE_MB`, `LUMI_WS_MAX_U
 - Request log rows hold ids and timestamps only, never exported content. A 15-day SLA clock (LGPD art. 19) is shown; overdue requests count on the dashboard.
 - Erasure is the existing route plus a log row; it requires the §7.2 step-up with the username re-typed.
 
+### 2.10 Organization, groups, access, identity providers, policies (`docs/SPEC-ENTERPRISE.md`)
+
+Added 2026-12-14 for the enterprise epic (LUMI-154). The routes are listed in SPEC-ENTERPRISE §15.1 and are **not** counted in §3's 14; they follow every rule of this document (same auth, audit, paging, step-up §7.3, BFF only).
+
+- **Organization** (`/org`): name, owners and admins, default org role; create (one per server), delete (only with no group or org books). Panel page `organizacao`.
+- **Groups** (`/groups`, `/groups/tree`): tree with re-parent (depth 5, cycle check), members with `owner|maintainer|member`, IdP-managed badge, the group's grants. Panel page `grupos`.
+- **Access** (`/access/matrix`, `/vaults/{id}/grants`, `/vaults/{id}/folders`, `/access/history`): users × books with level and the reason chain (`via`, `ceilings`), never content or note paths; CSV export audited like §2.6. Personal books show metadata only (SPEC-ENTERPRISE §7). Panel page `acesso`; book pages gain kind, grants, read-only and restricted-folder counts.
+- **Identity providers** (`/providers`, `/providers/{id}/mappings`, `/providers/{id}/test`, `/users/{id}/identities`): OIDC and GitHub; secrets write-only (shown as "definido"); "Testar login" is a dry run. Panel page `provedores`.
+- **Policies**: rows of §3.9's `server_settings` registry: `password_login` (`enabled|admin_only|disabled`, with the lock-out guard of SPEC-ENTERPRISE §12), `mfa` (`off|optional|required|required_for_admins`), `sso_session_ttl`, `audit_retention_days` (30–3650, default 365 once an organization exists), `org.default_role`. Panel page `politicas` (the §5 rail entry "Políticas", `g p`).
+- **Trusted servers** (`/trusted-servers`): federation v2 org trust (SPEC-ENTERPRISE §14); shown in the existing Federação page.
+- §4 still holds: nothing here reads note content; `lpa_` minting, `mirror promote` and `publish enable` stay CLI-only, and so do the break-glass commands of SPEC-ENTERPRISE §12 (`policy set password_login enabled`, `user set-password`, `user mfa-reset`, `secrets rotate`).
+- Panel SSO login (SPEC-ENTERPRISE §9.10) is allowed only for accounts that already have `server_admin`; with MFA the §7.3 step-up asks the second factor too (closes owner decision 1's "later wave").
+
 ## 3. New endpoints (minimal)
 
 All under `/admin/v1`, same auth, same `{"error","detail"}` errors, same cursor paging, **every call audited** with the admin actor and (for `lps_`) the session id. Reads are audited only for LGPD data and exports.
@@ -100,7 +114,7 @@ All under `/admin/v1`, same auth, same `{"error","detail"}` errors, same cursor 
 | 14 | `POST /users/{id}/export`, `GET /lgpd/requests`, `GET /lgpd/requests/{id}/download` | one logical group; counted as 1 |
 | 15 | `GET /users/{id}/devices` | optional sugar over `GET /sessions?user=`; MAY be dropped in favour of grouping client-side (recommended: drop, count is then 14) |
 
-Additions to existing responses (no new routes): book `notes`, `bytes`, `members`, `last_activity_at`; user `last_seen_at`, `sessions`; audit `q`.
+Additions to existing responses (no new routes): book `notes`, `bytes`, `members`, `last_activity_at`; user `last_seen_at`, `sessions`; audit `q`. Enterprise additions (SPEC-ENTERPRISE §15.1): book `kind`, `group`, `read_only`, grant and restricted-folder counts; user `org_role`, `groups`, `identities` (provider and dates only), `mfa` (enrolled kinds).
 
 ### 3.9 Env versus editable policy
 
@@ -139,7 +153,7 @@ Lowering a limit never disconnects or deletes anything that already exists.
 
 Follows `docs/DESIGN-LANGUAGE.md`; the panel imports the shared tokens (`web-client/admin/src/lib/theme.css`, `theme.ts`, the same 12 themes) instead of keeping a private palette.
 
-- **Shell:** left rail on wide screens (Painel, Usuários, Livros, Convites, Federação, IA, Auditoria, Saúde, Políticas, LGPD), top bar with the live sync-style dot for the API, the signed-in admin and theme/language. The rail lives in `lib/nav.ts`.
+- **Shell:** left rail on wide screens (Painel, Usuários, Livros, Convites, Federação, IA, Auditoria, Saúde, Políticas, LGPD; with the enterprise pages also Organização, Grupos, Acesso, Provedores de login), top bar with the live sync-style dot for the API, the signed-in admin and theme/language. The rail lives in `lib/nav.ts`.
 - **Dashboard (`/`):** tiles (active users 24 h/7 d, books, notes, disk used, Yjs state size, WS and SSE connections, syncs per hour) and simple charts (small line/bar, same chart colours for light and dark per the `dataviz` guidance, always with a table fallback). Alerts strip first: backups, disk, migrations, `erasure_lagging`, LGPD overdue. Tiles are links to the filtered list.
 - **Motion:** named springs and staggered list entry from the design language; the status dot pulses only when healthy data arrives; everything off under Reduce Motion and `prefers-reduced-motion`; never above 220 ms on interaction.
 - **Tables:** dense (row height 36 px desktop), sticky header, right-aligned numbers with tabular figures, relative times with the absolute time in a tooltip, sortable server-side columns, cursor "Carregar mais" plus `G`-to-end behaviour, column chooser, row focus ring that matches the keyboard cursor.
@@ -161,7 +175,7 @@ Same keymap as the apps (`docs/SPEC-KEYMAP.md`); the admin is a new context fami
 | `f` / `F` | all | hint mode over rows, tabs and buttons |
 | `?` | all | help sheet and the bottom legend |
 | `,` | all | panel settings (theme, language) |
-| `Space g …` is **not** used | | `g`-prefixed navigation instead: `g u` users, `g b` books, `g i` invites, `g f` federation, `g a` AI, `g l` audit, `g h` health, `g p` policies, `g r` LGPD, `g d` dashboard |
+| `Space g …` is **not** used | | `g`-prefixed navigation instead: `g u` users, `g b` books, `g i` invites, `g f` federation, `g a` AI, `g l` audit, `g h` health, `g p` policies, `g r` LGPD, `g d` dashboard; enterprise (SPEC-KEYMAP §4.14): `g o` organization, `g m` groups, `g x` access matrix, `g v` identity providers (`g g` is `gg` and `g s` is sessions, so the brief's `g g`/`g s` were not used) |
 | `r` | row | reset or rename (password reset on users; no rename of books) |
 | `d` | row | disable (user), delete (book, federation); opens the inline confirm |
 | `e` / `u` | row | enable / unlock a user |
@@ -194,6 +208,7 @@ Same keymap as the apps (`docs/SPEC-KEYMAP.md`); the admin is a new context fami
 | A3 | Step-up (`/confirmations`, `428`), archive/transfer, admin invite create, AI view and revoke, audit export, `ai-policy` | server tests for the allowlist and audit rows |
 | A4 | Dashboard and charts, `/health`, backup manifest, alerts | budget: dashboard chunk lazy, panel first load within PERF-BUDGETS web numbers |
 | A5 | `server_settings` and editable policies, LGPD export and request log | migration is the next free number; `scripts/check-migrations.sh` |
+| E3 | Enterprise pages (SPEC-ENTERPRISE §15.3): `organizacao`, `grupos`, `acesso`, `provedores`, `politicas`; keys `g o`, `g m`, `g x`, `g v`, `g p` (SPEC-KEYMAP §4.14) | needs the E1/E2 server routes; reuses A3 step-up and A5 `server_settings` (whoever merges first owns the migration) |
 
 Each wave is shippable alone; the old pages keep working throughout.
 

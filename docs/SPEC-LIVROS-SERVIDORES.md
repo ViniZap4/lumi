@@ -150,7 +150,7 @@ The panel's "Pessoas" tab uses what exists. Capabilities are the vault's; every 
 | Access history | `GET /api/vaults/:vault/audit` | `audit.read` |
 | Transfer ownership | `POST .../transfer-ownership` | owner only (checked in the service) |
 
-Names are the constants in `server/internal/domain/capability.go`. Seed roles: Admin `*`; Editor `note.read/create/edit/delete/move`; Viewer and Commenter `note.read`.
+Names are the constants in `server/internal/domain/capability.go`. Seed roles: Admin `*`; Editor `note.read/create/edit/delete/move/comment`; Viewer `note.read`; Commenter `note.read/comment`. With an organization, access also comes from group and org grants and is clamped by ceilings (`docs/SPEC-ENTERPRISE.md` §6); grants are listed with `GET /api/vaults/:vault/grants` (any member) and changed with `PUT`/`DELETE` (`members.manage`).
 
 UI contract: members sorted by role then name, each row with role chip, "desde <date>" (`joined_at`), and for federated members the home server. Role change is an inline select; remove has an inline confirm. The audit tab filters by actor, action class (access, content, settings, federation) and range, and never shows note content.
 
@@ -158,8 +158,9 @@ UI contract: members sorted by role then name, each row with role chip, "desde <
 1. `invited_by` in the members payload (`joined_at` already exists).
 2. Audit filters (`actor`, `action`, `since`, `until`, cursor) on `GET .../audit`, which today takes only `limit`/`offset`.
 3. Invite to a *user* (not a link), accepted as D5: `POST .../invites {"user":"<username>"}` (today the body is `{role_id, max_uses, expires_at, email_hint}`, links only) creates a pending invite delivered through the SSE feed as `vault.access`; membership starts only when the invitee accepts.
-4. Per-folder access: **out of scope**; the panel states "acesso é por livro".
+4. Per-folder access: **superseded** by `docs/SPEC-ENTERPRISE.md` §8 (2026-12-14, owner decision O3). Restricted folders are an allow-list enforced by the server on every surface; hidden notes are absent, never `403`. The panel's "acesso é por livro" line goes away once wave E5 ships; until then it stays.
 5. A "who can see this book" summary (counts by role, pending invites, federation peers) in one call for the overview screen; clients may compose it from existing calls first.
+6. **Groups in "Pessoas"** (`docs/SPEC-ENTERPRISE.md` §6, wave E8): with an organization the tab lists direct members **and** grants (`GET .../grants`): a group row shows the group, its role and "via grupo <nome>", an org grant shows "Toda a organização" (guests excluded). Grant changes need `members.manage` and follow the no-escalation rule; each member row shows its access chip (`access.level`, `access.via`, the read-only seal). Restricted folders appear under the book's folder properties, never in Pessoas.
 
 ## 5. Taking a book off the server
 
