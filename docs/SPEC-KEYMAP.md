@@ -871,7 +871,7 @@ The panel's body opens in Reading; the editor mounts only on an explicit entry. 
 
 ### 4.14 Enterprise pages of the admin panel (SPEC-ENTERPRISE §15.3, SPEC-ADMIN §2.10; 2026-12-14)
 
-Five section jumps for the panel pages of the enterprise waves, same contexts and rules as §4.6 (`group: admin`, `clients: ["admin"]`). The allocation below is normative now; the rows and cases (marker `change: ENT`, already in the schemas' `change` enum) land in `spec/vectors/keymap` with wave E3, in the same change that adds the pages and makes the panel's runner (`web-client/admin/src/lib/keys/keymap.vectors.test.ts`) honour §8.1 `change` markers. Today that runner gates every admin case and checks `bindings.json` row for row against the shipped nav, so rows for pages that do not exist would fail it. `g p` (policies) was reserved in §4.6 with this meaning; its page is the enterprise `politicas` page (it also hosts SPEC-ADMIN A5's settings). `g a`, `g h`, `g r` stay reserved.
+Five section jumps for the panel pages of the enterprise waves, same contexts and rules as §4.6 (`group: admin`, `clients: ["admin"]`). The allocation below is normative. The rows and cases landed with wave E3 (2026-12-14) under `change: ENT` and gated in the same change; `admin` being their only client, the marker went with it (§8.1). `g p` (policies) was reserved in §4.6 with this meaning; its page is the enterprise `politicas` page (it also hosts SPEC-ADMIN A5's settings). `g a`, `g h`, `g r` stay reserved.
 
 | keys | contexts | command | page | notes |
 |---|---|---|---|---|

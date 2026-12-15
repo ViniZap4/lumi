@@ -426,10 +426,12 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 - **Deleting a restricted folder** (by someone who can write in it) deletes its notes and then its rule.
 - **Renaming or deleting a parent folder by someone who cannot see a restricted sub-folder** acts on visible notes only: the restricted sub-tree, its notes and its rule stay at the old prefix, and nothing hidden is moved, deleted or counted in the answer.
 - **Creating or changing a rule** (or an ACL row, or a group change that affects one) emits `vault.updated{fields:["folders"]}` to every member. Clients MUST then resync the book from `GET …/notes` (as for `410 resync_required`) and drop every replica, 3-way base, cached body and index entry absent from the result. Files in a TUI working tree are the user's: the TUI stops syncing them and reports them, it does not delete them.
-- **Before a conflict copy**: a client holding unsent edits for a note that answers `404` or `4404` MUST read `/changes` first and make a "conflito offline" copy only for `reason: "deleted"` (CRDT-CLIENT-PROTOCOL §5). `hidden` drops the replica without a copy; `rekeyed` moves it to `new_id`. After a `410` the client cannot tell and MAY copy (R9).
+- **Before a conflict copy**: a client holding unsent edits for a note that answers `404` or `4404` MUST read `/changes` first and make a "conflito offline" copy only for `reason: "deleted"` (CRDT-CLIENT-PROTOCOL §5). `hidden` drops the replica without a copy; `rekeyed` moves it to `new_id`. After a `410` the client cannot tell and does not copy (below).
 - **Release order**: wave E5 MUST NOT ship before the web and Apple clients handle `4410` and the `reason` field (older web builds reconnect on `4410` and copy on `404`).
 - **Close `4410 access_lost`** (new, terminal): the note is no longer visible to this user. Clients MUST drop the doc and its offline replica, MUST NOT create a "conflito offline" copy or offer the text for export, MUST NOT reconnect, and show "Você não tem mais acesso a esta nota." (CRDT-CLIENT-PROTOCOL §5 amendment).
 - The TUI deletes its 3-way base for the note, marks the local file as no longer synced (it never deletes it: a working tree may hold unsent edits) and never pushes it again. A TUI push of a hidden note gets `404` or `403 folder_denied` and MUST NOT retry.
+- **When the reason cannot be read** (`410`, no tombstone, a network error) clients MUST NOT make a copy (this replaces R9's "MAY copy"). An unknown `reason` reads as `hidden`. A ws-ticket `404 not_found` is handled like `4404`. On `vault.revoked` with a reason other than `deleted` (or none), replicas are dropped without an export offer.
+- **TUI** (as built in E8): a `404` push reads `/changes`; `deleted` or no entry → a local "(conflito offline)" copy; `hidden` or `403 folder_denied` → stop syncing the file; `rekeyed` → follow `new_id` (the frontmatter `id:` is rewritten).
 
 ### 8.9 Rule routes
 
@@ -448,7 +450,7 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 
 - `identity_providers(id, slug, display_name, kind, issuer, discovery_url, client_id, client_secret_enc, secret_key_id, scopes, config, enabled, created_by, created_at, updated_at)`; `kind ∈ {oidc, github, saml}` (`saml` reserved, §18). `config` (JSONB) holds: `vendor` (`generic|entra|google|keycloak|authentik`; Entra rules of §9.6 and §10.5 apply only to `entra`), `allowed_email_domains`, `email_linking` (bool, default false), `jit` (bool, default false), `jit_unrestricted` (bool, default false), `allow_admin_login` (bool, default false, §9.10), `default_org_role` (`member`|`guest`), `groups_claim` (default `groups`), `allowed_tenants` (Entra), `hosted_domain` (Google `hd`), `allowed_orgs` (GitHub), `trust_idp_mfa` (default true for `oidc`, forced false for `github`), `username_claim` (default `preferred_username`, used only for derivation).
 - **JIT needs a restriction**: saving a provider with `jit: true` is refused (`422 jit_needs_restriction`) unless one of `hosted_domain`, `allowed_tenants`, `allowed_orgs`, `allowed_email_domains` is set, or `jit_unrestricted: true` is set with step-up (meant for single-tenant Entra and self-hosted IdPs whose every account belongs to the company). Vectors `sso/linking.json`, `go/sso.ValidateConfig`.
-- Configured only through the admin API (`/admin/v1/providers`, §15) by server admins; no env variables per provider. `GET /api/auth/sso/providers` is public and returns `[{id, slug, display_name, kind}]` for enabled providers only.
+- Configured only through the admin API (`/admin/v1/providers`, §15) by server admins; no env variables per provider. `GET /api/auth/sso/providers` is public and returns a JSON array `[{id, slug, display_name, kind}]` of enabled providers only.
 
 ### 9.2 Flows
 
@@ -468,7 +470,7 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 2. The server stores `sso_states(state_hash, provider_id, nonce, pkce_verifier_enc, browser_binding_hash, return_to, client, client_challenge, link_user_id, created_at, expires_at = +10 min, used_at)`, sets `__Host-lumi_sso=<binding>` (random 32 bytes; Secure, HttpOnly, SameSite=Lax, **Path=/**, as the `__Host-` prefix requires), and answers `303` to the IdP's authorization endpoint with `response_type=code`, `client_id`, `redirect_uri` (fixed: `<public base URL>/api/auth/sso/<id>/callback`), `scope` (`openid email profile` plus configured), `state`, `nonce`, `code_challenge` (S256 of the server's own verifier), `code_challenge_method=S256`, `response_mode=query` (a `form_post` callback is a cross-site POST that would not carry the Lax cookie); for a step-up re-authentication also `prompt=login` and `max_age=300` (§13.4).
 3. Callback: look up `state` by hash; it MUST exist, be unused, unexpired, and its binding MUST equal the cookie (constant-time). Otherwise: a static error page (`400`), **no redirect** (T11). Mark it used before anything else.
 4. Exchange the code at the token endpoint with the server verifier (client authentication `client_secret_basic` or `client_secret_post`; `private_key_jwt` later). Validate the ID token (§9.5). Discard the access token after any userinfo or group call this request needs.
-5. Resolve the account (§10). When the result needs more from the person (`link_confirm_required`, or a lumi factor under §13.3), the callback redirects to `return_to#sso_pending=<pending code>`; the app shows the password or factor prompt and finishes with `POST /api/auth/sso/link/confirm {pending, password, mfa?}` or `POST /api/auth/mfa/verify {mfa_token: pending, …}`, both of which return a session. On success the server creates a handoff code: a device-link code (migration 0011 table, new `kind = 'sso'`, no issuer session), bound to the start's `client_challenge`, single use, 60 s. Redirect `303` to `return_to` + `#sso=<code>`; on a resolved failure, `return_to` + `#sso_error=<code>` with a code from §9.11.
+5. Resolve the account (§10). When the result is an email-link offer (§10.1 step 3), the callback redirects to `return_to#sso_error=link_confirm_required&sso_pending=<t>` (`t` is a row of `sso_link_tickets`); the app asks for the username and password and finishes with `POST /api/auth/sso/link/confirm {pending, username, password, verifier, mfa?}`, which returns a session. An account with an enrolled lumi factor is refused SSO login (`mfa_required_use_password`) until SSO with a lumi factor lands; when the policy requires a factor the account lacks, the answer is `mfa_enrolment_required`. A person who cancels at the IdP gets `sso_cancelled`. On success the server creates a handoff code: a device-link code (migration 0011 table, new `kind = 'sso'`, no issuer session), bound to the start's `client_challenge`, single use, 60 s. Redirect `303` to `return_to` + `#sso=<code>`; on a resolved failure, `return_to` + `#sso_error=<code>` with a code from §9.11.
 6. The app calls `POST /api/auth/device-links/redeem {code, verifier: v, client, label}` (unchanged route) and gets an ordinary lumi session whose `client` is the app's kind and whose `auth_method` is `sso:<provider slug>`.
 
 Callback responses carry `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, and clear `__Host-lumi_sso`.
@@ -511,13 +513,15 @@ Discovery, JWKS, token, userinfo, Graph and GitHub API calls MUST use an SSRF-gu
 - Each secret: AES-256-GCM, random 96-bit nonce, associated data `lumi-secret-v1|<table>|<row id>|<column>`; stored as `nonce || ciphertext` with `secret_key_id` = first 8 bytes of SHA-256 of the key.
 - Rotation: set the new key and `LUMI_SECRET_KEY_PREVIOUS`; the server decrypts with either; `lumi-server secrets rotate` re-encrypts every row with the new key (audited); then remove the previous key.
 - No API returns a secret: providers show `client_secret_set: true`. Logs redact `client_secret`, `code`, `state`, `id_token`, `access_token`, `refresh_token`, `device_code`, `user_code`, TOTP and recovery codes.
-- Every session records `auth_method` (`password`, `sso:<slug>`, `device`, `device_link`) and `root_auth_method`, the method of the session it descends from (a device-flow or device-link session inherits its approver's or issuer's root), and its expiry is capped at its parent's. SSO-rooted sessions expire after `sso_session_ttl` (default 7 days). Disabling or deleting a provider ends every session whose `root_auth_method` is that provider (`session.ended` feed event).
+- Every session records `auth_method` (`password`, `sso:<slug>`, `device`, `device_link`) and `root_auth_method`, the method of the session it descends from (a device-flow or device-link session inherits its approver's or issuer's root), and its expiry is capped at its parent's. Sessions also carry `root_authenticated_at` (migration `session_auth_time`): stamped only by a password or SSO login, inherited by device-link and device-flow sessions; freshness gates read it, never `created_at`. SSO-rooted sessions expire after `sso_session_ttl` (default 7 days). Disabling or deleting a provider ends every session whose `root_auth_method` is that provider (`session.ended` feed event).
 
 ### 9.9 Test harness
 
 E2 ships an in-process fake IdP (discovery, JWKS with rotation, authorization, token, userinfo, a Graph stub and a GitHub stub) used by unit and integration tests. No test reaches a real IdP.
 
 ### 9.10 Panel login by SSO
+
+**Not built** (cut from E2): the panel signs in by password only.
 
 The panel may offer SSO with its own registered redirect URI (`https://<panel host>/entrar/sso/retorno`, a BFF route that forwards `code` and `state` to `POST /admin/v1/sso/callback`). Same validation as §9.3–§9.5, with its own binding: the BFF sets `__Host-lumi_admin_sso` at start and passes the binding's hash with `code` and `state`; `state` rows carry `audience = admin`. Only providers with `allow_admin_login: true` are offered. **No JIT, no linking**: the identity must already be linked (and confirmed) to a user with `server_admin = true`, else `403 not_server_admin` and no session (brief decision 6). Claims never set `server_admin`. For server admins and for every step-up, `trust_idp_mfa` is ignored: an admin with an enrolled lumi factor must present it (`TestPanelSSO_IgnoresIdPMFAForAdmins`). Panel `lps_` sessions (`admin_tokens`) gain `auth_method` and `step_up_at` like `sessions` (§17).
 
@@ -530,6 +534,8 @@ The panel may offer SSO with its own registered redirect URI (`https://<panel ho
 | 403 | `sso_not_provisioned` | no linked account, JIT off or domain not allowed |
 | 403 | `tenant_not_allowed`, `hd_mismatch`, `org_not_allowed` | §9.4, §9.6 |
 | 403 | `account_disabled` is never sent: disabled accounts get `sso_not_provisioned` | no account-state oracle |
+| — | `sso_cancelled` (fragment `#sso_error=` only) | the person cancelled at the IdP |
+| 403 | `mfa_required_use_password`, `mfa_enrolment_required` (as `#sso_error=` on the callback) | §9.3 step 5 |
 | 409 | `identity_in_use`, `link_confirm_required` | §10.2 |
 | 409 | `secret_key_missing` | §9.8 |
 | 502 | `sso_provider_unavailable`, `sso_groups_unavailable` | IdP unreachable, overage failure |
@@ -544,7 +550,7 @@ Given a validated identity `(issuer, sub)` from provider `p`:
 
 1. `external_identities` has `(issuer, sub)` (and the link is confirmed, §7.4) → that user. Disabled → `sso_not_provisioned` (§9.11). The password lockout (`locked_until`) does **not** block SSO or the device flow: it protects the password, which SSO does not use. Done.
 2. A link flow is running (`link_user_id` in the state) → link to that user unless `(issuer, sub)` is linked elsewhere (`409 identity_in_use`) or that user already has an identity of `p` (`409 identity_in_use`). Audit `auth.sso.link`.
-3. **Email offer**: when `p.email_linking` is true, the email is verified (§10.5), its domain (the part after the last `@`, lower-cased, exact match, no sub-domains) is in `p.allowed_email_domains`, exactly one active local account has that email (`users.email`, case-insensitive), and that account has no identity of `p` yet → answer `#sso_error=link_confirm_required` with a short-lived `link_ticket` (single use, 10 min, bound to `(p, issuer, sub)` and the candidate). The app asks for that account's **password** (and second factor when it has one) and calls `POST /api/auth/sso/link/confirm {link_ticket, password, mfa?}`. Success links and signs in; failure counts toward the account's lockout. The offer never reveals the username; the person must type it with the password.
+3. **Email offer**: when `p.email_linking` is true, the email is verified (§10.5), its domain (the part after the last `@`, lower-cased, exact match, no sub-domains) is in `p.allowed_email_domains`, exactly one active local account has that email (`users.email`, case-insensitive), and that account has no identity of `p` yet → answer `#sso_error=link_confirm_required&sso_pending=<t>` with a short-lived ticket (`sso_link_tickets`, single use, 10 min, bound to `(p, issuer, sub)`, the candidate and the start's challenge). The app asks for that account's **password** (and second factor when it has one) and calls `POST /api/auth/sso/link/confirm {pending, username, password, verifier, mfa?}`. Success links and signs in; failure counts toward the account's lockout. The offer never reveals the username; the person must type it with the password.
 4. **JIT** when `p.jit` is true and every restriction passes (when `allowed_email_domains` is set, a verified email in it; `tid`, `hd`, GitHub org) → create the account (§10.3). Audit `auth.sso.provision`. JIT never attaches to an existing account, even one with the same email.
 5. Otherwise `403 sso_not_provisioned`.
 
@@ -552,7 +558,8 @@ Never: link or match by username, `preferred_username`, `upn`, `name`, unverifie
 
 ### 10.2 Link and unlink (signed in)
 
-- `POST /api/auth/sso/:id/link-start` from a session authenticated (password or SSO) within 5 minutes → a start URL → step 2 of §10.1.
+- `POST /api/auth/sso/:id/link-start` from a fresh session → a start URL → step 2 of §10.1. Freshness = `root_authenticated_at` (§9.8) within 5 min, or a step-up mark.
+- The callback never links. It returns `#sso_link=<code>` (`sso_pending_links`, single use, 10 min), and only the starting session completes it with `POST /api/auth/sso/link/complete {code, verifier}`.
 - `GET /api/users/me/identities` lists `{provider, issuer, linked_at, last_login_at}` (never `sub` in full: last 4 characters). `DELETE /api/users/me/identities/:id` unlinks, refused (`409 last_sign_in_method`) when it is the account's only way to sign in (no usable password and no other identity).
 
 ### 10.3 JIT provisioning and usernames (vectors `sso/username.json`)
@@ -577,7 +584,7 @@ Never: link or match by username, `preferred_username`, `upn`, `name`, unverifie
 
 ### 10.6 Local passwords
 
-- Local password login stays. JIT accounts have no usable password; they can set one from account settings after a fresh SSO sign-in (≤ 5 min) when `password_login = enabled`.
+- Local password login stays. JIT accounts have no usable password; they can set one from account settings after a fresh SSO sign-in (≤ 5 min) when `password_login = enabled` (not built: cut from E2; an admin or `lumi-server user set-password` sets it meanwhile).
 - `users.email` is new (nullable, unique case-insensitively among active accounts); only a verified IdP email or an admin sets it in v1 (no self-service email verification yet).
 
 ---
@@ -591,9 +598,9 @@ Never: link or match by username, `preferred_username`, `upn`, `name`, unverifie
 | `POST /api/auth/device/code` | none | `{client: "tui"|"cli", label}` → `200 {device_code, user_code, verification_uri, verification_uri_complete, expires_in: 600, interval: 5}` |
 | `POST /api/auth/device/token` | none | `{device_code}` → `200 {token, user, expires_at}` or `400 {"error": authorization_pending | slow_down | access_denied | expired_token | invalid_grant}` |
 | `POST /api/auth/device/verify` | session (web) | `{user_code}` → `{client, label, created_at, requester}` (requester = truncated IP) or `404 invalid_user_code` |
-| `POST /api/auth/device/approve` / `/deny` | session (web or apple), MFA satisfied | `{user_code}` → `204` |
+| `POST /api/auth/device/approve` / `/deny` | session (web or apple only, else `403 client_not_allowed`), fresh as §10.2 | `{user_code}` → `204` |
 
-`verification_uri` is the web app's `/#/dispositivo`; `verification_uri_complete` adds `?code=<user_code>`.
+`verification_uri` is the web app's `/#/dispositivo`; `verification_uri_complete` adds `?code=<user_code>`. Every device route answers `404` until an identity provider is configured. The MFA check on approval is not built (cut from E2).
 
 ### 11.2 Codes
 
@@ -628,7 +635,7 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 
 ### 11.5 Clients
 
-`lumi login --sso <server>` (and `lumi login` when the server's `password_login` is not `enabled`) runs the flow, shows the user code and the URL (and a QR code when the terminal supports it), polls at `interval`, and stores the session in `tokens.yaml` as today.
+`lumi login --sso <server>` (and `lumi login` when `/api/info` `password_login` is `admin_only` or `disabled`) runs the flow, shows the user code and the URL (and a QR code when the terminal supports it), polls at `interval`, and stores the session in `tokens.yaml` as today.
 
 ---
 
@@ -647,7 +654,7 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 ### 13.1 Factors
 
 - **TOTP** (RFC 6238): SHA-1, 6 digits, 30 s step, accepted window ±1 step; the secret (20 random bytes) is encrypted with `LUMI_SECRET_KEY` (§9.8); the factor row stores `last_step`, and a code for a step ≤ `last_step` is refused (replay).
-- **WebAuthn / passkeys**: registration and assertion per WebAuthn Level 2; RP ID = the web app's registrable host; user verification `required` for server admins and for step-up, `preferred` otherwise; sign counters checked when non-zero.
+- **WebAuthn / passkeys** (not built in E4): registration and assertion per WebAuthn Level 2; RP ID = the web app's registrable host; user verification `required` for server admins and for step-up, `preferred` otherwise; sign counters checked when non-zero.
 - **Recovery codes**: 10 codes of 10 characters (`[a-z0-9]`, shown grouped `xxxxx-xxxxx`), generated at first enrolment and on demand (regenerating voids the old set), stored as SHA-256, each single use.
 
 ### 13.2 Policy
@@ -656,9 +663,9 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 
 ### 13.3 Login
 
-- A password login of an account with a factor (or that the policy requires to have one) answers `401 {"error":"mfa_required","mfa_token":"lmf_…","methods":["totp","webauthn","recovery"]}`; `POST /api/auth/mfa/verify {mfa_token, method, code | assertion}` finishes it. `mfa_token`: single use, 5 min, bound to user and client; 5 wrong codes kill it, and each wrong code counts toward the account lockout (SPEC.md).
-- **Enrolment, not lock-out**: when the policy requires a factor the account lacks, the login succeeds with an **enrolment-only session** (`restricted: "mfa_enrolment"`) that may only call `/api/users/me`, `/api/auth/mfa/*` enrolment routes and logout. Everything else answers `403 mfa_enrolment_required`. Clients show the enrolment screen.
-- **SSO**: the IdP's MFA counts when the provider's `trust_idp_mfa` is true and the ID token's `amr` contains one of `mfa`, `otp`, `hwk`, `swk`, `fido`, `sc`. Otherwise, when the policy requires MFA for the user, the callback asks for a lumi factor before issuing the handoff code.
+- A password login of an account with a factor (or that the policy requires to have one) answers `401 {"error":"mfa_required","mfa_token":"lmf_…","methods":["totp","webauthn","recovery"]}`; `POST /api/auth/mfa/verify {mfa_token, method, code | assertion}` finishes it. `mfa_token`: single use, 5 min, bound to user and client; 5 wrong codes kill it, and each wrong code counts toward the account lockout (SPEC.md). At most 10 codes per account per 15 min. Errors: `invalid_code`, `invalid_mfa_token`, `no_factor`, `mfa_required_by_policy` (removing the last factor when the policy requires one).
+- **Enrolment, not lock-out**: when the policy requires a factor the account lacks, the login succeeds with an **enrolment-only session** (`restricted: "mfa_enrolment"`) that may only call `/api/users/me`, `/api/auth/mfa/*` enrolment routes and logout. Everything else answers `403 mfa_enrolment_required`. An enrolment-only session lasts 1 h and does not slide. Adding a factor to a full session needs a fresh step-up. Clients show the enrolment screen.
+- **SSO**: the IdP's MFA counts when the provider's `trust_idp_mfa` is true and the ID token's `amr` contains one of `mfa`, `otp`, `hwk`, `swk`, `fido`, `sc`. Otherwise, when the policy requires MFA for the user, the callback asks for a lumi factor before issuing the handoff code. **As built in E4** the callback does not ask yet: an account with a lumi factor gets `#sso_error=mfa_required_use_password`, and one the policy requires to enrol gets `mfa_enrolment_required` (§9.3 step 5).
 - The TUI accepts TOTP and recovery codes at a password login; WebAuthn-only accounts sign in to the TUI through the device flow (§11), where the browser does WebAuthn. A policy can therefore require WebAuthn without stranding TUI users.
 
 ### 13.4 Step-up
@@ -666,7 +673,9 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 SPEC-ADMIN §7.3 step-up (`POST /admin/v1/confirmations`) asks, for an `lps_` session, the password **and** a factor when the admin has one (WebAuthn with user verification or TOTP). The public API's privilege actions (org self-add, group self-join, provider-sensitive grants, password set after SSO, device approval) use `POST /api/auth/step-up {password | mfa}` or a **fresh SSO re-authentication** (`GET /api/auth/sso/:id/start?step_up=1`, with `prompt=login` and `max_age=300`, the ID token's `auth_time` at most 5 minutes old and its `sub` equal to the session user's linked identity) → a 5-minute step-up mark on the session (`sessions.step_up_at`). An account with an enrolled factor must present it on every path. SSO-only accounts therefore always have a step-up path (`TestStepUp_SSOReauth`). The panel's §7.3 confirmations accept the same SSO re-authentication through the BFF for SSO-only admins.
 
 - A privilege action on the public API without a fresh step-up answers `428 {"error":"step_up_required"}`. The client calls `POST /api/auth/step-up {password}` (wrong password `401 invalid_credentials`; after 5 wrong passwords per user in 15 minutes `429 rate_limited`; these do not count toward the login lockout of §12), which answers `{expires_at}`, and retries within 5 minutes.
-- **Limitation until E4.** Until `enterprise_mfa` adds `sessions.step_up_at`, the server keeps step-up marks in memory, keyed by the SHA-256 of the session token, for 5 minutes; a restart clears them and the user confirms again. Until E3 wires SPEC-ADMIN §7.3, every `/admin/v1` caller is treated as stepped up.
+- Step-up works with the password alone when the account has no factor or the server has no `LUMI_SECRET_KEY`.
+- Step-up marks persist on the session rows (`sessions.step_up_at`, `admin_tokens.step_up_at`, migration `enterprise_mfa`) and survive a restart.
+- Panel: `POST /admin/v1/step-up {password, method?, code?}` → `{expires_at}`; `401 invalid_credentials|mfa_required|invalid_code`; `409` for an `lpa_` token (SPEC-ADMIN §7.3).
 
 ### 13.5 Recovery and resets
 
@@ -720,7 +729,7 @@ Per-link audit and health in the panel: frames in/out, last frame time, denied f
 | Providers | `GET/POST /providers`, `GET/PATCH/DELETE /providers/{id}`, `POST /providers/{id}/test` (dry run: discovery, JWKS, a login in a popup through the BFF, shows the claims it would map, creates nothing), `GET/PUT/DELETE /providers/{id}/mappings[/{m}]`, `POST /users/{id}/identities`, `DELETE /users/{id}/identities/{iid}` |
 | MFA | `POST /users/{id}/mfa/reset` |
 | Federation | `GET/POST /trusted-servers`, `PATCH/DELETE /trusted-servers/{id}`, `POST /trusted-servers/{id}/repin` |
-| Policies | `server_settings` rows (SPEC-ADMIN §3.9): `password_login`, `mfa`, `sso_session_ttl` (1 h–30 d, default 7 d), `audit_retention_days` (30–3650), `org.default_role`, `allowed_email_domains` (informational, used by providers that opt in) |
+| Policies | `server_settings` rows (SPEC-ADMIN §3.9): `password_login`, `mfa`, `sso_session_ttl` (1 h–30 d, default 7 d), `audit_retention_days` (30–3650; stored in `organizations.audit_retention_days`, `GET/PUT /admin/v1/policies/audit_retention_days`, `409 org_required` without an organization), `org.default_role`, `allowed_email_domains` (informational, used by providers that opt in) |
 
 - Changes that can give the actor access need a person: `PUT/DELETE /groups/{id}/members/{user}`, `PUT /vaults/{id}/grants` and `POST /vaults/{id}/self-add` require an `lps_` panel session; an `lpa_` token gets `403 session_required`, so a self-join or a grant to one's own group is always attributed, audited and announced (§4.3, T5).
 - The organization can also be set up and inspected from the host with `lumi-server org create` and `lumi-server org show` (§3.1).
@@ -731,7 +740,7 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ### 15.3 Panel pages (E3)
 
-`organizacao`, `grupos` (tree with re-parent, members, grants, IdP badge), `acesso` (users × books matrix with the reason chain, filter, CSV), `provedores` (CRUD, mapping table, "Testar login"; secrets shown only as "definido"), `politicas` (password login, MFA, session TTLs, retention, default role). Keys in SPEC-KEYMAP §4.14.
+`organizacao`, `grupos` (tree with re-parent, members, grants, IdP badge), `acesso` (users × books matrix with the reason chain, filter, CSV), `provedores` (CRUD, mapping table, "Testar login"; secrets shown only as "definido"), `politicas` (password login, MFA, session TTLs, retention, default role). Keys in SPEC-KEYMAP §4.14. As built in E3, the provider create/edit and policies pages stay hidden until their admin routes exist.
 
 ---
 
@@ -743,9 +752,10 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ### 16.2 Retention, exports, access history (E7)
 
-- `audit_retention_days`: without an organization the existing `LUMI_AUDIT_RETENTION_DAYS` (default 90) stays authoritative; once an organization exists the `server_settings` value applies, chosen explicitly at org creation (prefilled **365**), range 30–3650. `access_history` follows the same retention and its prune writes `access_history.prune {before, rows}`. The nightly prune writes `audit.prune {before, rows}`.
-- Audit export: SPEC-ADMIN §2.6 (CSV) plus NDJSON, same filters and caps, itself audited.
-- `access_history(id, at, actor_id, vault_id, subject_kind, subject_id, role_name, change, via)` is appended in the same transaction as every change to `vault_members`, `book_grants`, `group_members`, `groups.parent_id`, `org_members` and folder ACL rows. "Who had access to book X on date Y" replays it (`GET /admin/v1/access/history?vault=&at=`). On user erasure `actor_id` and `subject_id` of that user are set to NULL and the row is kept (as `audit_log`).
+- `audit_retention_days`: without an organization the existing `LUMI_AUDIT_RETENTION_DAYS` (default 90) stays authoritative; once an organization exists `organizations.audit_retention_days` applies (prefilled **365**, range 30–3650), edited with `GET/PUT /admin/v1/policies/audit_retention_days` (`409 org_required` without an organization). `access_history` follows the same retention.
+- The prune is opt-in: it runs only when the operator sets `LUMI_AUDIT_PRUNE=on`, whatever the retention source (env, or the organization's `audit_retention_days`). Otherwise nothing is deleted and the server logs once at boot that the prune is disabled. When enabled it runs nightly in batches of 10 000 rows and writes `audit.prune {before, rows}` and `access_history.prune {before, rows}`. The `access_history` prune compacts what it removes into `baseline` rows, so replays stay correct.
+- Audit export: `GET /admin/v1/audit/export?format=csv|ndjson`, SPEC-ADMIN §2.6, same filters and caps, itself audited; `ip_hash` is a per-export salted SHA-256.
+- `access_history(id, at, actor_id, vault_id, subject_kind, subject_id, role_name, change, via)` is appended in the same transaction as every change to `vault_members`, `book_grants`, `group_members`, `groups.parent_id`, group create/delete, book kind, `org_members` and folder ACL rows. "Who had access to book X on date Y" replays it (`GET /admin/v1/access/history?vault=&at=`, `at` an RFC 3339 instant or a `YYYY-MM-DD` UTC day): `404` for a deleted book, `409 book_kind` when the book is or was personal in the window, `409 history_unavailable` with `history_starts_at` when the window ends before the history starts. On user erasure `actor_id` and `subject_id` of that user are set to NULL and the row is kept (as `audit_log`).
 
 ### 16.3 Data subject rights
 
@@ -758,15 +768,19 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ## 17. Tables and migrations
 
-Names only; numbers are assigned at merge by order (`scripts/check-migrations.sh`; the next free number on 2026-12-14 is `0020`). Each wave ships its migration with an exact `down`.
+Numbers are assigned at merge by order (`scripts/check-migrations.sh`): `0020_enterprise_org`, `0021_enterprise_sso`, `0022_enterprise_mfa`, `0023_enterprise_retention`, `0024_session_auth_time`. Each wave ships its migration with an exact `down`.
 
 | Migration (name) | Wave | Contents |
 |---|---|---|
 | `enterprise_org` | E1 | `organizations` (singleton), `org_members`, `groups`, `group_members`, `book_grants`, `access_history`; `vaults.kind` (default `standard`), `vaults.owner_group_id`, `vaults.read_only` (default false); `vault_members.invited_by` and `invites.invitee_user_id` (LUMI-21, LUMI-26, §2). `vaults.archived_at` comes from SPEC-ADMIN A3 if not merged first (whoever merges first owns it). |
-| `enterprise_sso` | E2 | `identity_providers` (incl. reserved `saml_metadata_xml`, `saml_entity_id`, `scim_enabled` NULL/false), `external_identities` (unique `(issuer, subject)`), `group_mappings`, `sso_states`, `device_codes`; device-link codes gain `kind` (`device`|`sso`) and a nullable issuer; `sessions.auth_method`, `sessions.root_auth_method`, `sessions.parent_ref`; `admin_tokens.auth_method`; `external_identities.confirmed_at` (pending pre-links); `users.email`, `users.email_verified_at`, `users.password_set` (default true), `users.scim_external_id` (reserved, NULL). `server_settings` comes from SPEC-ADMIN A5 if not merged first. |
-| `enterprise_mfa` | E4 | `mfa_factors`, `recovery_codes`; `sessions.restricted`, `sessions.step_up_at`, `admin_tokens.step_up_at` (until then step-up marks live in memory, §13.4). |
+| `enterprise_sso` | E2 | `identity_providers` (incl. reserved `saml_metadata_xml`, `saml_entity_id`, `scim_enabled` NULL/false), `external_identities` (unique `(issuer, subject)`), `group_mappings`, `sso_states`, `device_codes`; device-link codes gain `kind` (`device`|`sso`) and a nullable issuer; `sessions.auth_method`, `sessions.root_auth_method`, `sessions.parent_ref`; `admin_tokens.auth_method`; `external_identities.confirmed_at` (pending pre-links); `users.email`, `users.email_verified_at`, `users.password_set` (default true), `users.scim_external_id` (reserved, NULL); `sso_link_tickets`; `server_settings` (created here). |
+| `enterprise_mfa` | E4 | `mfa_factors`, `recovery_codes`; `sessions.restricted`, `sessions.step_up_at`, `admin_tokens.step_up_at`; `account_notices`. |
+| `enterprise_retention` | E7 | prune indexes; `access_history` records group create/delete and book kind; `seed` rows for access facts older than the history. |
+| `session_auth_time` | E2 fix | `sessions.root_authenticated_at` (also on device-link and device codes); `sso_pending_links`; `sso_states.link_session_ref`. |
 | `enterprise_folders` | E5 | `folder_rules` (incl. reserved `sealed_keyring_id`), `folder_acl`; `note_tombstones.reason` (`deleted`|`hidden`|`rekeyed`), `note_tombstones.old_path`, `note_tombstones.new_id`. |
 | `enterprise_federation` | E6 | `trusted_servers`; grant and ACL `remote_*` subjects become usable. |
+
+Env added by E2–E7: `LUMI_SECRET_KEY[_FILE]`, `LUMI_SECRET_KEY_PREVIOUS` (one keyring for SSO and MFA, `internal/secretbox`), `LUMI_SSO_ALLOWED_CIDRS`, `LUMI_TRUSTED_PROXIES`, `LUMI_WEB_BASE_URL`, `LUMI_MFA_POLICY`, `LUMI_AUDIT_PRUNE`.
 
 ---
 
@@ -802,7 +816,14 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | Piece | State |
 |---|---|
 | This spec, amendments, vectors, Go reference (E0) | done 2026-12-14 (review below) |
-| E1–E8 | not started |
+| E1 | done 2026-12-14 |
+| E2 | done 2026-12-14; cut: panel SSO (§9.10), MFA check on device approval (§11), setting a password after SSO (§10.6) |
+| E3 | done 2026-12-14; provider create/edit and policies pages hidden until their routes exist |
+| E4 | done 2026-12-14: TOTP and recovery codes; WebAuthn not built |
+| E5 | not started; unblocked by the clients' `4410`/`reason` handling (E8), ships only after those client builds are released |
+| E6 | not started |
+| E7 | done 2026-12-14 |
+| E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; not done: restricted-folder lock UI, panes following a re-key on the web, identities and MFA in settings |
 
 ---
 
