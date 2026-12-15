@@ -212,6 +212,7 @@ A closed set (the folder is still the kind; the variant is decoration, so ASCII 
 | `folder.code` | `chevron.left.forwardslash.chevron.right` | `folder-code` | `f121` | `/` |
 | `folder.media` | `photo.on.rectangle` | `folder-media` | `f03e` | `/` |
 | `folder.journal` | `book.closed` | `folder-journal` | `f02e` | `/` |
+| `folder.lock` (restricted, SPEC-ENTERPRISE §8; tone `warning`, overrides any folder style) | `lock` | `folder.lock` | `f023` | `L` (the one variant that changes ASCII: access is a signal, not decoration) |
 
 ### 7.3 Effective style and inheritance
 

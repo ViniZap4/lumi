@@ -377,7 +377,7 @@ One server function `Visible(ctx, user, vault, path) level` (with a batched form
 |---|---|
 | `GET /api/vaults/:vault/notes` (list, paging) | Hidden notes absent; counts, `more` and cursors computed after filtering. |
 | `GET …/notes/:id`, `/content`, `/snapshot`, `/state-vector`, `/outline`, `/structure` | Hidden → `404 {"error":"note_not_found"}`, identical to a missing note. |
-| `POST …/notes`, `PATCH …/notes/:id` (move/rename), `DELETE`, `POST …/diff` | A target or source path at level `< write` → `403 {"error":"folder_denied"}` if the path is under a rule the caller cannot see (no existence check first), else the usual capability errors. A hidden source note → `404`. |
+| `POST …/notes`, `PATCH …/notes/:id` (move/rename), `DELETE`, `POST …/diff` | A target or source path at level `< write` → `403 {"error":"folder_denied"}` if the path is under a rule the caller cannot see (no existence check first), else the usual capability errors. A hidden source note → `404`. A move that takes a note out of a rule it does not carry along (REST, `/ops`, revert, folder rename, import, federation) needs `folder.manage` and `write` level on that rule, else `403 {"error":"folder_declassify"}`; a revert of a move-in is a move-out. Every destination is checked before any collision check. |
 | `POST …/notes/:id/ws-ticket`; WS join and revalidation | Hidden → `404` at mint; an open socket whose note becomes hidden closes `4410 access_lost` (§8.8); `crdt_epoch` is unaffected by ACL changes. Edit tickets need `write` level. |
 | `GET …/changes` | Hidden notes and files absent; a note that left the caller's view appears in `deleted` (§8.8). |
 | SSE `vault.head` | Stays per book and carries no path or id (R2). |
@@ -385,12 +385,12 @@ One server function `Visible(ctx, user, vault, path) level` (with a batched form
 | `POST …/ops` (executor) | Single-note ops on hidden notes → that op's result is `not_found`; multi-note ops (`search`, `agenda.read`, `issue.list`, `project.list`, `project.status`, `roadmap.read`, `sprint.status`, `comment.list`, `template.list`, `links.convert` with book scope, `daily.open`, `task.promote`, `card.promote`, `issue.relocate`, `note.move`) see only visible notes as input and may write only to `write`-level paths. Server-side indexes (issues, comments, agenda, links) are filtered at query time. Search snippets come only from visible notes, and ranking and limits apply after filtering. |
 | Wikilinks, transclusion, hover preview, backlinks, graph | Clients compute them from visible notes; a link to a hidden note resolves like a missing note ("unresolved", no title, no count). Server-side backlink or link counts are computed over visible notes only. |
 | `PUT/GET/DELETE …/files/*path`, `GET …/files?prefix=` | Same rules by path as notes. |
-| `GET …/audit` (book audit, `audit.read`) | Rows whose target path or note is hidden to the reader are omitted, except for the book owner. |
+| `GET …/audit` (book audit, `audit.read`) | Rows whose target path or note is hidden to the reader are omitted, whether the row names the note by path or only by id (`note_id`, `notes[]`, `new_id`, at any depth); an id that resolves to no note or tombstone hides its row. No owner exception (as built: safer). |
 | `GET/PUT …/settings` (book settings) | Path-bearing keys (`explorer.folders`, template folder rules, project rules, daily-note folder) under hidden prefixes are omitted on read; a write cannot add or change entries under prefixes the actor cannot see. |
 | ICS feed `GET /api/calendars/<lpc_>.ics`, agenda | Filtered by the token owner's levels at request time. |
 | `POST …/copies` (book copy) | Copies never include notes or files under any restricted folder, whoever copies; no folder rules are copied. |
 | `POST …/import` | Each entry needs `write` level at its path. |
-| `GET /api/users/me/export`, `vault.export` | Visible notes only. Admin LGPD exports contain no content (SPEC-ADMIN §2.9). |
+| `GET /api/users/me/export`, `vault.export` | Visible notes only. `/users/me/export` holds no notes; it keeps the user's own audit rows, which may name paths they once could see (R4). Admin LGPD exports contain no content (SPEC-ADMIN §2.9). |
 | `lpk_` agent routes | Exactly the owner's view (§6.5). |
 | `POST /api/changesets/:id/revert` | Re-checks the caller's level on every note of the changeset at revert time; a hidden note makes that step `not_found` and the revert reports it without naming the note. |
 | Idempotent op replays (`op_requests`) | A stored response is replayed only after re-checking that every note it names is still visible to the caller; otherwise the request runs again (and fails as `not_found`). |
@@ -414,6 +414,8 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 - A note **moved into** a restricted folder gets a new opaque id in the same transaction: the old id gets a tombstone (`reason = 'hidden'`, §8.8), the CRDT history moves with the note and `crdt_epoch` stays the same (no new lineage: the content is the same history; clients key replicas by id and treat it as a new note).
 - **Creating a rule, or widening one by renaming its folder over existing notes**, re-keys every note under it that has a title-derived id, in the same transaction, exactly like a move-in.
 - A re-key rewrites the `id:` key of the file's YAML frontmatter on disk (frontmatter is not in the CRDT, CRDT §1, so this is no CRDT edit), keeps the CRDT history and `crdt_epoch`, writes a tombstone `reason = 'rekeyed'` with `new_id` for the old id, closes open sockets of users who still see the note with `4404` reason `rekeyed` (and `4410` for those who do not), and `/changes` gives entitled callers `deleted{id, seq, reason: "rekeyed", new_id}` so clients move panes, replicas and history entries to the new id. Links by path or title keep resolving; links that used the old id literally do not.
+- A `rekeyed` tombstone for a title-derived old id goes to every reader of the book; one for an opaque old id goes only to readers of the path before the move.
+- Canvases (`.canvas`) keep their path ids.
 - A note moved out of a restricted folder keeps its opaque id.
 - The allocator for title-derived ids never needs to consider opaque ids (collision probability 2⁻¹²⁸).
 
@@ -422,7 +424,7 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 - `/changes` `deleted` entries gain `reason ∈ {deleted, hidden, rekeyed}` (and `new_id` for `rekeyed`); servers without restricted folders send only `deleted` entries and MAY omit `reason`.
 - **Move into** a restricted folder: users who could see the old path and cannot see the new one get the old id in `/changes` `deleted` with `reason: "hidden"` (tombstone rows carry `old_path` and `reason`; such a tombstone is included for a caller only if the caller can see `old_path` now). Their open sockets close `4410`.
 - **Move out**: the note appears in `/changes` as a new note for the users who can now see it.
-- **Rename of a restricted folder** (by someone who can write in it) rewrites its rule's prefix in the same transaction as the moves.
+- **Rename of a restricted folder** goes through `POST …/folders/rename` (§8.9), which rewrites its rules' prefixes in the same transaction as the moves. There is no other server folder rename: a client that renamed note by note would move notes out of the rule, which is refused (`folder_declassify`). Deleting every note of a restricted folder leaves its rule in place.
 - **Deleting a restricted folder** (by someone who can write in it) deletes its notes and then its rule.
 - **Renaming or deleting a parent folder by someone who cannot see a restricted sub-folder** acts on visible notes only: the restricted sub-tree, its notes and its rule stay at the old prefix, and nothing hidden is moved, deleted or counted in the answer.
 - **Creating or changing a rule** (or an ACL row, or a group change that affects one) emits `vault.updated{fields:["folders"]}` to every member. Clients MUST then resync the book from `GET …/notes` (as for `410 resync_required`) and drop every replica, 3-way base, cached body and index entry absent from the result. Files in a TUI working tree are the user's: the TUI stops syncing them and reports them, it does not delete them.
@@ -435,7 +437,9 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 
 ### 8.9 Rule routes
 
-`GET /api/vaults/:vault/folders` (rules the caller can see; `folder.manage` for ACL rows), `PUT /api/vaults/:vault/folders {prefix, acl: [{subject_kind, subject_id, level}]}`, `DELETE /api/vaults/:vault/folders/:id`. Every write (create, update, delete) needs `folder.manage` **and** `write` level on the rule's prefix (for an update that changes the prefix, on both); a rule the caller cannot see answers `404`, like a missing one (`TestFolderACL_AdminCannotDeleteHiddenRule`). The actor is not added automatically; the anti lock-out of §8.2 applies. Admin API: `GET/PUT/DELETE /admin/v1/vaults/{id}/folders` show subjects and counts, never note paths below the prefix. All audited (`folder.rule.create|update|delete`).
+`GET /api/vaults/:vault/folders` (rules the caller can see; `folder.manage` for ACL rows), `PUT /api/vaults/:vault/folders {prefix, acl: [{subject_kind, subject_id, level}]}`, `DELETE /api/vaults/:vault/folders/:id`. Every write (create, update, delete) needs `folder.manage` **and** `write` level on the rule's prefix (for an update that changes the prefix, on both); a rule the caller cannot see answers `404`, like a missing one (`TestFolderACL_AdminCannotDeleteHiddenRule`). The actor is not added automatically; the anti lock-out of §8.2 applies. Admin API: `GET/PUT/DELETE /admin/v1/vaults/{id}/folders` show subjects and counts, never note paths below the prefix (as built in E5: `GET` only). All audited (`folder.rule.create|update|delete`).
+
+`POST /api/vaults/:vault/folders/rename {from, to}` needs `note.move` and `write` level on both paths, plus `folder.manage` with `write` level on every rule at or under `from`. In one transaction it moves the rules and every note the caller can write, re-keys notes entering a rule, writes tombstones and the audit action `folder.rename`, and answers `200 {notes, rules, rekeyed}` (`rekeyed` counts only rules the caller sees). Every destination path, and every moved rule's new prefix, is checked for `write` level before any collision check. Hidden content under a rule that would move → `403 folder_denied`; a rule or notes left hidden below `from` stay put and are not counted. Errors: `400 invalid_body`; `403 folder_denied`, `folder_declassify`, `forbidden`; `404 not_found` (nothing to move, the same for a folder holding only hidden notes); `409 folder_has_files` (attachments under a moving rule), `rule_exists`, `conflict`; `422 invalid_folder`. Clients use it for any folder move that touches a restricted folder; they fall back to note-by-note moves only when `GET …/folders` itself is missing (an older server).
 
 ### 8.10 Room for sealed books
 
@@ -820,10 +824,10 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | E2 | done 2026-12-14; cut: panel SSO (§9.10), MFA check on device approval (§11), setting a password after SSO (§10.6) |
 | E3 | done 2026-12-14; provider create/edit and policies pages hidden until their routes exist |
 | E4 | done 2026-12-14: TOTP and recovery codes; WebAuthn not built |
-| E5 | not started; unblocked by the clients' `4410`/`reason` handling (E8), ships only after those client builds are released |
+| E5 | done 2026-12-15 (migration `0026_enterprise_folders`, Opus review: two leaks found and fixed before deploy); not done: admin `PUT`/`DELETE` folders and the managers route |
 | E6 | not started |
 | E7 | done 2026-12-14 |
-| E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; not done: restricted-folder lock UI, panes following a re-key on the web, identities and MFA in settings |
+| E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; 2026-12-15 (v0.4.7, v0.4.8): MFA in settings, restricted-folder lock and "sem acesso", folder rename through the server route; not done: panes following a re-key on the web, identities in settings |
 
 ---
 
