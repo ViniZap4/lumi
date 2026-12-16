@@ -2,7 +2,7 @@
 
 Coisas para fazer depois, sem ordem fixa de execução. Cada item vira spec em `docs/` antes de virar código, como nas outras ondas.
 
-Atualizado em 2026-12-06 (noite). O acompanhamento detalhado, com status por issue, está no livro `~/lumi/lumi-projeto` (projetos v2, chave `LUMI`).
+Atualizado em 2026-12-15. O acompanhamento detalhado, com status por issue, está no livro `~/lumi/lumi-projeto` (projetos v2, chave `LUMI`).
 
 ## Pendências pequenas
 
@@ -34,6 +34,8 @@ Pedidos do dono depois de testar no Mac. Valem para os três clientes, então me
 - **Várias janelas independentes:** uma janela nova não deve repetir tudo da atual; abrir uma nota numa janela nova.
 - **Ícone próprio por tipo de item:** nota, projeto, issue, canvas, kanban, planilha, slides e pasta, com uma tabela única de tipo para ícone (glifo no terminal), usada no explorador, nas abas, na Início, na paleta e na troca de livros.
 - **Tirar o menu de troca de livros** (pedido de 2026-12-07): o menu que abre no chip do livro (lista de livros por conta, "New book", "Link a book from a server", "Accounts and servers") sai. A troca de livro passa a ser a Início, que já lista os livros; a Início ganha os comandos New book, Link a book e Accounts and servers (teclas e paleta). Vale para web, Mac e terminal; `gb` e o clique no chip passam a levar à Início, e `[`/`]` continuam trocando de livro direto. Spec pronta em 2026-12-10: SPEC-PARTE2 §2 e §2.1 (teclas `a`, `u`, `s` na Início), §2.2 (nível de acesso, selo de somente leitura e grupos, LUMI-165), §4.1 (ciclo de vida do cartão, LUMI-179); SPEC-KEYMAP e vetores `keymap` e `hover`.
+
+**Andamento (2026-12-15):** navegação de projetos N1 e N2 (painel como janela) entregues na v0.4.8. Seguimentos: N3 a N5.
 
 **Andamento (2026-12-07):** SPEC-NAVEGACAO implementada na web, no Mac e no terminal (voltar/avançar, Lista e Quadro numa aba, dicas `f`, painel flutuante, janelas independentes no Mac, ícones por tipo, Abrir arquivo no Mac). Lacunas: Mac (painel do card no Kanban, ajuste do painel lateral, ManageBooksSheet, ícones na busca) e terminal (painel lateral, dicas fora da tela de projetos, `Space h` no editor, ícones). Tags nas issues: web e terminal feitos, Mac pendente.
 
@@ -325,6 +327,25 @@ Pedido de 2026-12-07: o lumi deve servir bem a empresas com vários times, tanto
 - **Portal de admin com controle total** (LUMI-163): usuários, grupos, livros, matriz de acesso, SSO, federação, sessões e políticas.
 - **Auditoria e LGPD** (LUMI-164): exportação e retenção de logs, exportação e exclusão de dados por usuário, relatórios de acesso.
 - **Clientes** (LUMI-165): nível de acesso visível, selo de somente leitura, livros por grupo na Início.
+
+**Andamento (2026-12-15):** entregues e no ar (v0.4.6 a v0.4.8):
+- E1 organização, grupos e concessões; E2 SSO e device flow; E3 páginas de admin; E4 MFA (TOTP e códigos de recuperação); E7 retenção e histórico da auditoria;
+- E8 os clientes: selo de acesso, livros de grupo, botões de SSO, ajustes de MFA e cadeado de pasta restrita;
+- E5 pastas restritas (LUMI-161, migração 0026); a revisão achou e corrigiu 2 vazamentos.
+
+**Próximos, em ordem:**
+1. LUMI-342 troca de token para backends confiáveis (rascunho em `docs/drafts/SPEC-ENTERPRISE-token-exchange.md`, esperando a revisão do dono), LUMI-343 aprovação de dispositivo no Mac e URI de verificação configurável, LUMI-344 `LUMI_SECRET_KEY` em produção (o dono cria o segredo);
+2. E6 federação v2 (LUMI-162);
+3. em paralelo: LUMI-345 links externos nas issues e LUMI-346 OpenAPI do admin;
+4. depois: LUMI-347, 348 e 349.
+
+**Seguimentos:** LUMI-351, 352 e 353.
+
+**Decisões do dono ainda abertas:**
+- `LUMI_AUDIT_PRUNE` ligado ou desligado;
+- `LUMI_SECRET_KEY`;
+- as 3 decisões da spec de formatos;
+- D1 a D3 do rascunho de troca de token.
 
 ## Pedidos de 2026-12-07 (tarde)
 
