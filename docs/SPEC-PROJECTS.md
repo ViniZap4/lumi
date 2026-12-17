@@ -3,7 +3,7 @@
 > **Evolving into** `docs/SPEC-PROJECTS-V2.md` (proposal, 2026-12-06): issues as book-level notes with several projects, parents and types; projects as views. This file stays normative until the owner accepts v2; §2 (task statuses) survives unchanged.
 
 - Status: **normative** for the server, the TUI/CLI, the web and the Apple client. Written 2026-12-03 (owner request: "implemente mais ferramentas para gerenciamento, como scrum, sistema de sprint, milestone e etc, tornando um bom app para gerenciamento de projetos, rodando em markdown por baixo; e mais opções de marcações como `- [!]`, `- [?]` e diversos outros, tendo um efeito diferente e funcionando como um toggle; pode até ter uma lógica diferente como `- [x!]`").
-- Data that proves parity lives in `lumi-spec`: `ops/registry.json` **1.6.0** (1.5.0: `task.setStatus`, `card.setStatus`, `milestone.create`, `epic.create`, `issue.create`, `issue.set`, `issue.list`, `roadmap.read`, the extended `project.status`; 1.6.0: `issue.move`, `issue.create` `board`/`index`), `ops/vectors/status.json`, `status-concurrency.json`, `projects.json`, `projects-concurrency.json`, the family `vectors/taskstatus/` and the LFM suite `vectors/lfm/task-status.json` (LFM 1.3). The Go reference is `go/ops/status.go` + `go/ops/projects.go`. Vectors win where they are more precise than this prose.
+- Data that proves parity lives in `lumi-spec`: `ops/registry.json` **1.6.0** (1.5.0: `task.setStatus`, `card.setStatus`, `milestone.create`, `epic.create`, `issue.create`, `issue.set`, `issue.list`, `roadmap.read`, the extended `project.status`; 1.6.0: `issue.move`, `issue.create` `board`/`index`; `issue.link.add`, `issue.link.remove` of §3.4 are accepted, not yet in the registry (lands with 1.12.0)), `ops/vectors/status.json`, `status-concurrency.json`, `projects.json`, `projects-concurrency.json`, the family `vectors/taskstatus/` and the LFM suite `vectors/lfm/task-status.json` (LFM 1.3). The Go reference is `go/ops/status.go` + `go/ops/projects.go` (`go/ops/issuelinks.go` and `issue-links.json` land with 1.12.0). Vectors win where they are more precise than this prose.
 - Related: `docs/SPEC-OPS.md` §4.3 (meta keys), §5.2 (task addresses), §5.4 (tokens and stamps), §7.2–§7.5; `docs/SPEC-LFM.md` §3.4 (task list items); `docs/SPEC-DATES.md` §3.2 (agenda), §3.4 (recurrence); `docs/SPEC-TEMPLATES.md` (templates and folder rules); `docs/SPEC-PARTE2.md` §5 (Kanban).
 - Projects v2 (owner feedback 2026-12-03, authoritative): *"os projetos é para abrir como um arquivo normal; as opções e separação está boa; cada issue pode ser uma nota, inclusive os valores do kanban; lembra que o lumi, embora funcione bem com o mouse, é keyboard first, vim motion; o app é vivo e gostoso de usar"*. §4 (the project note view), §4.1 (project boards), §3.1 (`issue.move`) and SPEC-KEYMAP §4.3/§4.4 carry it.
 - Keywords MUST / SHOULD follow RFC 2119.
@@ -25,7 +25,7 @@
 <P>/sprints/2026-S49.md      board, lumi: sprint, start, end, goal, capacity, status
 <P>/milestones/<nome>.md     lumi: milestone, title, due, status (aberto | concluído), goal; body = description + checklist
 <P>/epicos/<nome>.md         lumi: epic, title, status, milestone (link), owner, color, start, target
-<P>/notas/<KEY>-<n> <t>.md   lumi: issue, title, status, assignee, est, due, start, target, epic (link), milestone (link), priority, labels
+<P>/notas/<KEY>-<n> <t>.md   lumi: issue, title, status, assignee, est, due, start, target, epic (link), milestone (link), priority, labels, links (§3.4)
 ```
 
 - `project.create`, `sprint.create`, `sprint.plan`, `sprint.close`, `sprint.status` and `card.promote` keep their SPEC-OPS §7.5 meaning. `card.promote` writes `title`/`status`/`due`/`assignee`; into a project (a `<KEY>-<n>` note, 2026-12-03 lead decision) it also writes `lumi: issue` and renders the template with the issue variables `{{key}}`/`{{project}}`, exactly as `issue.create`.
@@ -120,6 +120,90 @@ The checkbox of a markdown task and of a board card is one rule (`ParseCheckbox`
 - Live clients (web, Mac) plan `task.setStatus` / `card.setStatus` locally (SPEC-OPS §11) and call the executor for the multi-note ops of bound books (`issue.create`, `issue.move`, `issue.set`, `card.promote`), so a board gesture on a project board is one changeset and one "Desfazer".
 - **Converter cartões em issues** (board ⋯ / palette, project boards): the candidates are the cards whose first line links no note (no wikilink, no internal markdown link) and has a title; the client shows the count, then sends one `/ops` request with one `card.promote` per card (one changeset; the executor replans each op over the notes the previous ones left, so `KEY-n` stays sequential). No batch op is needed (decision P24).
 
+### 3.4 External links on issues (LUMI-345; accepted, not yet in the registry (lands with 1.12.0))
+
+> **Status: accepted, not yet in the registry (lands with 1.12.0).** This section is accepted and normative for 1.12.0, but registry 1.11.0 has no `issue.link.*` op, no `links` property type and no `note.meta.set` guard; no client or server implements it yet. Only the icon ids `link.commit`, `link.pr` and `link.repo` ship now (`spec/vectors/icons`).
+
+An issue can point at work that lives outside the book: a commit, a pull or merge request, a repository, or any web page (a CI run, a design file, a ticket elsewhere). Both project models (v1 and SPEC-PROJECTS-V2) use the same key and ops; nothing here depends on a particular forge.
+
+**On disk.** The issue frontmatter key `links` is a flat list of strings. Each item is one canonical URL (below), written bare or as a markdown link when it has a title:
+
+```yaml
+links:
+  - "https://forge.example/acme/app/pull/12"
+  - "https://forge.example/acme/app/commit/0123456789abcdef0123456789abcdef01234567"
+  - "[Build log](https://ci.example/runs/981)"
+```
+
+- In the title, `\`, `[` and `]` are escaped with `\`; the URL is everything between the first unescaped `](` and the final `)`.
+- Only these two shapes are written. The kind, repository and ref are **derived** from the URL every time it is read, never stored (§1: computed things are never written). A flat list of strings is what every reader of the frontmatter subset already parses, what the server's per-key meta path already stores, and what Obsidian shows as a list property with clickable URLs. A list of maps would need all of that to change.
+- At most **32** links per issue, and the rendered key at most 4 KB (the meta patch limit, SPEC-OPS §4.3). A lone string (`links: https://…`, hand-written) reads as a list of one. A map is unreadable: the ops refuse it rather than overwrite it.
+- `links` is **not a wikilink or note reference**. Links to notes stay in `parent`, `projects` and the body (SPEC-LFM §3.7: lumi never writes `[[ ]]`). An item whose URL has no scheme is invalid (below), so a note path can never be mistaken for one.
+
+**URL rules (`CanonicalLinkURL`).** A URL is accepted only when all of these hold, checked in order. The first failure is the refusal reason (`invalid_args`, `details.reason`):
+
+| # | Rule | Reason |
+|---|---|---|
+| 1 | trimmed, non-empty | `url_malformed` |
+| 2 | at most 1024 bytes | `url_too_long` |
+| 3 | printable ASCII only, with no space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `\|`, `}` (non-ASCII hosts are written in punycode, other characters percent-encoded) | `url_malformed` |
+| 4 | a scheme, and it is `https` (any case). `http`, `javascript:`, `data:`, `file:`, `mailto:` and the rest are refused | `url_scheme` (`url_malformed` when there is no scheme) |
+| 5 | `https://` followed by an authority | `url_malformed` |
+| 6 | no userinfo (`user@`, `user:password@`) | `url_credentials` |
+| 7 | the host is a DNS name (labels `[a-z0-9-]`, 1–63 characters, no leading or trailing `-`, compared case-folded) or an IPv6 literal; an optional port 1–65535 | `url_malformed` |
+| 8 | every `%` is followed by two hex digits | `url_malformed` |
+| 9 | no credential parameter in the query or the fragment: a `&`- or `;`-separated name, case-folded, among `access_token`, `token`, `private_token`, `id_token`, `refresh_token`, `password`, `passwd`, `pwd`, `secret`, `client_secret`, `api_key`, `apikey`, `auth`, `sig`, `signature`, `x-amz-signature`, `x-amz-credential`, `x-goog-signature`, `x-goog-credential`; and no lumi token (`lp[acks]_` followed by 16 or more of `[A-Za-z0-9_-]`) anywhere | `url_credentials` |
+
+The **canonical form** is `https://`, then the lowercased host, then the port (`:443` dropped), then the rest exactly as written. A bare host gets the path `/`. Paths, queries and fragments are case-sensitive and never rewritten: lumi does not guess that two different strings name the same page. Two URLs are the same link when their canonical forms are equal.
+
+A **title** is trimmed, 1–120 UTF-16 code units, with no control character, U+2028, U+2029 or U+FFFD (`title_invalid`).
+
+**Kinds (`IssueLinkOf`).** The kind comes from the shape of the canonical URL's path, never from the host name, so a self-hosted forge works the same as a public one. Empty path segments are dropped. In the repository path, a `-` segment ends it (as in `/grp/app/-/commit/…`), and it needs at least two segments.
+
+| kind | path shape | `repo` | `ref` | default label | icon (SPEC-NAVEGACAO §6) |
+|---|---|---|---|---|---|
+| `commit` | `<repo…>/commit/<hex>` or `<repo…>/commits/<hex>`, the hash 7–64 hex digits and the last segment | the segments before | the first 7 hex digits, lowercased | `repo@ref` (`acme/app@0123456`) | `link.commit` |
+| `pr` | `<repo…>/pull/<n>`, `pulls/<n>`, `merge_requests/<n>` or `pull-requests/<n>` (n from 1 to 9 digits, no leading zero), with at most one more segment after it (a tab such as `/files`) | the segments before | `#n` | `repo#n` (`acme/app#12`) | `link.pr` |
+| `repo` | a last segment ending in `.git` (the clone URL) | the path without `.git` | — | `repo` | `link.repo` |
+| `url` | anything else, including a bare `<owner>/<name>` page | — | — | host + path, without the query, the fragment or a trailing `/` | the site icon, else `link.external` |
+
+The examples above are illustrations, not a list of supported vendors. A title, when present, replaces the default label. The view a planner returns and a client shows is `{url, kind, host, repo?, ref?, title?, label}`.
+
+**Ops** (single-note, kind `markdown`, cap `note.edit`, idempotent, not destructive). The note MUST be an issue (`lumi: issue`; else `invalid_args`, reason `not_issue`).
+
+| Op | Does |
+|---|---|
+| `issue.link.add {url, title?}` | Canonicalises `url`. If the issue already has an item with that canonical URL, the item keeps its place: with no `title`, or the same one, nothing is written (`outcome: unchanged`); a different `title` rewrites that item (`retitled`; `""` clears the title). Otherwise the item goes at the end (`added`; a 33rd link is `too_many`, a key over 4 KB is `too_large`). Result `{link, index, outcome, count}`. |
+| `issue.link.remove {url}` | Removes every item whose URL is the argument's canonical form, or whose URL is the argument exactly as written (so a hand-written item that breaks the rules can still be removed). A missing link writes nothing (`removed: 0`). Removing the last link unsets `links`. Result `{removed, count}`. |
+
+- Both ops write one per-key meta patch (external mode) or minimal edits of the YAML block (inline mode), with `meta_inverse` / `inverse` as usual, so "Desfazer" and changeset revert work unchanged.
+- One op per link rather than a whole-list `issue.links.set`. An outside system adds a link without reading the list first, retries are safe (idempotent by URL), and two writers adding different links never drop each other's: the executor plans each op on the current value. A whole-list set would need a read-modify-write and would lose concurrent adds.
+- They are not `issue.set` fields: `issue.set` is a multi-note op (status moves cards), and the link ops touch only the issue note, so they plan on one note like `comment.*`.
+- `note.meta.set` MUST refuse to **set** `links` on an issue (`invalid_args`, reason `issue_links_op`), so every item an op writes has passed the rules. It may still unset it. On any other note `links` stays an ordinary user property (SPEC-PROPRIEDADES §5).
+- Hand edits (in an editor, Obsidian, git) can still put anything there. That is why the display rules below re-validate on read.
+
+**Display (every client).**
+
+- Readers run `IssueLinkOf` on every item. A valid item renders as a link chip: the kind icon (`link.commit`, `link.pr`, `link.repo`; for `url`, the site icon per SPEC-LFM §3.13, else `link.external`), the label, and the `↗` external marker. Icon and text use the link colour (SPEC-CORES-TIPOS §4 `link.external`: no tone). The accessible name is "<kind name>, <label>". An item that fails the rules renders as **inert text** (never an `href`, never opened), in `ink3`.
+- **Never fetch the URL.** No preview, no title lookup, no status badge (open or merged, CI state) and no unfurl. The only network request a link chip may cause is the site icon of a `url` link, through the account's own server (`GET /api/favicons/:host`, SSRF-guarded, the same rule as SPEC-LFM §3.13). Local books, the anonymous public reader and the setting off show `link.external`. Commit, PR and repo chips use lumi's own icons and request nothing.
+- Opening a chip (click, `Enter` on the row, hint mode `f`) opens the canonical URL in the system browser with `noopener`/`noreferrer`. It never opens inside the app. On the web: `target="_blank" rel="noopener noreferrer"` and `referrerpolicy="no-referrer"`.
+- Where links show: the issue properties rail and panel (a `links` row, SPEC-PROPRIEDADES type `links`), the issue note's properties header, and the Issues table as an optional `links` column (count plus the first chip). Cards and the quiet line (SPEC-QUADRO-VIVO §11.1) show none in v1.
+- Keyboard: on the `links` row, `a` opens a paste box (URL, then `Tab` for an optional title; `Enter` runs `issue.link.add`). `j`/`k` walk the chips, `Enter` opens one, `y` copies its URL, `e` edits its title (`issue.link.add` with `title`), and `d d` removes it (`issue.link.remove`, with the "Desfazer" toast). A refusal shows its reason as one line under the box, e.g. *"Só links https"*, *"Links com senha ou token não são salvos"*, *"Link inválido"* (pt-BR, with English copy).
+
+**Outside systems.** A CI job, a forge webhook relay or a script attaches links through the existing executor, with no new route and no new auth:
+
+```
+POST /api/vaults/:vault/ops
+Authorization: Bearer lpk_…              (an agent token; or a user session)
+{"idempotency_key": "<ULID>",
+ "ops": [{"op": "issue.link.add", "note": "<issue id or path>",
+          "args": {"url": "https://forge.example/acme/app/pull/12"}}]}
+```
+
+- The executor's usual gates apply: role ∩ `lpk_` scope ∩ the book's `ai_policy` (SPEC-AI), with the origin `ai:<runtime>` for agent tokens. Both ops are `note.edit` writes. They are not destructive, so no human confirmation, unless the run is tainted (SPEC-AI). Retrying with the same idempotency key or the same URL is safe.
+- The CLI is `lumi issue link add <livro>/<issue> <url> [--title T]` and `lumi issue link remove <livro>/<issue> <url>` (`--json` as usual). The MCP tools are `lumi_issue_link_add` and `lumi_issue_link_remove`.
+- lumi does not pull from forges and needs no forge credentials. An integration that maps commits to issues (for example by a `LUMI-123` key in a commit message) is the outside system's job; it resolves the issue through `issue.list` or the key index and then calls `issue.link.add`.
+
 ## 4. Views
 
 ### 4.0 The project note view (projects v2, owner 2026-12-03)
@@ -166,6 +250,7 @@ Scrum helpers (templates wave, `docs/SPEC-TEMPLATES.md`): "Planejamento" opens t
 | `lumi issue create <livro>/<projeto> <título> [--est N] [--assignee A] [--due D] [--priority p1] [--label L …] [--epic E] [--milestone M] [--sprint S \| --board B] [--lane L] [--index N] [--status S] [--no-card] [--template T] [--body T]` | `issue.create` |
 | `lumi issue set <livro>/<issue> <campo> <valor\|nenhum>` | `issue.set`; fields also in pt-BR (título, responsável, estimativa, prazo, início, alvo, prioridade, rótulos, épico, marco) |
 | `lumi issue list <livro>/<projeto> [--open\|--closed] [--sprint S] [--assignee A] [--epic E] [--milestone M] [--label L]` | `issue.list` as a table |
+| `lumi issue link add <livro>/<issue> <url> [--title T]` · `lumi issue link remove <livro>/<issue> <url>` | `issue.link.add` / `issue.link.remove` (§3.4, accepted, not yet in the registry (lands with 1.12.0)); a refusal prints its reason and exits 2 |
 | `lumi issue move <livro>/<issue> [<coluna>] [--board backlog\|<sprint>] [--index N]` · `lumi issue move <livro>/<quadro> --card ID\|JSON [<coluna>] …` | `issue.move` (1.6.0): the card and the status, one changeset |
 | `lumi card promote --all <livro>/<quadro> [--dry-run]` | one `card.promote` per card that links no note, in one request (one changeset); `--dry-run` lists them |
 | `lumi roadmap <livro>/<projeto> [--width N]` | `roadmap.read` as a text timeline |
@@ -182,6 +267,7 @@ TUI project boards (projects v2): on a project's backlog or sprint, `a`/`o` (Edi
 - No new routes: the ops run through `POST /ops` with the registry caps (role ∩ `lpk_` scope ∩ `ai_policy`); `task_statuses` is part of `PATCH /settings` (`vault.manage`, sessions only) and is audited as a flag, never its content.
 - Changesets record op names and addresses (`issue`, `field`), never values (SPEC-OPS §10.6).
 - The registry holds labels and tokens only; validation bounds its size and characters.
+- **Issue links (§3.4, accepted, not yet in the registry (lands with 1.12.0)).** https only; URLs with userinfo, a credential parameter or a lumi token are refused, so a pasted signed or tokenised URL never lands in a file that syncs, federates and may be published. Clients never fetch a link: the only request a chip may cause is a `url` link's site icon through the account's own server (SPEC-LFM §3.13), so opening an issue tells no third party that someone read it. Opening a link sends no referrer. Changesets and the audit record `issue.link.*` with the issue, never the URL or the title (SPEC-OPS §10.6); the URL is content, covered by the book's LGPD export and erasure like any frontmatter. Readers re-validate every item, so a hand-edited `javascript:` or `http:` item is inert text.
 
 ## 7. Decisions made in this wave
 
@@ -212,6 +298,10 @@ TUI project boards (projects v2): on a project's backlog or sprint, `a`/`o` (Edi
 | P24 | "Converter cartões em issues" is N `card.promote` ops in one `/ops` request (one changeset), not a new batch op: the executor already replans op by op, so numbering stays sequential. |
 | P25 | On project boards a card's chips come from its issue note; inline tokens win only for a field the note lacks. `Enter` opens the issue note in Reading and Edit (`i` edits the card text; SPEC-KEYMAP `state.project`). |
 | P26 | Multi-note concurrency pairs (`note` + `notes`) prove `issue.move`'s board step against a peer's `card.edit`; the edit-vs-move hazard of SPEC-OPS §15 applies to it unchanged. |
+| P27 | (LUMI-345, 2026-12-17; accepted, not yet in the registry (lands with 1.12.0)) External links on issues are one frontmatter key `links`, a flat list of strings (a canonical URL, or `[title](url)`), not a list of `{kind, url, title, ref}` maps. The shared frontmatter subset, the server meta path, `validateMetaPatch` and Obsidian all handle flat lists today; kind, repo and ref are derived on read, so nothing computed is stored. |
+| P28 | (accepted, not yet in the registry (lands with 1.12.0)) Two single-note ops, `issue.link.add` (idempotent by canonical URL, retitles in place) and `issue.link.remove` (canonical or exact match, missing = no-op), rather than one whole-list `issue.links.set`: no read-modify-write for outside systems, and concurrent adds both survive. Not destructive: the inverse restores the list. |
+| P29 | (accepted, not yet in the registry (lands with 1.12.0)) Kinds come from path shapes (`commit/<hex>`, `pull\|pulls\|merge_requests\|pull-requests/<n>`, `*.git`), never from host names, so self-hosted forges work and no vendor is named. A bare `<owner>/<name>` page stays `url`: two-segment paths are too often blog posts or CI runs to call them repositories. |
+| P30 | (accepted, not yet in the registry (lands with 1.12.0)) Only https; no userinfo, no credential parameters, no lumi tokens; 1024-byte URLs, 120-unit titles, 32 links, 4 KB key. `note.meta.set` cannot set `links` on an issue. Readers re-validate and never fetch. |
 | P19 | The TUI draws statuses with the default registry (a bound book's custom names/icons are not fetched for drawing); planners always use the book's registry. (2026-12-03) `lumi task statuses` / `lumi task status` read the bound book's registry from its settings (`.lumi/book.yaml` locally) for names and symbol words. |
 
 ## 8. Status
@@ -225,4 +315,5 @@ TUI project boards (projects v2): on a project's backlog or sprint, `a`/`o` (Edi
 | Server v2 | `feat/1203-projects-v2`: vendored 1.6.0, `issue.move` reads the project folder (above the issue or `from`; a root project reads the book). |
 | TUI/CLI v2 | `feat/1203-projects-v2`: `lumi issue move`, `lumi issue create --board/--index`, `lumi card promote --all`, issue-aware project boards (§5). |
 | Web | `feat/1203-pm`: TS ports (`ops/status.ts`, `status-ops.ts`, `projects.ts`, `issue-templater.ts`; every vector incl. `taskstatus` and LFM `task-status`), statuses in the reader, Live Preview, split preview, hover card, canvas text, boards, Agenda and Início, click-to-cycle and the picker (`gS`, right-click, long-press), Configurações do livro → Tarefas, the project sheet (`Space P …`: Projeto, Backlog with plan mode, Sprint, Roadmap, Issues, Relatórios), the create flows (`Space n p/s/m/e/i`), the `lumi-view: table` note view and project ceremony templates (`Modelos/Projeto/`). No cumulative-flow chart (markdown keeps only ➕/✅ stamps, not lane moves): Relatórios shows the work per lane now. |
+| Issue links (§3.4) | **Accepted, not yet in the registry (lands with 1.12.0).** Shipped now: only the icon ids `link.commit`/`link.pr`/`link.repo` (`spec/vectors/icons`). Parked for 1.12.0 in lumi-spec: registry 1.12.0, `go/ops/issuelinks.go` (+ the `note.meta.set` guard), `ops/vectors/issue-links.json` (23), props `links` type and route. Server, web, Apple and TUI: after 1.12.0 lands (re-vendor the planners; the rail row, chips and keys of §3.4; the TUI `lumi issue link` verbs). |
 | Mac | Its own batch: Swift ports, LFM 1.3 renderer, the views of §4, the picker (`gS`) and click-to-cycle. |

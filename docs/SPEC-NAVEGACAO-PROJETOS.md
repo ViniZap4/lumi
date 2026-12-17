@@ -33,7 +33,7 @@ A project pane is always four strips, top to bottom, plus the floating issue pan
 | Lista | `j k` mover · `h l` dobrar · `Tab` painel · `a` nova · `/` filtrar |
 | Árvore | `j k` mover · `h l` dobrar · `Tab` painel · `a` nova · `/` filtrar |
 | Ciclo | `[c ]c` ciclo · `L H` planejar · `h l` coluna · `c` ciclos · `Tab` painel |
-| Roadmap | `h l` tempo · `j k` barra · `Tab` painel · `z` zoom · `/` filtrar |
+| Roadmap | `h l` tempo · `j k` barra · `Tab` painel · `+ −` zoom · `/` filtrar |
 | Relatórios | `h l` gráfico · `t` tabela · `1–6` visões · `v` visões · `?` teclas |
 
 Hidden by default, reachable by key, palette or `f`: Visão geral, Regras, Nota, Adotar nota, the grouping picker, saved filters, the cycle dates and the ruler axis. The ruler (§6) shows five labels and quiet ticks, no axis, no dates (dates are in the hover card and the picker). Empty columns, counts of zero and "em breve" placeholders never show chrome of their own.

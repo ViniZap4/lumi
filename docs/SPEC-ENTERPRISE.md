@@ -1,11 +1,11 @@
 # lumi for companies: organization, groups, access, SSO, federation v2
 
-- Status: **normative** for `lumi-server`, `web-client` (app and `admin/`), `apple-client` and `tui-client` once each wave below lands. Written 2026-12-14 for wave E0 of the enterprise epic (LUMI-154, LUMI-155) from `docs/briefs/enterprise.md`. Nothing here is implemented yet; the status table is §20.
+- Status: **normative** for `lumi-server`, `web-client` (app and `admin/`), `apple-client` and `tui-client` once each wave below lands. Written 2026-12-14 for wave E0 of the enterprise epic (LUMI-154, LUMI-155) from `docs/briefs/enterprise.md`. What is built is tracked in the status table, §20.
 - Builds on `SPEC.md` (data model, capability vocabulary, auth), `docs/SPEC-ADMIN.md` (admin API, panel, step-up §7.3, `server_settings` §3.9), `docs/SPEC-LIVROS.md` (feed, `/changes`), `docs/SPEC-LIVROS-SERVIDORES.md` (§4 people and access, §6 servers), `docs/SPEC-ESPELHO-SELADO.md` (federation §1, mirrors Part A, sealed books Part B), `docs/SPEC-AI.md` (agent tokens), `docs/CRDT-CLIENT-PROTOCOL.md` (tickets, close codes, lineage) and `docs/SPEC-KEYMAP.md`. Where this document and the CRDT protocol disagree about sockets or lineage, the CRDT protocol wins and this document is the bug.
 - Grounded in `server/internal/{capguard,members,roles,invites,auth,federation,admin,domain,wsync,feed,notes}` and `server/migrations/0001…0019` as of 2026-12-14.
 - Keywords MUST / MUST NOT / SHOULD / MAY follow RFC 2119. "Book" (UI) = "vault" (code, API, DB).
 - Pillars, in order: security/LGPD, performance, DX, scale, UX, UI, QA.
-- Conformance vectors: `spec/vectors/access` (effective role, folder visibility, group tree, grants), `spec/vectors/sso` (claim validation, linking, username derivation, group mapping), `spec/vectors/device-flow` (state machine). Go reference: `spec/go/access`, `spec/go/sso`, `spec/go/deviceflow` (stdlib only, run by `cd spec/go && go test ./...`).
+- Conformance vectors: `spec/vectors/access` (effective role, folder visibility, group tree, grants), `spec/vectors/sso` (claim validation, linking, username derivation, group mapping, token exchange), `spec/vectors/device-flow` (state machine). Go reference: `spec/go/access`, `spec/go/sso`, `spec/go/deviceflow` (stdlib only, run by `cd spec/go && go test ./...`).
 
 ---
 
@@ -19,6 +19,7 @@
 6. **SSO is OIDC (code + PKCE) plus a GitHub OAuth adapter.** Accounts link by `(issuer, sub)` only. Email linking needs a verified email, an allow-listed domain **and** the local account's password. Claims never make anyone `server_admin` or a group manager (§9, §10).
 7. **The TUI signs in with lumi's own device flow**, approved in the browser, so it works with every provider and every MFA factor (§11).
 8. **Nobody gets locked out.** Password login can be turned off only from a working SSO admin session; MFA enforcement starts with enrolment, never a refusal; the CLI on the host can always restore access (§12, §13).
+9. **Trusted backends exchange a provider token for a short lumi session.** RFC 8693 with `private_key_jwt`; off unless the host operator (`LUMI_TOKEN_EXCHANGE=on`) and a server admin both enable it. The session acts as the person for book work only: it never approves devices, never touches credentials or MFA, never mints tokens, and never lasts beyond the provider token's expiry (§9.12).
 
 ---
 
@@ -88,6 +89,14 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 | T26 | **Lateral movement by an org guest** (contractor) through org-wide grants. | Organization grants (`subject org`) never apply to guests; guests reach only books granted to them directly or through a group they were explicitly added to (§6.2). | vectors `access/resolve.json` (guest cases) (E1) |
 | T27 | **Open signup through JIT**: a provider on a public issuer (Google without `hd`, GitHub without orgs) with JIT creates org members for anyone. | JIT can be enabled only with a restriction or an explicit, stepped-up `jit_unrestricted` (§9.1). | `TestSSO_JITNeedsRestriction`; vectors `sso/linking.json` (E2) |
 | T28 | **Derived sessions outlive their root**: device-flow and device-link sessions minted from an SSO session survive provider disable and `sso_session_ttl`. | Every session records its root `auth_method` and never outlives its parent; disabling a provider ends descendants (§9.8, §11.3). | `TestSessions_DerivedCappedByParent`, `TestSSO_DisableProviderEndsDerived` (E2) |
+| T29 | **Stolen backend credentials** (the client's private key, or the backend host). | `private_key_jwt` only: lumi stores public keys, nothing in the DB or backups can impersonate a client (T20). Assertions are audience-bound, live ≤ 300 s, carry a 16–128-byte `jti` and are single-use. A key alone is useless without fresh subject tokens with `azp` = that backend. Sessions are short, non-sliding and route-limited (§9.12.5). Server admins are refused. Per-client rate limits and the failure throttle. Removing a key or disabling the client ends every session of the client within 5 s, and the session insert re-checks client, key and provider in one transaction (§9.12.3 step 15). Residual R10. | `TestExchange_ClientAssertionReplayRefused`, `TestExchange_ClientAssertionWrongAudience`, `TestExchange_ClientAssertionTooLong`, `TestExchange_ClientSecretNotAccepted`, `TestExchange_KeyRemovalEndsSessions`, `TestExchange_KeyRemovalRaceLeavesNoSession`, `TestExchange_DisableClientEndsSessionsWithin5s`, `TestExchange_DisableRaceLeavesNoSession`, `TestExchange_RateLimitPerClient`, `TestExchange_FailureThrottle`, `TestExchange_PrivateJWKRefused` (E9) |
+| T30 | **Confused deputy / audience confusion**: a token minted for another resource, an ID token, a token another backend obtained, an app-only token, or a multi-audience token is presented. | Access tokens only (ID tokens refused, §9.12.1). `aud` single-valued and in `exchange_audiences`. `azp` ∈ the authenticated client's `allowed_azp`, unique across clients, never lumi's own `client_id`. `required_scope` in `scp`. App-only tokens refused. `actor_token` and foreign `audience`/`resource` refused. No `Origin` header. A body with repeated keys, non-string JSON values or trailing data is refused. | `TestExchange_IDTokenRefused`, `TestExchange_LumiIDTokenRefused`, `TestExchange_ForeignAudience`, `TestExchange_MultiAudienceRefused`, `TestExchange_OtherClientsAZPRefused`, `TestExchange_AppOnlyTokenRefused`, `TestExchange_MissingScopeRefused`, `TestExchange_BrowserOriginRefused`, `TestExchange_ActorTokenRefused`, `TestExchange_JSONDuplicateKeysRefused` (E9) |
+| T31 | **Token replay or stockpiling** (logged, cached or intercepted subject tokens or assertions). | Every subject token is single-use (replay key `jti`/`uti`/hash) in a Postgres store shared by all instances. `iat` age cap (default 15 min). Lifetime cap 24 h. Session expiry ≤ token `exp`. Replay insert only after the signature check. | `TestExchange_ReplayRefused`, `TestExchange_ReplayAcrossInstances` (pg), `TestExchange_NoJTIUsesUTIOrHash`, `TestExchange_TokenTooOld`, `TestExchange_LifetimeTooLong`, `TestExchange_UnsignedTokensDoNotFillReplayStore` (E9) |
+| T32 | **Cross-tenant use**: a token from another tenant of a multi-tenant provider, or the same `oid` in another tenant. | Issuer template with `tid ∈ allowed_tenants` on every exchange (§9.6). The stable subject includes `tid`. The identity must belong to this provider. | `TestExchange_TenantNotAllowed`, `TestExchange_SameOIDOtherTenantNoMatch`, `TestExchange_IdentityOfOtherProviderNoMatch` (E9) |
+| T33 | **Pairwise-sub mislinking**: the backend's `sub` is matched to the wrong account, or a fallback (email, `upn`) links a stranger. | `entra_oid` mode matches only `tid+oid` recorded by an interactive SSO login while the feature is on. Immutable once set; a mismatch fails the login. Unique per provider. Missing claims fail closed. The exchange never links, never offers email, never provisions. Pending pre-links are not usable. | `TestExchange_NeverMatchesByEmail`, `TestExchange_NeverJIT`, `TestExchange_MissingOIDFailsClosed`, `TestExchange_PendingPrelinkNotUsable`, `TestExchange_EndToEndPairwiseSubject`, `TestSSO_StableSubjectRecordedAtLogin`, `TestSSO_StableSubjectMismatchRefused`, `TestSSO_StableSubjectUniquePerProvider` (E9) |
+| T34 | **Privilege escalation through the exchange**: the session mints durable credentials, changes how the person authenticates, approves devices, confirms AI writes, passes freshness gates, or declares a trusted client kind. | Default-deny route allow-list with a lint. `root_authenticated_at` NULL, never `428`, `403 exchange_forbidden`. `client = exchange` cannot be declared. No device links, no `lpk_`/`lpc_`, no MFA, password or identity routes, no step-up, no AI confirmations, no export or erasure. Lumi factor ⇒ proven IdP MFA. Server admins refused. | `TestExchange_RouteAllowlistLint`, `TestExchange_RulesInStepWithSpec`, `TestExchange_DeniedRoutesMatrix` (every row of §9.12.5), `TestExchange_NeverFresh`, `TestExchange_CannotApproveDevice`, `TestExchange_CannotIssueDeviceLink`, `TestExchange_CannotMintAgentToken`, `TestExchange_CannotConfirmAIWrite`, `TestExchange_ClientKindNotDeclarable`, `TestExchange_LumiFactorNeedsIdPMFA`, `TestExchange_PolicyRequiredNoEnrolmentSession`, `TestExchange_ServerAdminRefused`, `TestExchange_SessionDoesNotSlide`, `TestExchange_SessionCapPerUser` (E9) |
+| T35 | **Phishing through a configurable `verification_uri`**: a look-alike approval page harvests sign-ins or tricks approvals. | Env-only (host operator), validated at boot: https (http only for localhost), origin ∈ `LUMI_ALLOWED_ORIGINS`, no userinfo or query; an invalid value refuses boot. Not settable through the admin API or org policy. The approval page and Mac sheet keep §11.4 (explicit click, facts, warning; on the Mac focus starts on Recusar and Aprovar is never the default action). `lumi://device` never auto-approves and never adds accounts. | `TestDeviceFlow_VerificationURIValidation` (table), `TestDeviceFlow_VerificationURINotSettableByAdmin`, `TestDeviceFlow_InvalidURIRefusesBoot`, Apple `DeviceApprovalTests` (strict parse, no auto-approve) (E9) |
+| T36 | **Resource exhaustion through the exchange endpoint** (JWKS refresh amplification, replay-store growth, locking a backend out with garbage). | Unauthenticated limits per IP; the per-client failure budget counts only assertions whose signature verified. Per-client and per-person limits. JWKS refresh ≤ 1/min per provider. Replay rows swept and bounded by rate × lifetime. Body caps 32/16/8 KiB. | `TestExchange_UnknownKidRefreshBounded`, `TestExchange_UnauthenticatedRateLimit`, `TestExchange_GarbageFromManyIPsDoesNotLockOutClients`, `TestExchange_BodyCaps` (E9) |
 
 ### 1.5 Residual risks (accepted)
 
@@ -99,6 +108,8 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 - **R6 Device-flow phishing** cannot be ruled out by protocol; §11.4 makes it visible and explicit.
 - **R7 A compromised peer** holds whatever home sent it (unchanged from `SPEC-ESPELHO-SELADO` §A16).
 - **R8 A server admin can take over an account** (set its password, reset its MFA, pre-link an identity once the user confirms, or simply read the database as operator, R1). The API paths are audited, end the user's sessions and notify the user (§7.4), so a takeover is detectable, not impossible.
+- **R10 A compromised exchange client acts as the people who use it**, within §9.12.5's allow-list, until its key is removed, plus at most the session TTL. It reaches only people who sign in to that backend while it is compromised, because it needs their fresh provider tokens.
+- **R11 Intent through a backend**: lumi cannot tell what the person asked the backend to do, only that the provider vouched for them recently (§9.12.7 analysis).
 - **R9 Very long offline edits.** A client offline for longer than tombstone retention (30 days) gets `410 resync_required` and cannot tell a hidden note from a deleted one; its unsent edits may become a conflict copy. The copy holds only text that client already had (R4).
 
 ---
@@ -110,6 +121,7 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 - Exceptions, additive and independent of any organization (E1): `GET /api/vaults/:vault/members` carries `invited_by` (LUMI-21) on memberships created through an invite after E1, omitted when unknown; invites addressed to an account by username (LUMI-26, `invites.invitee_user_id`) never appear in `GET /api/vaults/:vault/invites`, so the list cannot tell the inviter that a username exists (the invitee lists, accepts or declines them under `/api/users/me/invites`).
 - Single sign-on, MFA, the device flow and the policies of §12–§13 do **not** need an organization: they live in `server_settings` and work on any server once configured (JIT users then get no org role). Configuring them is the opt-in; an unconfigured server is unchanged.
 - Existing books get `kind = 'standard'`; existing memberships stay direct memberships; seed roles are unchanged.
+- The token exchange (§9.12) answers `404` and sends no new field unless `LUMI_TOKEN_EXCHANGE=on` and an enabled exchange client exists; `TestCompat_NoOrgGolden` stays byte-identical.
 - The migrations in §17 only add tables and nullable or defaulted columns.
 
 ---
@@ -452,7 +464,7 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 
 ### 9.1 Providers
 
-- `identity_providers(id, slug, display_name, kind, issuer, discovery_url, client_id, client_secret_enc, secret_key_id, scopes, config, enabled, created_by, created_at, updated_at)`; `kind ∈ {oidc, github, saml}` (`saml` reserved, §18). `config` (JSONB) holds: `vendor` (`generic|entra|google|keycloak|authentik`; Entra rules of §9.6 and §10.5 apply only to `entra`), `allowed_email_domains`, `email_linking` (bool, default false), `jit` (bool, default false), `jit_unrestricted` (bool, default false), `allow_admin_login` (bool, default false, §9.10), `default_org_role` (`member`|`guest`), `groups_claim` (default `groups`), `allowed_tenants` (Entra), `hosted_domain` (Google `hd`), `allowed_orgs` (GitHub), `trust_idp_mfa` (default false; an admin sets it per `oidc` provider; forced false for `github`), `username_claim` (default `preferred_username`, used only for derivation).
+- `identity_providers(id, slug, display_name, kind, issuer, discovery_url, client_id, client_secret_enc, secret_key_id, scopes, config, enabled, created_by, created_at, updated_at)`; `kind ∈ {oidc, github, saml}` (`saml` reserved, §18). `config` (JSONB) holds: `vendor` (`generic|entra|google|keycloak|authentik`; Entra rules of §9.6 and §10.5 apply only to `entra`), `allowed_email_domains`, `email_linking` (bool, default false), `jit` (bool, default false), `jit_unrestricted` (bool, default false), `allow_admin_login` (bool, default false, §9.10), `default_org_role` (`member`|`guest`), `groups_claim` (default `groups`), `allowed_tenants` (Entra), `hosted_domain` (Google `hd`), `allowed_orgs` (GitHub), `trust_idp_mfa` (default false; an admin sets it per `oidc` provider; forced false for `github`), `username_claim` (default `preferred_username`, used only for derivation), `exchange_audiences` and `stable_subject` (token exchange, §9.12.2; read only while `LUMI_TOKEN_EXCHANGE=on`).
 - **JIT needs a restriction**: saving a provider with `jit: true` is refused (`422 jit_needs_restriction`) unless one of `hosted_domain`, `allowed_tenants`, `allowed_orgs`, `allowed_email_domains` is set, or `jit_unrestricted: true` is set with step-up (meant for single-tenant Entra and self-hosted IdPs whose every account belongs to the company). Vectors `sso/linking.json`, `go/sso.ValidateConfig`.
 - Configured only through the admin API (`/admin/v1/providers`, §15) by server admins; no env variables per provider. `GET /api/auth/sso/providers` is public and returns a JSON array `[{id, slug, display_name, kind}]` of enabled providers only.
 
@@ -474,7 +486,7 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 2. The server stores `sso_states(state_hash, provider_id, nonce, pkce_verifier_enc, browser_binding_hash, return_to, client, client_challenge, link_user_id, created_at, expires_at = +10 min, used_at)`, sets `__Host-lumi_sso=<binding>` (random 32 bytes; Secure, HttpOnly, SameSite=Lax, **Path=/**, as the `__Host-` prefix requires), and answers `303` to the IdP's authorization endpoint with `response_type=code`, `client_id`, `redirect_uri` (fixed: `<public base URL>/api/auth/sso/<id>/callback`), `scope` (`openid email profile` plus configured), `state`, `nonce`, `code_challenge` (S256 of the server's own verifier), `code_challenge_method=S256`, `response_mode=query` (a `form_post` callback is a cross-site POST that would not carry the Lax cookie); for a step-up re-authentication also `prompt=login` and `max_age=300` (§13.4).
 3. Callback: look up `state` by hash; it MUST exist, be unused, unexpired, and its binding MUST equal the cookie (constant-time). Otherwise: a static error page (`400`), **no redirect** (T11). Mark it used before anything else.
 4. Exchange the code at the token endpoint with the server verifier (client authentication `client_secret_basic` or `client_secret_post`; `private_key_jwt` later). Validate the ID token (§9.5). Discard the access token after any userinfo or group call this request needs.
-5. Resolve the account (§10). When the result is an email-link offer (§10.1 step 3), the callback redirects to `return_to#sso_error=link_confirm_required&sso_pending=<t>` (`t` is a row of `sso_link_tickets`); the app asks for the username and password and finishes with `POST /api/auth/sso/link/confirm {pending, username, password, verifier}`, which returns a session, or `401 mfa_required` with an `mfa_token` when the account has a factor (completed through `POST /api/auth/sso/mfa`). An account with an enrolled lumi factor goes through the lumi MFA step unless the IdP's MFA counts (§13.3): the callback redirects to `#sso_mfa=<mfa_token>&sso_methods=<m,…>`. A person who cancels at the IdP gets `sso_cancelled`. On success the server creates a handoff code: a device-link code (migration 0011 table, new `kind = 'sso'`, no issuer session), bound to the start's `client_challenge`, single use, 60 s. Redirect `303` to `return_to` + `#sso=<code>`; on a resolved failure, `return_to` + `#sso_error=<code>` with a code from §9.11.
+5. Resolve the account (§10). While the token exchange is on, record or check the identity's `stable_subject` (§9.12.4) before the handoff. When the result is an email-link offer (§10.1 step 3), the callback redirects to `return_to#sso_error=link_confirm_required&sso_pending=<t>` (`t` is a row of `sso_link_tickets`); the app asks for the username and password and finishes with `POST /api/auth/sso/link/confirm {pending, username, password, verifier}`, which returns a session, or `401 mfa_required` with an `mfa_token` when the account has a factor (completed through `POST /api/auth/sso/mfa`). An account with an enrolled lumi factor goes through the lumi MFA step unless the IdP's MFA counts (§13.3): the callback redirects to `#sso_mfa=<mfa_token>&sso_methods=<m,…>`. A person who cancels at the IdP gets `sso_cancelled`. On success the server creates a handoff code: a device-link code (migration 0011 table, new `kind = 'sso'`, no issuer session), bound to the start's `client_challenge`, single use, 60 s. Redirect `303` to `return_to` + `#sso=<code>`; on a resolved failure, `return_to` + `#sso_error=<code>` with a code from §9.11.
 6. The app calls `POST /api/auth/device-links/redeem {code, verifier: v, client, label}` (unchanged route) and gets an ordinary lumi session whose `client` is the app's kind and whose `auth_method` is `sso:<provider slug>`.
 
 Callback responses carry `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, and clear `__Host-lumi_sso`.
@@ -517,7 +529,7 @@ Discovery, JWKS, token, userinfo, Graph and GitHub API calls MUST use an SSRF-gu
 - Each secret: AES-256-GCM, random 96-bit nonce, associated data `lumi-secret-v1|<table>|<row id>|<column>`; stored as `nonce || ciphertext` with `secret_key_id` = first 8 bytes of SHA-256 of the key.
 - Rotation: set the new key and `LUMI_SECRET_KEY_PREVIOUS`; the server decrypts with either; `lumi-server secrets rotate` re-encrypts every row with the new key (audited); then remove the previous key.
 - No API returns a secret: providers show `client_secret_set: true`. Logs redact `client_secret`, `code`, `state`, `id_token`, `access_token`, `refresh_token`, `device_code`, `user_code`, TOTP and recovery codes.
-- Every session records `auth_method` (`password`, `sso:<slug>`, `device`, `device_link`) and `root_auth_method`, the method of the session it descends from (a device-flow or device-link session inherits its approver's or issuer's root), and its expiry is capped at its parent's. Sessions also carry `root_authenticated_at` (migration `session_auth_time`): stamped only by a password or SSO login, inherited by device-link and device-flow sessions; freshness gates read it, never `created_at`. SSO-rooted sessions expire after `sso_session_ttl` (default 7 days). Disabling or deleting a provider ends every session whose `root_auth_method` is that provider (`session.ended` feed event).
+- Every session records `auth_method` (`password`, `sso:<slug>`, `device`, `device_link`, `exchange:<client slug>`) and `root_auth_method`, the method of the session it descends from (a device-flow or device-link session inherits its approver's or issuer's root), and its expiry is capped at its parent's. Sessions also carry `root_authenticated_at` (migration `session_auth_time`): stamped only by a password or SSO login (never by `exchange:*`, §9.12.5), inherited by device-link and device-flow sessions; freshness gates read it, never `created_at`. SSO-rooted sessions expire after `sso_session_ttl` (default 7 days). Disabling or deleting a provider ends every session whose `root_auth_method` is that provider, and the `exchange:<c>` sessions of its exchange clients (`session.ended` feed event).
 
 ### 9.9 Test harness
 
@@ -543,6 +555,277 @@ The panel may offer SSO with its own registered redirect URI (`https://<panel ho
 | 409 | `identity_in_use`, `link_confirm_required` | §10.2 |
 | 409 | `secret_key_missing` | §9.8 |
 | 502 | `sso_provider_unavailable`, `sso_groups_unavailable` | IdP unreachable, overage failure |
+| 403 | `exchange_forbidden` | an exchange session on a route outside §9.12.5's allow-list |
+| 409 | `identity_in_use` | a second identity presents a stable subject another identity of the provider holds (§9.12.4) |
+
+`POST /api/auth/exchange` answers in the RFC 6749 §5.2 shape of §9.12.3, not this table.
+
+
+### 9.12 Token exchange for trusted backends (LUMI-342, wave E9)
+
+Built 2026-12-17, **off by default** (`LUMI_TOKEN_EXCHANGE`). A backend that already signed a person in through the server's OIDC provider gets a **short, non-sliding, never-fresh, route-limited** lumi session for that person. It can do book work as that person. It can never change how that person authenticates, and it can never mint anything that outlives itself. Where the as-built server differs from the first draft, the text below is the server (marked *as built*).
+
+#### 9.12.1 Model
+
+1. **Standards.** The exchange is an RFC 8693 token exchange. The subject token is a JWT access token issued by the provider and validated like an RFC 9068 / RFC 7523 JWT. The exchange client authenticates to lumi with `private_key_jwt` (RFC 7523 §2.2, as profiled by OIDC Core §9).
+2. **Who.** An *exchange client* is a backend registered under one identity provider (§9.1). It already authenticated a person with that provider and holds an access token for that person whose audience is this lumi server. It exchanges that token for a normal lumi session that acts as the person.
+3. **Off by default. Two keys turn it on.**
+   - The host operator sets `LUMI_TOKEN_EXCHANGE=on` (values `on` or `off`; anything else, or `on` without `LUMI_PUBLIC_BASE_URL`, refuses boot). Without it the feature does not exist: the exchange route answers `404`, the admin routes answer `404`, and no exchange column is read.
+   - A server admin creates an enabled exchange client (§9.12.2) on an enabled `oidc` provider, with step-up.
+   - Both MUST hold. A panel compromise alone cannot enable impersonation on a server whose operator did not opt in, and an env flag alone does nothing.
+   - `POST /api/auth/exchange` answers `404 {"error":"not_found"}` until both hold (no feature oracle). *As built*, the route is always registered and the handler answers the JSON `404` itself: an unregistered route would fall through to the authenticated router and answer `401`, which would tell a caller the feature is off (`TestExchange_OffIs404`).
+4. **Never for browsers.** A request that carries an `Origin` header MUST be refused (`400 invalid_request`, reason `browser_origin`), and the route sends no CORS headers. Browsers and apps sign in through §9.3. The exchange is for server-to-server calls only.
+5. **Never JIT, never links.** The exchange only resolves people who already have a confirmed identity of the provider, recorded at an interactive SSO login (§9.12.4). It never creates an account, never links one, never offers an email link, and never syncs group mappings (`group_mappings` settle at the next interactive login, as for any SSO session, §10.4).
+   - Reason (LGPD first): JIT records a sign-in consent and shows the operator's notice (§16.3). An exchange has no person in front of lumi to show it to.
+   - Reason (security): every account the exchange can reach was first reached interactively, by the person, through §9.5 and §10.1.
+6. **Provider kinds.** Only `kind = oidc` providers whose access tokens are signed JWTs verifiable with the provider's JWKS. Providers that issue opaque access tokens cannot use the exchange. RFC 7662 introspection is reserved and not part of v1. `github` providers MUST NOT have exchange clients.
+
+##### ID tokens are not accepted as subject tokens
+
+`subject_token_type` MUST be `urn:ietf:params:oauth:token-type:access_token` (or `urn:ietf:params:oauth:token-type:jwt`, treated identically). `urn:ietf:params:oauth:token-type:id_token` MUST be refused (`400 unsupported_token_type`).
+
+Justification:
+- An ID token's audience is the backend (the relying party that requested it), not lumi. Accepting a token whose audience is someone else is the textbook confused deputy: any other party that ever saw that ID token could present it.
+- An ID token is proof that a person signed in *to the backend*. It is not an authorisation, granted by the provider, for the backend to call lumi. The access token is. Its `aud` names lumi, its `azp` names the backend, and its `scp` names the delegated permission that the person or tenant admin consented to at the provider.
+- Accepting both would double the validation surface and the vectors for no capability gained.
+
+The only place lumi reads an ID token presented by a backend is the reserved step-up extension (§9.12.7), where the ID token is bound to a lumi-issued nonce.
+
+#### 9.12.2 Exchange clients
+
+`exchange_clients(id, slug, provider_id, display_name, allowed_azp, required_scope, jwks, session_ttl_seconds, max_token_age_seconds, mfa_acr_values, rate_per_minute, enabled, created_by, created_at, updated_at)`:
+
+| Field | Rule |
+|---|---|
+| `slug` | `[a-z0-9-]{2,32}`, unique on the server. It names the client in `auth_method` (`exchange:<slug>`), audit and UI. |
+| `provider_id` | An `oidc` provider. A client belongs to exactly one provider and never sees tokens of another. |
+| `allowed_azp` | 1–8 exact strings: the backend's client id at the provider (Entra: its application id). They MUST NOT contain the provider's own `client_id` (lumi's) and MUST NOT appear in `allowed_azp` of another client of the same provider (`422 azp_in_use`), so one subject token can belong to one client only. |
+| `required_scope` | One scope value, 1–128 bytes. The subject token's `scp` (Entra) or `scope` MUST contain it as a whole space-separated token, for example `lumi.exchange`. This proves a delegated (person-present) token minted for this purpose and refuses app-only tokens. |
+| `jwks` | The client's public keys, **inline** (JWK Set, 1–4 keys, each with a unique `kid`, `kty` RSA ≥ 2048 bits or EC P-256, `use` absent or `sig`, no private members). Inline means lumi never fetches a client JWKS URL: no SSRF, no outbound call on the exchange path. Saving a key with private members (`d`, `p`, `q`, …) is refused (`422 jwk_private`) and the request body is not logged. |
+| `session_ttl_seconds` | Default 3600, range 300–43 200 (§9.12.5). |
+| `max_token_age_seconds` | Default 900, range 60–3600 (§9.12.3 step 9). |
+| `mfa_acr_values` | 0–8 exact strings. When the subject token's `acr` equals one of them, or `acrs` (array) contains one, the provider's MFA counts (§9.12.6). An operator lists only values whose policy at the provider requires MFA (for Entra, an authentication context whose Conditional Access policy requires MFA). |
+| `rate_per_minute` | Default 300, range 1–6000 (§9.12.8). |
+| `enabled` | Default `true` on create. |
+
+Provider `config` (§9.1) gains two keys:
+
+- `exchange_audiences`: 1–4 exact strings, the `aud` values that mean "this lumi server" in the provider's access tokens (Entra v2: lumi's API application id). It is required before a client can be created on the provider (`422 exchange_audiences_required`).
+- `stable_subject`: `sub` or `entra_oid` (§9.12.4). It is forced to `entra_oid` when `vendor = entra` and defaults to `sub` otherwise.
+
+**Client authentication: `private_key_jwt` only (recommended and normative for v1).** `client_secret_basic`/`client_secret_post` and mTLS are not supported:
+- `private_key_jwt` leaves no shared secret at lumi. lumi stores only public keys, so a database or backup theft (T20) yields nothing that can impersonate the client. The backend can keep its key in a KMS/HSM.
+- Every assertion is short-lived, audience-bound and single-use (`jti`), so a logged or captured assertion cannot be replayed. A client secret is a static bearer credential.
+- mTLS is unavailable behind the production TLS-terminating sidecar, and it would need a CA policy lumi does not have.
+
+Admin routes (server admins, step-up, audited, `404` without `LUMI_TOKEN_EXCHANGE=on`):
+
+- `GET/POST /admin/v1/providers/{id}/exchange-clients`
+- `GET/PATCH/DELETE /admin/v1/providers/{id}/exchange-clients/{cid}`
+- `POST /admin/v1/providers/{id}/exchange-clients/{cid}/keys` and `DELETE …/keys/{kid}`
+
+No route returns key material beyond the public JWK. Exchange clients are configured only through the admin API, with no env variables per client (the same rule as providers).
+
+#### 9.12.3 The request and its validation (vectors `sso/exchange.json`)
+
+`POST /api/auth/exchange`, body `application/x-www-form-urlencoded` (RFC 8693 §2.1) or `application/json` with the same keys, at most 32 KiB. A form body with a repeated key, and a JSON body with a repeated key, a non-string value or trailing data after the object, is refused (`400 invalid_request`): two parsers must never read different values from one body (`TestExchange_JSONDuplicateKeysRefused`, `TestExchange_HTTPDuplicateJSONKeyRefused`).
+
+| Key | Rule |
+|---|---|
+| `grant_type` | MUST be `urn:ietf:params:oauth:grant-type:token-exchange`. |
+| `subject_token` | The provider access token, compact JWS, at most 16 KiB. |
+| `subject_token_type` | §9.12.1. |
+| `client_id` | The exchange client's `slug`. |
+| `client_assertion_type` | MUST be `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`. |
+| `client_assertion` | §9.12.3 step 2. |
+| `requested_token_type` | Absent or `urn:ietf:params:oauth:token-type:access_token`. |
+| `audience`, `resource` | Absent, or exactly lumi's public base URL. Anything else → `400 invalid_target`. |
+| `actor_token`, `actor_token_type`, `scope` | MUST be absent. Delegation chains and scope narrowing are not supported → `400 invalid_request`. |
+
+Every check MUST hold, in this order. The first failure decides the answer. The 62 cases of `spec/vectors/sso/exchange.json` (Go reference `go/sso.ValidateExchange`, format in the family README) pin steps 1 to 15; the server runs them in `TestExchange_Vectors`. Errors use the RFC 6749 §5.2 shape `{"error": <oauth code>, "reason": <lumi reason>}`, never echo the token, and carry `Cache-Control: no-store` and `Pragma: no-cache`.
+
+1. **Gate.** Feature on (§9.12.1). No `Origin` header. Body shape as in the table above. Failures: `404`, or `400 invalid_request` / `unsupported_token_type` / `invalid_target`.
+2. **Client authentication** → `401 invalid_client` on any failure, with no finer reason sent (the reason is audited):
+   - `client_id` names an enabled client whose provider is enabled and usable (§9.8 `secret_unavailable` counts as unusable).
+   - The assertion is a compact JWS ≤ 8 KiB with `alg ∈ {RS256, ES256}`, and `kid` names a key in the client's inline `jwks` with a matching `kty`.
+   - The signature verifies.
+   - `iss` = `sub` = `client_id`.
+   - `aud` is a single value equal to `<public base URL>/api/auth/exchange`.
+   - `exp` > now and `exp − iat ≤ 300`, `iat ≤ now + 60`.
+   - `jti` is 16–128 bytes and was never seen for this client. It is inserted into the replay store (§9.12.3a) with expiry `exp + 60 s`.
+3. **Subject token form.** Three parts and ≤ 16 KiB, else `malformed`. Header `typ`, when present, ∈ {`JWT`, `at+jwt`, `application/at+jwt`}, else `bad_type`. `alg ∈ {RS256, ES256}`, else `alg_not_allowed` (`none`, every `HS*`, `PS*` and anything else are refused, so a public key can never act as an HMAC secret).
+4. **Key.** `kid` present and in the **provider's** JWKS (the same cache as §9.5: 1 h, an unknown `kid` refreshes at most once per minute per provider, under the SSRF guard of §9.7), with a matching `kty`/`alg`. Else `unknown_kid`. Signature verifies, else `bad_signature`.
+5. **Issuer.** `iss` equals the provider's issuer exactly, with the Entra multi-tenant template of §9.6 (`{tenantid}` = `tid` and `tid ∈ allowed_tenants`). Else `bad_issuer` or `tenant_not_allowed`. For Entra this means only v2.0 access tokens are accepted: the operator sets `accessTokenAcceptedVersion = 2` on lumi's API registration, and v1.0 tokens (`https://sts.windows.net/<tid>/`) fail `bad_issuer`.
+6. **Audience.** `aud` is exactly one value (a string, or an array of length 1) and that value is in the provider's `exchange_audiences`, else `bad_audience`. Multi-audience tokens are refused: a token valid at several resource servers can be replayed by any of them.
+7. **Authorised party.** `azp` is present (Entra v1 `appid` is not read, since v1 tokens already failed step 5), is in this client's `allowed_azp`, and is not the provider's `client_id`. Else `bad_azp`. This binds the token to the authenticated backend: backend B cannot spend a token minted for backend A, and an ID token issued to lumi itself (`azp` = lumi's client id, no `scp`) is refused here and again at step 8.
+8. **Delegated, for this purpose.** `scp` (or `scope`) contains `required_scope`, else `bad_scope`. When `idtyp = "app"` is present, or `roles` is present without `scp`, → `app_only_token`.
+9. **Time** (skew 60 s on clock-ahead checks only):
+   - `exp > now`, else `expired`.
+   - `nbf`, when present, ≤ now + 60, else `not_yet_valid`.
+   - `iat` present and ≤ now + 60, else `bad_iat`.
+   - `iat ≥ now − max_token_age_seconds`, else `token_too_old`.
+   - `exp − iat ≤ 86 400`, else `lifetime_too_long`.
+10. **Subject.** `sub` is 1–255 bytes, else `bad_subject`. In `entra_oid` mode, `tid` and `oid` MUST both be present and be canonical GUIDs, else `missing_stable_subject`. No fallback to `sub`, `email`, `upn` or `preferred_username` (fail closed).
+11. **Provider restrictions** (§9.6), checked on every exchange: `tid ∈ allowed_tenants`, `hd` (where present), and the email allow-list only when JIT relies on it (it never matters here, because the exchange never provisions).
+12. **Replay.** Replay key = `jti` if present, else `uti` (Entra), else SHA-256 of the whole token. The key is inserted with expiry `exp + 60 s`, and a conflict → `replayed`. This runs **after** the signature, so unsigned garbage cannot fill the store. Each subject token is exchangeable **once**.
+13. **Resolve the person** (§9.12.4). No confirmed identity, a pending pre-link, a disabled or erased account → `not_linked` (one answer for all, with no account-state oracle, as in §9.11). A `server_admin` account → `subject_not_allowed`.
+14. **MFA gate** (§9.12.6) → `mfa_required`.
+15. **Issue** the session (§9.12.5). *As built*, the session insert re-checks, in one transaction with it, that the client is still enabled, that the assertion's `kid` is still in the client's keys and that the provider is still enabled; otherwise `401 invalid_client` and no session. A disable or key removal that races an exchange therefore never leaves a session behind (`TestExchange_DisableRaceLeavesNoSession`, `TestExchange_KeyRemovalRaceLeavesNoSession`, `TestExchange_ProviderDisableRaceLeavesNoSession`).
+
+OAuth error codes by step: 1 → `invalid_request`/`unsupported_token_type`/`invalid_target` (400); 2 → `invalid_client` (401); 3–14 → `invalid_grant` (400) with `reason` set to the step's reason; rate limits → `429 rate_limited` with `Retry-After`. `reason` is sent only after step 2 succeeded, so only an authenticated client learns why its token failed.
+
+Success, `200` (RFC 8693 §2.2.1):
+
+```json
+{
+  "access_token": "<lumi session token>",
+  "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+  "token_type": "Bearer",
+  "expires_in": 3412,
+  "user": { "id": "…", "username": "…" }
+}
+```
+
+The backend uses it as any session: `Authorization: Bearer` or `X-Lumi-Token`. It is not refreshable. The backend SHOULD cache it until `expires_in − 60 s`, share it across its instances, and exchange again only with a **new** provider token (step 12 makes every subject token single-use). A backend whose token library caches access tokens SHOULD force a fresh token when exchanging, so that step 9's age cap holds.
+
+#### 9.12.3a Replay store
+
+`exchange_replay(key_hash bytea primary key, kind text /* subject|assertion */, client_id, expires_at)`. An insert that conflicts means replay. It is shared by every server instance, because it lives in Postgres. Expired rows are swept every 5 minutes. The rate limits of §9.12.8 bound its size (≤ `rate_per_minute × (max lifetime + 60 s)` rows per client). Only the SHA-256 of a key is stored, never the token.
+
+#### 9.12.4 Identity resolution and the stable provider subject
+
+Linking stays `(issuer, sub)` (§10.1). Some providers issue a **pairwise** `sub` per application: Entra's `sub` in the backend's access token differs from the `sub` in the ID token lumi received at SSO login, so `(issuer, sub)` cannot find the person. The provider's `stable_subject` mode decides how the exchange matches:
+
+| Mode | Recorded at interactive SSO login | Matched on exchange |
+|---|---|---|
+| `sub` (generic, Keycloak, Authentik; the default) | nothing new | the confirmed `external_identities (issuer, subject)` of this provider equal to the token's `(iss, sub)` |
+| `entra_oid` (forced for `vendor = entra`) | `external_identities.stable_subject = "entra:" + lower(tid) + ":" + lower(oid)` from the ID token, when both are present and canonical GUIDs | the confirmed identity of **this provider** whose `stable_subject` equals the token's `entra:<tid>:<oid>` |
+
+Rules:
+
+- **Recorded only at interactive SSO login, and only while the feature is on.** `stable_subject` is written (or checked) by the SSO callback (§9.3 step 5) after §9.5 and §10.1 resolved a confirmed identity, and only when `LUMI_TOKEN_EXCHANGE=on`. *As built*, `link/confirm` and `link/complete` do not write it, and neither do the exchange, an admin pre-link (§10.1) or the CLI. An identity linked by those paths, or before the feature was turned on, becomes exchangeable only after the person's next interactive SSO login with it.
+- **Immutable once set.** On a later SSO login, the ID token's `entra:<tid>:<oid>` MUST equal the stored value. Otherwise the login fails `403 sso_not_provisioned` (audit reason `stable_subject_mismatch`) and nothing changes. A NULL value is filled on the next login (the migration path for identities linked before this amendment: until then the exchange answers `not_linked`).
+- **Unique per provider.** There is a partial unique index on `(provider_id, stable_subject)` where not NULL. A second identity presenting a stable subject that another identity already holds is refused (`409 identity_in_use`). Merging is an admin act: unlink, then pre-link.
+- **Fail closed.** Missing `tid`/`oid` on the subject token → `missing_stable_subject`. Missing on the ID token → the SSO login still succeeds, the stable subject stays NULL, and the exchange answers `not_linked` for that person.
+- **Never.** The exchange never matches or links by email, `upn`, `preferred_username`, `name`, `sub` across modes, or a claim from another provider. It never provisions (JIT), even when the provider's `jit` is true: §9.12.1 item 5 is stricter than the provider's JIT rules, on purpose.
+- `oid` is immutable per user within a tenant and `tid` scopes it, so `tid+oid` cannot collide across tenants (T32).
+- Data minimisation: the stable subject is stored like `sub` (an opaque pseudonymous id), appears in the data-subject export (§16.3) and is deleted on erasure. Audit payloads carry only its last 4 characters.
+
+#### 9.12.5 The resulting session
+
+| Property | Value |
+|---|---|
+| `auth_method`, `root_auth_method` | `exchange:<client slug>` |
+| `client` | `exchange`. It is a new kind (`domain.ClientExchange`) that MUST NOT be accepted by `NormaliseClient`, so no login, register or redeem body can declare it. Ops origin `op:exchange` (SPEC-OPS §10.5 amendment); changesets and audit also record `exchange_client_id`, so a person and the book's admins see "via <display name>". |
+| `exchange_client_id` | New nullable column on `sessions`. |
+| `root_authenticated_at` | **NULL.** An access token proves neither when the person authenticated (`iat` is minting time, and refresh tokens mint for days) nor that they are present. `IssueSessionWithLineage` MUST NOT stamp `now` for this method (today it stamps every root session). `FreshlyAuthenticated` is therefore always false. |
+| `step_up_at` | Never set in v1 (§9.12.7). |
+| `parent_ref` | NULL. Nothing derives from an exchange session (§9.12.5 table below), so T28 holds trivially. |
+| Expiry | `min(now + session_ttl_seconds, subject token exp, now + sso_session_ttl)`, stored as `root_expires_at`. A session whose computed expiry is less than 60 s away is not issued (`invalid_grant`, `expired`). |
+| Sliding | **None.** `Validate` MUST NOT extend an exchange session. |
+| Live sessions | At most 20 per `(client, user)`; issuing the 21st ends the oldest (`TestExchange_SessionCapPerUser`). |
+
+**What an exchange session may do: a default-deny route allow-list.** It works like the `lpk_` allow-list (SPEC-AI §3.4). Every public route is denied to `client = exchange` unless listed, with `403 {"error":"exchange_forbidden"}`. A route added later is denied until someone lists it, and `TestExchange_RouteAllowlistLint` fails when a registered route is in neither list.
+
+Allowed (within the person's effective capabilities, §6, folder ACL §8 unchanged):
+- `GET /api/users/me`, `POST /api/auth/logout` (its own session only; `scope: device` → `403 exchange_forbidden`).
+- Reads of the person's own organization and groups: `GET /api/org`, `GET /api/me/groups`.
+- Book and note work: vault list/read, `/changes`, book settings reads, notes CRUD, `/diff`, `/snapshot`, `/content`, `/state-vector`, `/ops`, `/outline`, `/structure`, changeset revert, files, WS tickets (`read` and `edit`), and `GET /api/events`.
+- *As built* the list is `auth.ExchangeAllowedRoutes` in the server, and `TestExchange_RulesInStepWithSpec` keeps it in step with this section. Search, graph, backlinks and agenda reads are not listed yet, so they answer `403 exchange_forbidden` until a later change lists them here and there together.
+- Members, roles and invites routes of a book, under the same capability checks as any session. A person who holds `members.manage` holds it through the backend too, because that is what "acting as them" means.
+
+Denied, each on purpose:
+
+| Surface | Decision | Why |
+|---|---|---|
+| `POST /api/auth/device/approve`, `/deny`, `/verify` | **Deny** (already true today: approval accepts `web`/`apple` only, so `client_not_allowed`) | Approval mints a durable session for another client, rooted in this person, and is the phishing-sensitive act of §11.4. An exchange session carries no proof of presence or intent. A compromised backend could approve an attacker's TUI code and turn an hour of access into a long-lived TUI session. See §11.7. |
+| `POST /api/auth/device-links`, redeem as issuer | **Deny** | A device link would launder the exchange lineage into a `web`/`apple` session that passes client checks (device approval, AI confirmations). |
+| `/api/auth/mfa/*` (enrol, remove, recovery codes), `POST /api/auth/step-up` | **Deny** | Enrolling an attacker's TOTP or removing a factor is account takeover with persistence. `step-up {password}` would be a password-guessing oracle for the backend. |
+| `POST /api/users/me/password`, set password, `/api/auth/sso/*/link-start`, `link/complete`, `DELETE /api/users/me/identities/*` | **Deny** | They change how the person authenticates. |
+| `POST /api/agent-tokens` (and list/revoke) | **Deny** | An `lpk_` outlives the exchange session (days or months), is not tied to the provider lineage, so provider or client disable would not end it, and minting is the person's own consent act (SPEC-AI §5). |
+| `lpc_` calendar token create/rotate | **Deny** | A long-lived bearer feed URL; the same reasoning as `lpk_`. |
+| `lpa_`, `lps_` | Unreachable | `lpa_` is CLI-only; the admin listener never accepts a public session. Stated so that no future route changes it. |
+| AI confirmations (`/api/ai/confirmations/*` decide) | **Deny** (already true: decide accepts web/apple/tui) | Agent writes need human-only confirmation (SPEC-AI §6). A backend is not a human. |
+| `/api/org/*`, `/api/groups/*` mutations; self-add; group self-join; grants | **Deny** (reads of the person's own org/group info allowed) | These are freshness-gated (`428`) or managing acts. An exchange session is never fresh, so they would otherwise loop on `428`. `403` tells the backend to stop. |
+| Federation link create/delete, mirror and publish consent | **Deny** | Long-lived cross-server effects outside the person's view. |
+| `GET /api/users/me/export`, account erasure | **Deny** | A bulk LGPD export to a third system and an irreversible erasure are the person's own acts. |
+| Consent writes (`ai_consents`, ToS) | **Deny** | Consent is personal and recorded per interactive client. |
+
+Freshness: an exchange session never receives `428 step_up_required`. Any freshness-gated route answers `403 exchange_forbidden`, so backends do not try a step-up they cannot complete.
+
+Transparency (LGPD): the person's session list in web, Apple and TUI settings SHOULD show exchange sessions as "<display name> (aplicação conectada)" with the last use, and the person MAY end them. Ending them does not block the client: the next exchange works again. Blocking a client per person is reserved.
+
+#### 9.12.6 MFA
+
+The policy of §13.2 applies with no lumi factor ever presented, because the backend cannot present one:
+
+1. **IdP MFA proven** means the provider's `trust_idp_mfa` is true **and** either
+   - the subject token's `amr` (array ≤ 16 strings) satisfies §13.3's rule, or
+   - `acr` equals, or `acrs` contains, a value in the client's `mfa_acr_values`.
+
+   Entra v2 access tokens do not carry `amr`, so Entra deployments use an authentication context (`acrs`).
+2. The account has an enrolled lumi factor → refused (`mfa_required`) unless IdP MFA is proven.
+3. The policy requires a factor (`required`, or `required_for_admins` for org owners/admins) → refused (`mfa_required`) unless IdP MFA is proven. An enrolment-only session (§13.3) is never issued by the exchange: there is nobody in front of lumi to enrol.
+4. Otherwise the session is issued. The audit records `mfa: idp|none`.
+
+`mfa_required` is sent only to an authenticated client (§9.12.3), which needs it to send the person back to the provider with the MFA context. It reveals to that client that the account has a factor or falls under policy. This is accepted, because the client already acts as the person.
+
+`server_admin` accounts are refused outright (§9.12.3 step 13), so the §9.10 rule "IdP MFA never counts for server admins" needs no exception here.
+
+#### 9.12.7 Step-up (reserved extension, not in v1)
+
+v1: exchange sessions never step up (§9.12.5). If a later wave needs exchange sessions to perform a freshness-gated action, it MUST use this mechanism and nothing weaker:
+
+1. The backend calls `POST /api/auth/exchange/step-up/challenge` with its exchange session **and** a fresh client assertion. lumi answers `{nonce, expires_in: 300}`. The nonce is 32 random bytes, stored hashed, single use, and bound to the session, the client and the user.
+2. The backend runs an interactive authorization request at the provider with `prompt=login`, `max_age=300`, `nonce=<lumi nonce>`, and the MFA context when one is needed.
+3. The backend posts the resulting **ID token** with a fresh client assertion to `POST /api/auth/exchange/step-up`. lumi validates it with §9.5 except:
+   - `aud` MUST equal one of the client's `allowed_azp` (the ID token was issued to the backend) and `azp`, when present, MUST equal it;
+   - `nonce` MUST equal the stored challenge (constant time, consumed);
+   - `auth_time` MUST be present and ≥ now − 300 s;
+   - its stable subject (§9.12.4) MUST equal the session user's;
+   - IdP MFA MUST be proven (§9.12.6) when the account has a factor or the action needs MFA.
+4. On success, `sessions.step_up_at = now` (5 minutes), audited `auth.exchange.step_up`.
+
+Analysis:
+- The lumi-issued nonce makes the ID token unforgeable *for this challenge*. Neither a token the backend minted earlier nor one obtained for another purpose can match.
+- `auth_time` gives the freshness that access tokens lack. lumi cannot verify that `prompt=login` was honoured, but `auth_time` within 300 s is what §13.4 already accepts for SSO step-up.
+- `aud = backend` is acceptable here only because the nonce binds the token to a lumi challenge requested by the same authenticated client. It is the one case where the confused-deputy argument of §9.12.1 does not hold.
+- What remains: the step-up proves the person re-authenticated at the provider recently. It does not prove they intended *this lumi action*, because the backend controls the UI that asked them to. A compromised backend can induce a re-authentication. For that reason, even with this extension, device approval, credentials, MFA, `lpk_`/`lpc_` and erasure stay denied (§9.12.5). The extension could unlock only grant and membership acts on books where the person already holds the capability.
+
+#### 9.12.8 Rate limits and cost
+
+- Unauthenticated (before step 2 succeeds): 20 failures per minute per client IP (§11.2 IP rule). *As built*, the second budget, 600 failed client authentications per minute, is kept **per client** and counts only failures whose assertion signature verified with one of that client's keys. Every other failure (unknown client, malformed or unsigned assertion, wrong key) counts per IP only, so garbage that merely names a client, whose id is no secret, cannot lock that backend out (`TestExchange_GarbageFromManyIPsDoesNotLockOutClients`).
+- Per client: `rate_per_minute` exchanges (sliding window). 50 failed exchanges after client authentication within 5 minutes → that client gets `429` for 5 minutes and an audit `auth.exchange.client_throttled`. Only a holder of the client's key can trip it, so an outsider cannot use it to deny service.
+- Per person: 30 exchanges per minute per `(client, user)`.
+- Warm path: no outbound call (provider JWKS cached, client keys inline). Cost is two signature verifications, two replay inserts, one indexed identity lookup and one session insert. Budget: p99 ≤ 25 ms server-side warm. An unknown `kid` refreshes JWKS at most once per minute per provider, so tokens cannot be used to amplify outbound calls.
+
+#### 9.12.9 Revocation
+
+| Event | Effect | How fast |
+|---|---|---|
+| Provider disabled or deleted (§9.8) | Ends every session whose `root_auth_method` is `sso:<p>` **or** `exchange:<c>` for any client `c` of `p`. A deletion ends the exchange sessions in the same transaction as the delete (`TestExchange_DeleteProviderNotifiesStreams`) | Same transaction. REST `401` on the next request. WS sockets closed and SSE `session.ended` within **5 s** |
+| Exchange client disabled, deleted, or a key removed | Ends every session with that `exchange_client_id` (removing a key assumes it may be stolen; the backend re-exchanges with the new key) | Same as above |
+| Account disabled or erased | Existing path: sessions refused at once (`Check` → `revoked`), sockets closed and `session.ended` within 5 s | Immediate / 5 s |
+| Identity unlinked (by the person or an admin), or a stable-subject mismatch at SSO login | Ends the exchange sessions of that user for clients of that provider | Same transaction, 5 s |
+| MFA reset or admin password set (§7.4) | Already ends all the user's sessions, including these | Existing |
+| Person disabled at the provider only | lumi does not learn of it. The next exchange fails at the provider (no new token), and the current session dies at its expiry | ≤ `session_ttl_seconds` (default 1 h, cap 12 h). This is strictly better than R5 (7 days) |
+| The person ends it in settings | That session only | Immediate |
+
+The feed's 60 s re-check stays as a backstop.
+
+#### 9.12.10 Audit
+
+New actions in §16.1:
+- `auth.exchange.success` `{client, provider, user, subject_last4, mfa: idp|none, expires_at}`
+- `auth.exchange.failed` `{client?, provider?, reason, ip}`. `client` is present only after step 2; the reason for a step-2 failure is audited, never sent.
+- `auth.exchange.client_throttled`
+- `auth.exchange.sessions_ended {client|provider, count, cause}`
+- `exchange_client.create|update|delete|enable|disable|key_add|key_remove` (step-up, old and new values without key material)
+- `auth.exchange.step_up` (reserved)
+
+Payloads never carry tokens, assertions, claims beyond the subject's last 4 characters, or JWK private members.
+
+Success audits are one row per exchange, which is about one per person per hour per backend. The opt-in prune (§16.2) covers them.
 
 ---
 
@@ -558,7 +841,7 @@ Given a validated identity `(issuer, sub)` from provider `p`:
 4. **JIT** when `p.jit` is true and every restriction passes (when `allowed_email_domains` is set, a verified email in it; `tid`, `hd`, GitHub org) → create the account (§10.3). Audit `auth.sso.provision`. JIT never attaches to an existing account, even one with the same email.
 5. Otherwise `403 sso_not_provisioned`.
 
-Never: link or match by username, `preferred_username`, `upn`, `name`, unverified email, or an email outside the allow-list. A server admin MAY pre-link an existing account with `POST /admin/v1/users/{id}/identities {provider_id, subject}` (step-up, audited); the link stays pending until the user confirms it (§7.4). It is the migration path for Entra accounts without verified emails.
+Never: link or match by username, `preferred_username`, `upn`, `name`, unverified email, or an email outside the allow-list; never match an exchange subject by anything but §9.12.4. A server admin MAY pre-link an existing account with `POST /admin/v1/users/{id}/identities {provider_id, subject}` (step-up, audited); the link stays pending until the user confirms it (§7.4). It is the migration path for Entra accounts without verified emails.
 
 ### 10.2 Link and unlink (signed in)
 
@@ -602,9 +885,9 @@ Never: link or match by username, `preferred_username`, `upn`, `name`, unverifie
 | `POST /api/auth/device/code` | none | `{client: "tui"|"cli", label}` → `200 {device_code, user_code, verification_uri, verification_uri_complete, expires_in: 600, interval: 5}` |
 | `POST /api/auth/device/token` | none | `{device_code}` → `200 {token, user, expires_at}` or `400 {"error": authorization_pending | slow_down | access_denied | expired_token | invalid_grant}` |
 | `POST /api/auth/device/verify` | session (web) | `{user_code}` → `{client, label, created_at, requester}` (requester = truncated IP) or `404 invalid_user_code` |
-| `POST /api/auth/device/approve` / `/deny` | session (web or apple only, else `403 client_not_allowed`), fresh as §10.2 | `{user_code}` → `204` |
+| `POST /api/auth/device/approve` / `/deny` | session (web or apple only, never `exchange`, else `403 client_not_allowed`); approve needs a fresh session as §10.2, else `403 reauth_required` | `{user_code}` → `204` |
 
-`verification_uri` is the web app's `/#/dispositivo`; `verification_uri_complete` adds `?code=<user_code>`. Every device route answers `404` until an identity provider is configured. The MFA check on approval is not built (cut from E2).
+`verification_uri` is §11.6's effective URI (by default the web app's `/#/dispositivo`); `verification_uri_complete` adds `?code=<user_code>` (§11.6). Every device route answers `404` until an identity provider is configured. The MFA check on approval is not built (cut from E2).
 
 ### 11.2 Codes
 
@@ -641,6 +924,34 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 
 `lumi login --sso <server>` (and `lumi login` when `/api/info` `password_login` is `admin_only` or `disabled`) runs the flow, shows the user code and the URL (and a QR code when the terminal supports it), polls at `interval`, and stores the session in `tokens.yaml` as today.
 
+### 11.6 Configurable verification URI (LUMI-343, built)
+
+- `LUMI_DEVICE_VERIFICATION_URI`: an absolute URL set **only** by the host operator in the environment. It is not available through the admin API, org policy or `server_settings` (D3, T35). The server validates it at boot and **refuses to start** when it is invalid (fail closed, no silent fallback):
+  - scheme `https`; `http` is allowed only for the hosts `localhost`, `127.0.0.1` and `::1` (dev);
+  - no userinfo, no query string, length ≤ 512 bytes;
+  - its origin (scheme, host, port) MUST be in `LUMI_ALLOWED_ORIGINS`. A page that approves devices calls the API from a browser, so it must already be an allowed origin. This also keeps the URI on a host the operator already trusts for the web app;
+  - a fragment is allowed (the web app routes by fragment).
+- Unset: `LUMI_WEB_BASE_URL` (else the first allowed origin) + `/#/dispositivo`, as before.
+- `verification_uri_complete`: when the URI has a fragment, `?code=<user_code>` is appended inside the fragment, otherwise as a query. The code is never auto-approved (§11.4).
+- Tests: `TestDeviceFlow_VerificationURIValidation` (table), `TestDeviceFlow_VerificationURINotSettableByAdmin`, `TestDeviceFlow_InvalidURIRefusesBoot`.
+- Not built (MAY, later): `/api/info` publishing the effective verification origin, and the TUI printing the URI's host on a line of its own ("Abra em: <host>") next to the full URI and QR code.
+
+### 11.7 Approval from the Mac app; who may approve
+
+- **Mac app** (built).
+  - The palette command `device-approve` ("Aprovar login de dispositivo"; no default key, SPEC-KEYMAP lists it as palette-only) and the deep link `lumi://device?code=<user_code>[&server=<url>]` open the approval sheet.
+  - The deep link is validated strictly: `code` only from the §11.2 alphabet (dashes and spaces stripped); `server`, when present, MUST equal an existing signed-in account's `server_url` exactly, and otherwise the person picks the account. It never adds accounts or books, and it never approves by itself.
+  - The sheet calls `/device/verify` and shows the same facts as §11.4: client, label, request time, truncated IP, the warning, and the account it approves for.
+  - Keyboard: focus starts on **Recusar**. `Return` acts on the focused button only, so it approves only when **Aprovar** holds the focus; "Aprovar" is never the sheet's default action (no `.defaultAction`), and `Esc` closes.
+  - The server answers an approval from a session that is not fresh (§10.2) with `403 reauth_required`. The sheet then runs the Mac step-up (password and factor, §13.4) and retries once; still not fresh after the step-up stops without a loop, and a cancelled step-up approves nothing.
+  - Tests: Apple `DeviceApprovalTests` (strict parse, never auto-approves, step-up once, no loop).
+- `POST /api/auth/device/code` MAY add `verification_uri_app: "lumi://device?code=<user_code>"` to its answer, which the TUI would show as a second option on macOS only. Not built.
+- **Exchange sessions MUST NOT approve or deny** (normative):
+  - Approval is the step where a person proves, in front of lumi, that they want *this* terminal signed in. An exchange session carries neither proof of presence (`root_authenticated_at` is NULL) nor proof of intent (the backend owns the UI).
+  - The device session would inherit the exchange root and its expiry cap (§9.8), so it would die within the exchange TTL. That makes it useless to the TUI anyway.
+  - A backend-hosted page that wants to help SHOULD link to the lumi verification URI with the code prefilled, never call `approve`.
+- `POST /api/auth/device/approve`, `/deny` and `/verify` keep `web` or `apple` only (`403 client_not_allowed`). `TestExchange_CannotApproveDevice` pins this for `client = exchange`.
+
 ---
 
 ## 12. Password login policy and lock-out safeguards
@@ -670,6 +981,7 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 - A password login of an account with a factor (or that the policy requires to have one) answers `401 {"error":"mfa_required","mfa_token":"lmf_…","methods":["totp","webauthn","recovery"]}`; `POST /api/auth/mfa/verify {mfa_token, method, code | assertion}` finishes it. `mfa_token`: single use, 5 min, bound to user and client; 5 wrong codes kill it, and each wrong code counts toward the account lockout (SPEC.md). At most 10 codes per account per 15 min. Errors: `invalid_code`, `invalid_mfa_token`, `no_factor`, `mfa_required_by_policy` (removing the last factor when the policy requires one).
 - **Enrolment, not lock-out**: when the policy requires a factor the account lacks, the login succeeds with an **enrolment-only session** (`restricted: "mfa_enrolment"`) that may only call `/api/users/me`, `/api/auth/mfa/*` enrolment routes and logout. Everything else answers `403 mfa_enrolment_required`. An enrolment-only session lasts 1 h and does not slide. Adding a factor to a full session needs a fresh step-up. Clients show the enrolment screen.
 - **SSO**: the IdP's MFA counts when the provider's `trust_idp_mfa` is true (never `github`) and the ID token's `amr` (an array of at most 16 strings, compared exactly) contains `mfa`, `otp`, `hwk`, `fido` or `sc`, or `swk` together with another value. Otherwise, if the user has a factor, the callback issues no session and redirects to `#sso_mfa=<mfa_token>&sso_methods=<m,…>` (single use, 5 min, 5 wrong codes per challenge, counted toward the account lockout); `POST /api/auth/sso/mfa {mfa_token, method, code}` returns `{sso: <handoff code>}`, redeemed with the original PKCE verifier, and the session keeps the SSO lineage. If the policy requires a factor the user lacks, the handoff yields an enrolment-only session (`device_link_codes.restricted`, migration 0025). `link/confirm` answers `401 mfa_required` and links nothing until the factor passes.
+- **Token exchange**: §9.12.6 (no lumi factor is ever presented; a factor or a requiring policy needs proven IdP MFA).
 - The TUI accepts TOTP and recovery codes at a password login; WebAuthn-only accounts sign in to the TUI through the device flow (§11), where the browser does WebAuthn. A policy can therefore require WebAuthn without stranding TUI users.
 
 ### 13.4 Step-up
@@ -678,6 +990,7 @@ SPEC-ADMIN §7.3 step-up (`POST /admin/v1/confirmations`) asks, for an `lps_` se
 
 - A privilege action on the public API without a fresh step-up answers `428 {"error":"step_up_required"}`. The client calls `POST /api/auth/step-up {password}` (wrong password `401 invalid_credentials`; after 5 wrong passwords per user in 15 minutes `429 rate_limited`; these do not count toward the login lockout of §12), which answers `{expires_at}`, and retries within 5 minutes.
 - Step-up works with the password alone when the account has no factor or the server has no `LUMI_SECRET_KEY`.
+- Exchange sessions never step up in v1 (§9.12.7): every freshness-gated route answers them `403 exchange_forbidden`, never `428`.
 - Step-up marks persist on the session rows (`sessions.step_up_at`, `admin_tokens.step_up_at`, migration `enterprise_mfa`) and survive a restart.
 - Panel: `POST /admin/v1/step-up {password, method?, code?}` → `{expires_at}`; `401 invalid_credentials|mfa_required|invalid_code`; `409` for an `lpa_` token (SPEC-ADMIN §7.3).
 
@@ -730,7 +1043,7 @@ Per-link audit and health in the panel: frames in/out, last frame time, denied f
 | Groups | `GET/POST /groups`, `GET /groups/tree`, `GET/PATCH/DELETE /groups/{id}`, `GET/PUT/DELETE /groups/{id}/members[/{user}]`, `POST /groups/{id}/parent`, `GET /users/{id}/groups` |
 | Books | `GET/PUT/DELETE /vaults/{id}/grants[/{grant}]`, `GET/PUT/DELETE /vaults/{id}/folders[/{rule}]`, `POST /vaults/{id}/self-add`, `PATCH /vaults/{id}` (`kind`, `read_only`) |
 | Access | `GET /access/matrix?user=|group=|vault=` → rows `{user, vault, level, via, ceilings}` (no content, no paths) |
-| Providers | `GET/POST /providers`, `GET/PATCH/DELETE /providers/{id}`, `POST /providers/{id}/test` (dry run: discovery, JWKS, a login in a popup through the BFF, shows the claims it would map, creates nothing), `GET/PUT/DELETE /providers/{id}/mappings[/{m}]`, `POST /users/{id}/identities`, `DELETE /users/{id}/identities/{iid}` |
+| Providers | `GET/POST /providers`, `GET/PATCH/DELETE /providers/{id}`, `POST /providers/{id}/test` (dry run: discovery, JWKS, a login in a popup through the BFF, shows the claims it would map, creates nothing), `GET/PUT/DELETE /providers/{id}/mappings[/{m}]`, `POST /users/{id}/identities`, `DELETE /users/{id}/identities/{iid}`; exchange clients (§9.12.2, `404` unless `LUMI_TOKEN_EXCHANGE=on`): `GET/POST /providers/{id}/exchange-clients`, `GET/PATCH/DELETE /providers/{id}/exchange-clients/{cid}`, `POST /providers/{id}/exchange-clients/{cid}/keys`, `DELETE …/keys/{kid}` |
 | MFA | `POST /users/{id}/mfa/reset` |
 | Federation | `GET/POST /trusted-servers`, `PATCH/DELETE /trusted-servers/{id}`, `POST /trusted-servers/{id}/repin` |
 | Policies | `server_settings` rows (SPEC-ADMIN §3.9): `password_login`, `mfa`, `sso_session_ttl` (1 h–30 d, default 7 d), `audit_retention_days` (30–3650; stored in `organizations.audit_retention_days`, `GET/PUT /admin/v1/policies/audit_retention_days`, `409 org_required` without an organization), `org.default_role`, `allowed_email_domains` (informational, used by providers that opt in) |
@@ -740,7 +1053,7 @@ Per-link audit and health in the panel: frames in/out, last frame time, denied f
 
 ### 15.2 Step-up required
 
-Org create/delete, org owner/admin role changes, group delete and re-parent, any grant of a role containing `*`, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`, any change to an IdP-managed group's grants with such roles, folder rule create/delete, self-add, provider create/update/delete/enable/disable, mapping changes, identity pre-link/unlink, MFA reset, `password_login`/`mfa` policy changes, trust approve/revoke/repin.
+Org create/delete, org owner/admin role changes, group delete and re-parent, any grant of a role containing `*`, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`, any change to an IdP-managed group's grants with such roles, folder rule create/delete, self-add, provider create/update/delete/enable/disable, changes to a provider's `exchange_audiences` or `stable_subject`, exchange-client create/update/delete/enable/disable and key add/remove, mapping changes, identity pre-link/unlink, MFA reset, `password_login`/`mfa` policy changes, trust approve/revoke/repin.
 
 ### 15.3 Panel pages (E3)
 
@@ -752,7 +1065,7 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ### 16.1 Audit actions (new)
 
-`org.create|update|delete`, `org.member_role`, `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `cli.*` (break-glass). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
+`org.create|update|delete`, `org.member_role`, `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `cli.*` (break-glass), and the token-exchange actions of §9.12.10 (`auth.exchange.*`, `exchange_client.*`). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
 
 ### 16.2 Retention, exports, access history (E7)
 
@@ -763,8 +1076,8 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ### 16.3 Data subject rights
 
-- Export (`GET /api/users/me/export`, SPEC-ADMIN §2.9) adds: linked identities (provider, issuer, linked dates; no tokens), group memberships with sources, org role, MFA factor metadata (kind, name, created, last used; never secrets), access history rows about the user, consents.
-- Erasure deletes `external_identities`, MFA factors, recovery codes, group memberships, org membership, pending device codes and SSO states of the user; personal books follow the existing sole-owner rules.
+- Export (`GET /api/users/me/export`, SPEC-ADMIN §2.9) adds: linked identities (provider, issuer, linked dates; no tokens), group memberships with sources, org role, MFA factor metadata (kind, name, created, last used; never secrets), access history rows about the user, consents, and the exchange clients that used the account (slug, display name, last use) with the provider of the identity's stable subject (§9.12.4).
+- Erasure deletes `external_identities` (with their `stable_subject`), MFA factors, recovery codes, group memberships, org membership, pending device codes and SSO states of the user; personal books follow the existing sole-owner rules.
 - First SSO sign-in records a consent row (`user_consents`, `kind = sso`, provider slug, ToS/privacy versions) and shows the operator's notice; data minimisation: the server stores `issuer`, `sub`, the verified email and display name, never the raw ID token or group claims (only the resulting memberships).
 - Org admins never see per-note data of anyone; the access matrix shows levels and sources only.
 
@@ -772,7 +1085,7 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ## 17. Tables and migrations
 
-Numbers are assigned at merge by order (`scripts/check-migrations.sh`): `0020_enterprise_org`, `0021_enterprise_sso`, `0022_enterprise_mfa`, `0023_enterprise_retention`, `0024_session_auth_time`. Each wave ships its migration with an exact `down`.
+Numbers are assigned at merge by order (`scripts/check-migrations.sh`): `0020_enterprise_org`, `0021_enterprise_sso`, `0022_enterprise_mfa`, `0023_enterprise_retention`, `0024_session_auth_time`, `0025` (SSO with a lumi factor), `0026_enterprise_folders`, `0027_token_exchange`. Each wave ships its migration with an exact `down`.
 
 | Migration (name) | Wave | Contents |
 |---|---|---|
@@ -782,9 +1095,10 @@ Numbers are assigned at merge by order (`scripts/check-migrations.sh`): `0020_en
 | `enterprise_retention` | E7 | prune indexes; `access_history` records group create/delete and book kind; `seed` rows for access facts older than the history. |
 | `session_auth_time` | E2 fix | `sessions.root_authenticated_at` (also on device-link and device codes); `sso_pending_links`; `sso_states.link_session_ref`. |
 | `enterprise_folders` | E5 | `folder_rules` (incl. reserved `sealed_keyring_id`), `folder_acl`; `note_tombstones.reason` (`deleted`|`hidden`|`rekeyed`), `note_tombstones.old_path`, `note_tombstones.new_id`. |
+| `token_exchange` | E9 | `exchange_clients` (inline public `jwks`, never a secret), `exchange_replay` (SHA-256 keys only), `external_identities.stable_subject` (+ partial unique index on `(provider_id, stable_subject)`), `sessions.exchange_client_id` (`client = 'exchange'` iff set; deleting the client deletes its sessions). |
 | `enterprise_federation` | E6 | `trusted_servers`; grant and ACL `remote_*` subjects become usable. |
 
-Env added by E2–E7: `LUMI_SECRET_KEY[_FILE]`, `LUMI_SECRET_KEY_PREVIOUS` (one keyring for SSO and MFA, `internal/secretbox`), `LUMI_SSO_ALLOWED_CIDRS`, `LUMI_TRUSTED_PROXIES`, `LUMI_WEB_BASE_URL`, `LUMI_MFA_POLICY`, `LUMI_AUDIT_PRUNE`.
+Env added by E2–E7: `LUMI_SECRET_KEY[_FILE]`, `LUMI_SECRET_KEY_PREVIOUS` (one keyring for SSO and MFA, `internal/secretbox`), `LUMI_SSO_ALLOWED_CIDRS`, `LUMI_TRUSTED_PROXIES`, `LUMI_WEB_BASE_URL`, `LUMI_MFA_POLICY`, `LUMI_AUDIT_PRUNE`. Env added by E9: `LUMI_TOKEN_EXCHANGE` (`on`|`off`, default off; `on` needs `LUMI_PUBLIC_BASE_URL`), `LUMI_DEVICE_VERIFICATION_URI` (§11.6). Both are checked at boot, and an invalid value refuses to start.
 
 ---
 
@@ -810,8 +1124,10 @@ Each wave is shippable alone, keeps §2, and carries its tests from §1.4.
 | E6 | `enterprise_federation`; trust, rotation, remote groups, per-frame attribution, folder ACL across links, revocation within 5 s | Two-server suite: group grant crosses; revoked peer cut within 5 s; rotation with overlap; forged and replayed control state refused; restricted notes never sent to unentitled peers; Opus review. |
 | E7 | Retention setting and prune summary, NDJSON export, `access_history` report, LGPD export/erase additions | Export contains no content; history answers "who on date Y" for grants, groups and org changes; prune summary row. |
 | E8 | Clients: SSO buttons, device-flow screen, access chip and read-only seal ("via grupo …"), group books on Início, restricted-folder lock and "sem acesso", groups in Pessoas, identities and MFA in settings; `4410` handling | Same keymap everywhere; pt-BR/en parity; web `shell.js` ≤ 180.4 KB with new code in lazy chunks; Reduce Motion; TUI goldens; replicas dropped on folder loss. |
+| E9 | `token_exchange`; `POST /api/auth/exchange` (§9.12), exchange-client admin routes, the stable subject at SSO login, the route allow-list; `LUMI_DEVICE_VERIFICATION_URI` (§11.6); the Mac approval sheet (§11.7) | The fake IdP (§9.9) gains an access-token endpoint with pairwise `sub` per client and `tid`/`oid`; all of `sso/exchange.json` passes; the route lint and deny matrix pass; disable → sockets closed ≤ 5 s; p99 ≤ 25 ms warm; Opus review of the server diff. |
+| E9b | Reserved: the nonce-bound step-up of §9.12.7 | Only when a concrete need appears, and only for book-grant acts. |
 
-Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` handling (web, Apple) → E5; E0 → E2 → (E3 providers, E8-sso); E0 → E4. E5 lands before any sealed-book work touches paths.
+Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` handling (web, Apple) → E5; E0 → E2 → (E3 providers, E8-sso); E0 → E4. E2 → E9. E5 lands before any sealed-book work touches paths.
 
 ---
 
@@ -828,6 +1144,7 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | E6 | not started |
 | E7 | done 2026-12-14 |
 | E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; 2026-12-15 (v0.4.7, v0.4.8): MFA in settings, restricted-folder lock and "sem acesso", folder rename through the server route; not done: panes following a re-key on the web, identities in settings |
+| E9 | done 2026-12-17, **off by default** (`LUMI_TOKEN_EXCHANGE`): migration `0027_token_exchange`, `POST /api/auth/exchange` and the exchange-client admin routes (§9.12), `LUMI_DEVICE_VERIFICATION_URI` (§11.6), the Mac approval sheet with the palette command `device-approve` and `lumi://device` (§11.7); vectors `sso/exchange.json`. Not done: `verification_uri_app`, the TUI host line and the `/api/info` verification origin (§11.6–§11.7), exchange sessions in the clients' session lists (§9.12.5 transparency), the changeset's `exchange_client_id` (SPEC-OPS §10.5). E9b (§9.12.7) reserved. |
 
 ---
 
@@ -838,6 +1155,8 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 - **O1 Tenancy:** one organization per server. Federation covers several companies.
 - **O2 Personal books:** org and server admins see metadata only; no break-glass in v1.
 - **O3 "Pastas com segredo":** a server-enforced ACL now; operator-proof secrecy only through sealed books later; the ACL schema reserves `folder_rules.sealed_keyring_id` (§8.10).
+
+**Token exchange and device flow (LUMI-342, LUMI-343; recommended defaults adopted 2026-12-15):** D1 `private_key_jwt` only, no client secrets (§9.12.2); D2 the nonce-bound step-up is deferred to E9b and v1 answers `403 exchange_forbidden` on every freshness-gated route (§9.12.7); D3 only the host operator sets the verification URI (§11.6).
 
 **Adopted defaults (brief §4, all accepted by the owner on 2026-12-07):** OIDC generic plus a GitHub adapter, SAML/SCIM later (§9, §18); local password stays, disable only with an SSO admin and CLI break-glass (§12); link by `(issuer, sub)`, email only verified + allow-listed + password (§10.1); depth 5, union then ceilings, no deny rules except restricted folders (§4, §6); org roles `owner/admin/member/guest`, org admins never read content (§3, §7); panel SSO only for existing server admins (§9.10); lumi's own device flow (§11); MFA policy values and TOTP + WebAuthn with the TUI on TOTP or the device flow (§13); secrets under `LUMI_SECRET_KEY`, refusal without it (§9.8); federation v2 additive, `LUMI_FEDERATION_OPERATORS` stays (§14); audit retention 365 (30–3650) once an org exists (§16.2); Tailscale callback URL documented in E2 (§19).
 

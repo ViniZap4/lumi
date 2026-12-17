@@ -178,6 +178,9 @@ services:
       LUMI_AUDIT_RETENTION_DAYS: ${LUMI_AUDIT_RETENTION_DAYS:-90}
       LUMI_ADMIN_USERNAME: ${LUMI_ADMIN_USERNAME:-}
       LUMI_ADMIN_PASSWORD: ${LUMI_ADMIN_PASSWORD:-}
+      # Chave que cifra segredos guardados no banco (SSO, MFA). Opcional: vazia,
+      # o servidor sobe e recusa só os recursos que precisam dela.
+      LUMI_SECRET_KEY: ${LUMI_SECRET_KEY:-}
       LUMI_TOS_VERSION: ${LUMI_TOS_VERSION:-}
       LUMI_PRIVACY_VERSION: ${LUMI_PRIVACY_VERSION:-}
       LUMI_LOG_FORMAT: json

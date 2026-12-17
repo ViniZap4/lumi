@@ -119,6 +119,9 @@ The icon columns repeat SPEC-NAVEGACAO §6 (authoritative for drawings; this tab
 | `book` / `book.bound` / `book.mirror` | same ids | §6 of NAVEGACAO | | | | `ink` |
 | `link.external` | site icon / `globe` (SPEC-LFM §3.13) | | | | | the link colour (no tone) |
 | `link.unresolved` | `link.note` | `link` | `link` | `f0c1` | `[` | `muted` |
+| `link.commit` (issue link, SPEC-PROJECTS §3.4; the icon id ships now, the links themselves are accepted, not yet in the registry (lands with 1.12.0)) | `link.commit` | `smallcircle.filled.circle` | `link-commit` | `f10c` | `*` | the link colour (no tone) |
+| `link.pr` (issue link) | `link.pr` | `arrow.triangle.merge` | `link-pr` | `f126` | `>` | the link colour (no tone) |
+| `link.repo` (issue link) | `link.repo` | `books.vertical` | `link-repo` | `f1c0` | `R` | the link colour (no tone) |
 
 - `note` is the only untoned file kind (calm: most rows of a book stay ink).
 - Tones repeat across kinds on purpose (the palette is small); two kinds that share a tone always differ in shape. The kind name is the accessible label (§9).

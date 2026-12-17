@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git ls-files *)",
+      "Bash(git ls-tree *)",
+      "Bash(git rev-parse *)",
+      "Bash(git describe *)",
+      "Bash(git submodule status *)",
+      "Bash(git -C * status *)",
+      "Bash(git -C * diff *)",
+      "Bash(git -C * log *)",
+      "Bash(git -C * show *)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(gofmt -l *)",
+      "Bash(GOTOOLCHAIN=go1.26.12 go test *)",
+      "Bash(GOTOOLCHAIN=go1.26.12 go vet *)",
+      "Bash(LUMI_TEST_DATABASE_URL=* go test *)",
+      "Bash(go run ./cmd/lumi-vectors *)",
+      "Bash(npm test *)",
+      "Bash(npm run check *)",
+      "Bash(npx vitest run *)",
+      "Bash(npx svelte-check *)",
+      "Bash(swift test *)",
+      "Bash(bash scripts/check-migrations.sh *)",
+      "Bash(sh deploy/test-ci-gate.sh *)",
+      "Bash(scripts/check-copies.sh *)",
+      "Bash(python3 .claude/hooks/test_git_guard.py *)",
+      "Bash(gh release view *)",
+      "Bash(gh release list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)",
+      "Bash(tea releases list *)",
+      "Bash(tea releases ls *)",
+      "Bash(lumi issue list *)",
+      "Bash(lumi issue tree *)",
+      "Bash(lumi issue show *)",
+      "Bash(lumi project list *)",
+      "Bash(lumi project status *)",
+      "Bash(lumi roadmap *)",
+      "Bash(lumi task statuses *)",
+      "Bash(lumi version *)",
+      "Bash(colima status *)",
+      "Bash(docker ps *)",
+      "Bash(df -h *)",
+      "Bash(curl -fsS https://lumi-api.taildfba5.ts.net/healthz)",
+      "Bash(curl -fsS https://lumi-api.taildfba5.ts.net/readyz)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/git-guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

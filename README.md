@@ -1,23 +1,37 @@
 # lumi
 
-A local-first, markdown-based note-taking system. **v2** is multi-tenant and collaborative: an Obsidian-style vault is either fully local or bound to a self-hosted server with live Yjs CRDT sync. The filesystem (markdown + YAML frontmatter) stays the source of truth on disk; the server projects it through a CRDT for real-time collaboration.
+A local-first, markdown-based note-taking system, free software and self-hosted. Notes live in **books** (`vault` in code and API): portable directories of markdown + YAML frontmatter that are either fully local or bound to a self-hosted server with live Yjs CRDT sync. The filesystem stays the source of truth on disk; the server projects it through a CRDT for real-time collaboration. A client can hold accounts on many servers, and servers can federate books with each other.
 
-> Full v2 spec: [`SPEC.md`](./SPEC.md) · Docs site: [lumi-note.vercel.app/docs](https://lumi-note.vercel.app/docs)
+> Full spec: [`SPEC.md`](./SPEC.md) · Docs site: [lumi-note.vercel.app/docs](https://lumi-note.vercel.app/docs)
+
+## Features
+
+- **Books and sync.** Local-only or server-bound books, live multi-user editing (web, Apple), offline replicas that merge on reconnect, REST 3-way sync for the TUI, one-way mirrors and public publish mirrors, federation between servers.
+- **Keyboard-first clients.** The same keymap on web, Mac app and TUI: floating explorer, vim editing, splits, hint mode, command palette, Reading / Live / Source views.
+- **Notes and views.** CommonMark + GFM + Obsidian conventions (callouts, tasks, tables, embeds, transclusion), Kanban boards, JSON Canvas, table views, attachments.
+- **Typed properties.** Frontmatter keys get types (date, select, person, note, status, ...) with typed editors and suggestions.
+- **Templates and dates.** `Modelos/` templates with Obsidian-compatible placeholders; one date reader for tasks, recurrence, reminders, agenda/calendar views and an ICS feed.
+- **Projects in markdown.** Projects, backlog, sprints, milestones, issues and roadmap, with six views (Quadro, Backlog, Sprint, Roadmap, Issues, Relatorios), a project panel that works as a window, and a configurable task status registry.
+- **AI layer (optional).** Scoped `lpk_` agent tokens, per-book `ai_policy`, a consent ledger, and human confirmation of destructive or tainted agent writes.
+- **Enterprise layer (optional).** One organization per server, nested groups, grants and effective roles, personal/group/org books, restricted folders enforced on every surface, OIDC and GitHub SSO, TOTP MFA, a device flow for the TUI, and an admin API and panel. A server with no organization behaves as without it.
+- **Security and LGPD.** Hashed sessions, account lock-out, audit log with retention, replicas wiped on sign-out.
+
+Contracts and specs (all in [`docs/`](./docs)): [`CRDT-CLIENT-PROTOCOL`](./docs/CRDT-CLIENT-PROTOCOL.md), [`SPEC-LIVROS`](./docs/SPEC-LIVROS.md), [`SPEC-ENTERPRISE`](./docs/SPEC-ENTERPRISE.md), [`SPEC-AI`](./docs/SPEC-AI.md), [`SPEC-OPS`](./docs/SPEC-OPS.md), [`SPEC-PROJECTS`](./docs/SPEC-PROJECTS.md), [`SPEC-PROPRIEDADES`](./docs/SPEC-PROPRIEDADES.md), [`SPEC-TEMPLATES`](./docs/SPEC-TEMPLATES.md), [`SPEC-DATES`](./docs/SPEC-DATES.md), [`SPEC-LFM`](./docs/SPEC-LFM.md), [`SPEC-KEYMAP`](./docs/SPEC-KEYMAP.md), [`SPEC-ESPELHO-SELADO`](./docs/SPEC-ESPELHO-SELADO.md), [`PERF-BUDGETS`](./docs/PERF-BUDGETS.md). Building a second client or an integration: start at [`docs/INTEGRATION.md`](./docs/INTEGRATION.md).
 
 ## Download
 
-**Latest release: [v0.4.9](https://github.com/ViniZap4/lumi/releases/tag/v0.4.9)** · [all releases](https://github.com/ViniZap4/lumi/releases)
+**Latest release: [v0.4.10](https://github.com/ViniZap4/lumi/releases/tag/v0.4.10)** · [all releases](https://github.com/ViniZap4/lumi/releases)
 
 | Platform | File |
 |----------|------|
-| macOS app (Apple Silicon + Intel, macOS 14+) | [`Lumi_v0.4.9_macos_universal.dmg`](https://github.com/ViniZap4/lumi/releases/download/v0.4.9/Lumi_v0.4.9_macos_universal.dmg) |
-| TUI — macOS Apple Silicon | [`lumi-tui_v0.4.9_darwin_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.9/lumi-tui_v0.4.9_darwin_arm64.tar.gz) |
-| TUI — macOS Intel | [`lumi-tui_v0.4.9_darwin_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.9/lumi-tui_v0.4.9_darwin_amd64.tar.gz) |
-| TUI — Linux x86_64 | [`lumi-tui_v0.4.9_linux_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.9/lumi-tui_v0.4.9_linux_amd64.tar.gz) |
-| TUI — Linux ARM64 | [`lumi-tui_v0.4.9_linux_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.9/lumi-tui_v0.4.9_linux_arm64.tar.gz) |
-| TUI — Windows x86_64 | [`lumi-tui_v0.4.9_windows_amd64.zip`](https://github.com/ViniZap4/lumi/releases/download/v0.4.9/lumi-tui_v0.4.9_windows_amd64.zip) |
+| macOS app (Apple Silicon + Intel, macOS 26+) | [`Lumi_v0.4.10_macos_universal.dmg`](https://github.com/ViniZap4/lumi/releases/download/v0.4.10/Lumi_v0.4.10_macos_universal.dmg) |
+| TUI — macOS Apple Silicon | [`lumi-tui_v0.4.10_darwin_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.10/lumi-tui_v0.4.10_darwin_arm64.tar.gz) |
+| TUI — macOS Intel | [`lumi-tui_v0.4.10_darwin_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.10/lumi-tui_v0.4.10_darwin_amd64.tar.gz) |
+| TUI — Linux x86_64 | [`lumi-tui_v0.4.10_linux_amd64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.10/lumi-tui_v0.4.10_linux_amd64.tar.gz) |
+| TUI — Linux ARM64 | [`lumi-tui_v0.4.10_linux_arm64.tar.gz`](https://github.com/ViniZap4/lumi/releases/download/v0.4.10/lumi-tui_v0.4.10_linux_arm64.tar.gz) |
+| TUI — Windows x86_64 | [`lumi-tui_v0.4.10_windows_amd64.zip`](https://github.com/ViniZap4/lumi/releases/download/v0.4.10/lumi-tui_v0.4.10_windows_amd64.zip) |
 
-Checksums: [`SHA256SUMS.txt`](https://github.com/ViniZap4/lumi/releases/download/v0.4.9/SHA256SUMS.txt).
+Checksums: [`SHA256SUMS.txt`](https://github.com/ViniZap4/lumi/releases/download/v0.4.10/SHA256SUMS.txt).
 
 The macOS app is ad-hoc signed and **not notarized**: on first launch right-click → Open, or run `xattr -dr com.apple.quarantine /Applications/Lumi.app`. For the TUI, put `lumi` on your `PATH`, then `lumi login https://your-server` and `lumi`.
 
@@ -50,8 +64,8 @@ The macOS app is ad-hoc signed and **not notarized**: on first launch right-clic
 ```
 
 - **Vault = unit of work.** Portable directory containing notes + a `.lumi/` metadata folder. Local-only or bound to a server. Sync is opt-in per vault.
-- **Multi-tenant server.** Fiber + Postgres host many vaults with per-vault custom roles, invite-link signup, session auth.
-- **Yjs CRDT** drives live collaboration. Web and Apple clients exchange Yjs updates + awareness/presence over WebSocket. TUI uses snapshot+diff REST (no live cursors — `$EDITOR` is opaque).
+- **Multi-tenant server.** Fiber + Postgres host many vaults with per-vault custom roles, invite-link signup, session auth. The admin API (`/admin/v1`, `lpa_` tokens) runs on a separate listener, with a SvelteKit panel in `web-client/admin`.
+- **Yjs CRDT** drives live collaboration. Web and Apple clients exchange Yjs updates + awareness/presence over WebSocket (single-use `?ticket=`). The TUI uses REST with a 3-way `/diff` (no live cursors, `$EDITOR` is opaque).
 - **FS-CRDT bridge.** External markdown edits are detected via fsnotify and diff-merged into the CRDT, then broadcast to all subscribers.
 
 ## Repository
@@ -62,8 +76,9 @@ Each component is a separate repo, linked here as a git submodule:
 |-----------|------|------|-------|
 | Server | `server/` | [ViniZap4/lumi-server](https://github.com/ViniZap4/lumi-server) | Go 1.26, Fiber v2, pgx/v5, yrs (cgo) |
 | Web client | `web-client/` | [ViniZap4/lumi-web](https://github.com/ViniZap4/lumi-web) | Svelte 5, Vite 7, CodeMirror 6, Yjs |
-| TUI client | `tui-client/` | [ViniZap4/lumi-tui](https://github.com/ViniZap4/lumi-tui) | Go 1.23+, Bubbletea |
+| TUI client | `tui-client/` | [ViniZap4/lumi-tui](https://github.com/ViniZap4/lumi-tui) | Go 1.26, Bubbletea |
 | Apple client | `apple-client/` | [ViniZap4/lumi-apple](https://github.com/ViniZap4/lumi-apple) | SwiftUI, yswift (iOS / iPadOS / macOS / visionOS) |
+| Spec | `spec/` | [ViniZap4/lumi-spec](https://github.com/ViniZap4/lumi-spec) | Conformance vectors, `lumi-ops/1` registry, Go planners |
 | Site | `site/` | [ViniZap4/lumi-site](https://github.com/ViniZap4/lumi-site) | Svelte 5, Tailwind 4 |
 
 ### Clone
@@ -85,12 +100,12 @@ The server depends on `third_party/y-crdt` (a submodule of `lumi-server`); the r
 | Dependency | Required by | Install |
 |------------|-------------|---------|
 | Docker + Compose | Full-stack deployment | [docker.com](https://www.docker.com/) |
-| Go 1.26 | Server (standalone) | [go.dev/dl](https://go.dev/dl/) |
+| Go 1.26 (toolchain `go1.26.12`) | Server (standalone) | [go.dev/dl](https://go.dev/dl/) |
 | Rust (stable) | Server (cgo yrs build) | [rustup.rs](https://rustup.rs/) |
 | Postgres 16 | Server (standalone) | bundled in compose |
-| Go 1.23+ | TUI client | [go.dev/dl](https://go.dev/dl/) |
+| Go 1.26 | TUI client | [go.dev/dl](https://go.dev/dl/) |
 | Node 20+ / npm | Web client, Site | [nodejs.org](https://nodejs.org/) |
-| Xcode 16, Swift 6 | Apple client | macOS only |
+| Xcode 26+, Swift 6.2 | Apple client | macOS only |
 
 Optional TUI media: `timg`, `chafa`, `viu` for images; `ffmpeg` for video thumbnails.
 
@@ -189,7 +204,11 @@ make open                                   # opens Xcode
 | `VAULTS_PATH` | `./vaults` | Host path mounted at `/vaults` |
 | `LUMI_SERVER_URL` | `http://localhost:8080` | URL baked into the web bundle |
 
-See `.env.example` for the complete list.
+See `.env.example` for the complete list. Opt-in server settings (publish mirrors, metrics, enterprise) are described in [`server/docs`](./server/docs) and [`docs/SPEC-ENTERPRISE.md`](./docs/SPEC-ENTERPRISE.md).
+
+### Production
+
+Self-hosting in production (Compose behind Tailscale, CI gate, backups, rollback, admin panel) is covered in [`deploy/README.md`](./deploy/README.md) (pt-BR). For a server that hosts an organization (SSO, MFA, groups, restricted folders), see its section "Servidor de uma organização".
 
 ## Note Format
 
@@ -205,7 +224,7 @@ tags:
 
 # My Note Title
 
-Markdown body with wiki-links: `[[other-note-id]]`.
+Markdown body, with [regular links](other-note.md). lumi reads Obsidian `[[wikilinks]]` but never writes them.
 ```
 
 Plain markdown files (no frontmatter) are accepted — lumi preserves the on-disk format on save unless metadata is explicitly added through the UI.
@@ -214,7 +233,7 @@ Plain markdown files (no frontmatter) are accepted — lumi preserves the on-dis
 
 REST + WebSocket served by `lumi-server`. Full surface and protocol live in [`SPEC.md`](./SPEC.md) (API surface section).
 
-Auth is session-based: `POST /api/auth/login` returns a session cookie + token; subsequent calls send `X-Lumi-Token` (REST) or `?token=` (WS). Per-vault custom roles gate every mutation; the seed roles are Admin / Editor / Viewer / Commenter.
+Auth is session-based: `POST /api/auth/login` returns a session token; subsequent calls send `X-Lumi-Token` or Bearer (REST) and a single-use `?ticket=` (WS). Per-vault custom roles gate every mutation; the seed roles are Admin / Editor / Viewer / Commenter.
 
 ## Pillars
 

@@ -150,6 +150,7 @@ jobs:
           LUMI_DB_PASSWORD: ${{ secrets.LUMI_DB_PASSWORD }}
           LUMI_ADMIN_USERNAME: ${{ secrets.LUMI_ADMIN_USERNAME }}
           LUMI_ADMIN_PASSWORD: ${{ secrets.LUMI_ADMIN_PASSWORD }}
+          LUMI_SECRET_KEY: ${{ secrets.LUMI_SECRET_KEY }}
           LUMI_REGISTRATION: ${{ vars.LUMI_REGISTRATION }}
           LUMI_PUBLIC_BASE_URL: ${{ vars.LUMI_PUBLIC_BASE_URL }}
           LUMI_TOS_VERSION: ${{ vars.LUMI_TOS_VERSION }}

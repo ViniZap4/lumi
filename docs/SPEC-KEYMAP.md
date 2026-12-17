@@ -519,6 +519,7 @@ Accepting (`<CR>`, `a`) or a hunk (`s`) is ONE minimal ranged edit list in one t
 | — | Inserir modelo… | `template.insert` (`Space i t`, editor) |
 | — | Transformar tarefa em nota | `task.promote` (`Space t n`, editor; the agenda, Início and calendar item menus say "Transformar em nota") |
 | — | Pastas e modelos (regras de pasta) | book settings → Pastas (SPEC-TEMPLATES §3) |
+| — | Aprovar login de dispositivo (Mac only) | `device.approve`: palette-only, no default key (Apple palette entry `device-approve`; also the deep link `lumi://device?code=<user_code>[&server=<url>]`). Opens the approval sheet of SPEC-ENTERPRISE §11.7: focus starts on Recusar, `Return` acts on the focused button only, Aprovar is never the default action. In `bindings.json` `commands` with no row |
 
 The two embed commands add no key: the pointer path is the embed toolbar and resize handle (hover, reachable by hint mode `f`), so neither `bindings.json` nor the keymap cases change.
 
@@ -822,13 +823,13 @@ Every row and case is `change: PNAV` with all three clients in `changes_for` unt
 | `L` `>` / `H` `<` | Pj2 `tab: cycle` | `cycle.plan` dir=in / out | planejar / devolver | N3 |
 | `J` `K` `x` `t` | Pj2 `tab: cycle` | `board.card.move` down / up, `card.advance`, `issue.type` | | N3 |
 | `h` / `l` / `t` | Pj2 `tab: reports` | `project.chart.prev` / `.next` / `project.chart.table` | gráfico / tabela | N3 |
-| `s` `g` | Pj2 | `project.group` {pick: true} (the grouping picker) | agrupar… | N5 |
-| `s` `s` | Pj2 | `project.filter.save` | salvar filtro como padrão | N5 |
-| `h` / `l` | Pj2 `tab: list` | `project.fold` close / open | dobrar / abrir grupo | N5 |
+| `s` `g` | Pj2 | `project.group` {pick: true} (the grouping picker) | agrupar… | N5 (gating on all three, 2026-12-17) |
+| `s` `s` | Pj2 | `project.filter.save` | salvar filtro como padrão | N5 (gating on all three, 2026-12-17) |
+| `h` / `l` | Pj2 `tab: list` | `project.fold` close / open | dobrar / abrir grupo | N5 (gating on all three, 2026-12-17) |
 
 New command ids: `project.views`, `project.filter.save`, `project.note`, `project.rules`, `project.adopt`, `picker.clear`, `cycle.new`, `cycle.start`, `cycle.close`, `cycle.plan`, `cycle.prev`, `cycle.next`, `cycle.active`, `cycle.pick`, `cycle.goto`. New expectations: `refuse` (consumed, shake + notice) and `noop` (consumed silently). New context: `picker` (Pk). New state: `tab: cycle`, `dock`, `projects_model`, `zoom`, `in_panel`, `query`, `row: group`.
 
-**Legend per view** (the five keys the legend line shows, SPEC-NAVEGACAO-PROJETOS §1): Quadro `h l` · `x` · `Tab` · `a` · `/`; Lista and Árvore `j k` · `h l` · `Tab` · `a` · `/`; Ciclo `[c ]c` · `L H` · `h l` · `c` · `Tab`; Roadmap `h l` · `j k` · `Tab` · `z` · `/`; Relatórios `h l` · `t` · `1–6` · `v` · `?`. `project.display` and `project.reports` keep their ids but no `projects2` row uses them. Collisions checked: `[` / `]` were already prefixes in Pj2 (`[v`, `]v`) and have no single-key meaning there; `g a` and `[c` / `]c` had no Pj2 meaning (the AI operator `ga` and the callout motions live in text contexts; the meaning change is E19); `g` + digit is free in Pj2 (`g1`–`g9` = `books.goto` exist only in the explorer and Início); `c`, `C`, `S`, `X`, `H`, `L`, `>`, `<` change only on the Ciclo view (E19); `S` was unbound in Pj2.
+**Legend per view** (the five keys the legend line shows, SPEC-NAVEGACAO-PROJETOS §1): Quadro `h l` · `x` · `Tab` · `a` · `/`; Lista and Árvore `j k` · `h l` · `Tab` · `a` · `/`; Ciclo `[c ]c` · `L H` · `h l` · `c` · `Tab`; Roadmap `h l` · `j k` · `Tab` · `+ −` · `/` (`project.zoom`; no client binds `z` there); Relatórios `h l` · `t` · `1–6` · `v` · `?`. `project.display` and `project.reports` keep their ids but no `projects2` row uses them. Collisions checked: `[` / `]` were already prefixes in Pj2 (`[v`, `]v`) and have no single-key meaning there; `g a` and `[c` / `]c` had no Pj2 meaning (the AI operator `ga` and the callout motions live in text contexts; the meaning change is E19); `g` + digit is free in Pj2 (`g1`–`g9` = `books.goto` exist only in the explorer and Início); `c`, `C`, `S`, `X`, `H`, `L`, `>`, `<` change only on the Ciclo view (E19); `S` was unbound in Pj2.
 
 ### 4.12 The quiet note (SPEC-QUADRO-VIVO §10.5, §11.1; owner 2026-12-11)
 

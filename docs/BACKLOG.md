@@ -334,7 +334,7 @@ Pedido de 2026-12-07: o lumi deve servir bem a empresas com vários times, tanto
 - E5 pastas restritas (LUMI-161, migração 0026); a revisão achou e corrigiu 2 vazamentos.
 
 **Próximos, em ordem:**
-1. LUMI-342 troca de token para backends confiáveis (rascunho em `docs/drafts/SPEC-ENTERPRISE-token-exchange.md`, esperando a revisão do dono), LUMI-343 aprovação de dispositivo no Mac e URI de verificação configurável, LUMI-344 `LUMI_SECRET_KEY` em produção (o dono cria o segredo);
+1. LUMI-342 troca de token para backends confiáveis (SPEC-ENTERPRISE §9.12; feita em 2026-12-17, desligada por padrão), LUMI-343 aprovação de dispositivo no Mac e URI de verificação configurável, LUMI-344 `LUMI_SECRET_KEY` em produção (o dono cria o segredo);
 2. E6 federação v2 (LUMI-162);
 3. em paralelo: LUMI-345 links externos nas issues e LUMI-346 OpenAPI do admin;
 4. depois: LUMI-347, 348 e 349.

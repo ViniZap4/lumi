@@ -10,6 +10,8 @@ Pipeline que publica a **web**, a **API** (com Postgres) e o **painel de adminis
 
 Fora do deploy: TUI, site e Apple (não há runner macOS).
 
+Quer rodar o lumi para uma empresa, na infraestrutura dela? Veja [Servidor de uma organização](#servidor-de-uma-organização).
+
 ## Como funciona
 
 | Nó na tailnet | Serviço | Destino dentro do nó |
@@ -290,3 +292,432 @@ Depois rode o deploy da versão desejada.
   assistente de primeira configuração (ADR 0038 do porvia); entra-se sempre com um
   `lpa_`, e "Sair" não o revoga. O painel é um app à parte dentro de `web-client/admin`
   (o cliente web é um Vite+Svelte simples), com imagem própria construída pelo deploy.
+
+## Servidor de uma organização
+
+Guia para rodar o lumi para uma empresa na **infraestrutura dela**, sem Tailscale e sem o
+pipeline do Gitea acima. O desenho: um proxy reverso com TLS na frente, o servidor, o
+Postgres e (opcionalmente) a web e o painel em uma rede interna do compose. Só o proxy
+publica portas. Os contratos estão em `docs/SPEC-ENTERPRISE.md` e `server/docs/ADMIN.md`;
+aqui está só a operação.
+
+Nada abaixo exige organização ou SSO. Comece simples e ligue cada camada quando precisar
+([Comece sem organização e sem SSO](#comece-sem-organização-e-sem-sso)).
+
+### 1. Requisitos
+
+- Um host Linux com Docker e o plugin Compose, 2 vCPU e 2 GB de RAM para começar (as
+  vaults e o Postgres crescem com o uso).
+- Três nomes DNS com certificado público (ou da CA interna da empresa), por exemplo
+  `lumi.empresa.example` (web), `lumi-api.empresa.example` (API e WebSocket) e, se usar,
+  `lumi-admin.empresa.example` (painel).
+- Um checkout do guarda-chuva **numa versão fixada**, com submódulos:
+  ```sh
+  git clone --recurse-submodules <url do guarda-chuva> lumi && cd lumi
+  git checkout vX.Y.Z && git submodule update --init --recursive
+  ```
+  O servidor usa cgo com a yrs: a imagem é construída pelo `server/Dockerfile`, não
+  baixada pronta.
+
+### 2. Compose sem Tailscale
+
+Parta do `deploy/compose.prod.yaml` e tire dele os serviços `ts-*`, o `network_mode:
+service:…` e o `TS_*`. O que muda em relação a ele:
+
+- o servidor passa a escutar em `0.0.0.0` dentro da rede do compose e **não publica
+  porta**; como o bind deixa de ser loopback, o servidor só sobe com
+  `LUMI_REQUIRE_TLS=false` (ele recusa a partida com código 80 caso contrário). O TLS é do
+  proxy;
+- só o proxy publica 80 e 443;
+- a rede tem sub-rede fixa, para o servidor saber de quais proxies aceitar o
+  `X-Forwarded-For`.
+
+Esqueleto (`deploy/compose.org.yaml`, copie e ajuste; o `migrate`, o `vaults-init` e o
+`backup` são os mesmos do `compose.prod.yaml`):
+
+```yaml
+name: lumi-org
+
+networks:
+  lumi:
+    ipam:
+      config: [{subnet: 172.28.0.0/24}]
+
+services:
+  postgres:            # igual ao compose.prod.yaml, na rede lumi
+    image: postgres:16.16-alpine3.24
+    environment:
+      POSTGRES_USER: lumi
+      POSTGRES_DB: lumi
+      POSTGRES_PASSWORD: ${LUMI_DB_PASSWORD:?defina LUMI_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [lumi]
+    restart: unless-stopped
+
+  server:
+    build: {context: ../server}
+    image: lumi-server:local
+    networks: [lumi]
+    environment:
+      LUMI_DATABASE_URL: postgres://lumi:${LUMI_DB_PASSWORD}@postgres:5432/lumi?sslmode=disable
+      LUMI_ROOT: /vaults
+      LUMI_BIND_ADDR: 0.0.0.0
+      LUMI_PORT: "8080"
+      LUMI_REQUIRE_TLS: "false"            # o TLS termina no proxy
+      LUMI_AUTO_MIGRATE: "false"           # o one-shot migrate cuida disso
+      LUMI_PUBLIC_BASE_URL: https://lumi-api.empresa.example
+      LUMI_ALLOWED_ORIGINS: https://lumi.empresa.example
+      LUMI_TRUSTED_PROXIES: 172.28.0.0/24  # quem pode escrever X-Forwarded-For
+      LUMI_REGISTRATION: invite-only
+      LUMI_LOG_FORMAT: json
+      LUMI_ADMIN_ADDR: 0.0.0.0:8081        # API de administração, sem porta publicada
+      LUMI_ADMIN_TRUSTED_PROXIES: 172.28.0.0/24
+      LUMI_SECRET_KEY_FILE: /run/secrets/lumi_secret_key
+      # primeiro boot, depois apague (seção 5):
+      LUMI_ADMIN_USERNAME: ${LUMI_ADMIN_USERNAME:-}
+      LUMI_ADMIN_PASSWORD: ${LUMI_ADMIN_PASSWORD:-}
+    secrets: [lumi_secret_key]
+    volumes: [vaults:/vaults]
+    depends_on:
+      postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+      vaults-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "/lumi-server", "version"]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../web-client
+      args: {VITE_LUMI_SERVER_URL: "https://lumi-api.empresa.example"}
+    image: lumi-web:local
+    networks: [lumi]
+    restart: unless-stopped
+
+  admin:               # opcional
+    build:
+      context: ../web-client/admin
+      args: {LUMI_ADMIN_ORIGIN: "https://lumi-admin.empresa.example"}
+    image: lumi-admin:local
+    networks: [lumi]
+    environment:
+      LUMI_ADMIN_API_URL: http://server:8081
+      HOST: 0.0.0.0
+      PORT: "3000"
+      ADDRESS_HEADER: x-forwarded-for
+      XFF_DEPTH: "1"
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:<versão fixada>
+    networks: [lumi]
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+
+secrets:
+  lumi_secret_key:
+    file: ./secrets/lumi_secret_key        # modo 0400, fora do git
+
+volumes: {pgdata: {}, vaults: {}, backups: {}, caddy-data: {}}
+```
+
+O `migrate`, o `vaults-init` e o `backup` também entram na rede `lumi`. Pontos que o esqueleto não repete e que você deve copiar do `compose.prod.yaml`: os
+serviços `migrate` (imagem `migrate/migrate:v4.19.1`, `up` na tabela `schema_migrations`),
+`vaults-init` (dono `65532:65532` e modo `700` no volume das vaults, porque a imagem roda
+como `nonroot`), o `backup` do perfil `ops`, o endurecimento (`read_only`, `cap_drop:
+[ALL]`, `no-new-privileges`) e o `logging` com rotação.
+
+`LUMI_TRUSTED_PROXIES` e `LUMI_ADMIN_TRUSTED_PROXIES` aceitam uma lista de CIDRs; ponha só
+a sub-rede do proxy e do painel. Um valor largo demais deixa qualquer um forjar o IP que
+entra nos limites de tentativas e na auditoria.
+
+### 3. Proxy reverso com TLS
+
+Exemplo de `Caddyfile` (o Caddy emite e renova os certificados públicos sozinho; com CA
+interna, aponte o `tls` para os arquivos). WebSocket passa sem configuração extra no
+`reverse_proxy`.
+
+```caddyfile
+lumi.empresa.example {
+	reverse_proxy web:80
+}
+
+lumi-api.empresa.example {
+	request_body { max_size 40MB }          # acima de LUMI_MAX_FILE_MB (padrão 25)
+	reverse_proxy server:8080
+}
+
+lumi-admin.empresa.example {
+	@fora not remote_ip 10.0.0.0/8          # só a rede de administração
+	respond @fora 403
+	reverse_proxy admin:3000
+}
+```
+
+- Qualquer proxy serve (nginx, Traefik, o balanceador da empresa), desde que repasse
+  `Upgrade`/`Connection` (WebSocket), escreva `X-Forwarded-For` e não corte conexões
+  ociosas antes de uns 60 s (o feed SSE manda um ping a cada 25 s).
+- **Nunca publique a porta 8081 (API de administração) nem o `LUMI_METRICS_ADDR`.** Sem
+  TLS e sem proxy, só a rede do compose os alcança.
+- A web é construída com `VITE_LUMI_SERVER_URL`: mudou o nome da API, reconstrua a imagem.
+- O CSP da web está em `index.html` e em `web-client/nginx.conf` e já permite `https:` e
+  `wss:` para a API; não precisa de ajuste por organização.
+
+### 4. Variáveis de ambiente
+
+Confira cada uma no `server/cmd/lumi-server` (a lista completa de leitura do servidor).
+Obrigatórias e importantes para uma organização:
+
+| Variável | Necessária | O que faz |
+|---|---|---|
+| `LUMI_DATABASE_URL` | sim | URL do Postgres (a senha vai na URL: use só `[A-Za-z0-9._~-]`) |
+| `LUMI_ROOT` | sim | diretório das vaults (os markdown, fonte da verdade) |
+| `LUMI_PUBLIC_BASE_URL` | sim, na prática | URL pública da API: identidade de federação, base dos links de convite, endereço de retorno do SSO (`<url>/api/auth/sso/<id>/callback`) |
+| `LUMI_ALLOWED_ORIGINS` | sim | origens da web aceitas (CORS e upgrade do WebSocket), separadas por vírgula. Uma `Origin` fora da lista é recusada |
+| `LUMI_REQUIRE_TLS` | sim | `false` atrás do proxy (ver acima); o padrão `true` exige bind em loopback |
+| `LUMI_BIND_ADDR`, `LUMI_PORT` | não | padrão `0.0.0.0` e `8080` |
+| `LUMI_AUTO_MIGRATE` | não | padrão `false`; use o one-shot `migrate` ou `lumi-server migrate up` |
+| `LUMI_REGISTRATION` | não | `invite-only` (padrão) ou `open` |
+| `LUMI_SECRET_KEY` ou `LUMI_SECRET_KEY_FILE` | para SSO e MFA | base64 de 32 bytes (`openssl rand -base64 32`). Sela os segredos dos provedores e as sementes TOTP. **Defina um só dos dois** (os dois juntos é erro). Só essa variável tem versão `_FILE` e só ela e `…_PREVIOUS` (rotação) são lidas assim; `LUMI_DATABASE_URL`, `LUMI_ADMIN_PASSWORD` etc. não têm `_FILE` |
+| `LUMI_SECRET_KEY_PREVIOUS` | só na rotação | a chave antiga; depois rode `lumi-server secrets rotate` e remova-a |
+| `LUMI_TRUSTED_PROXIES` | atrás de proxy | CIDRs dos proxies cujo `X-Forwarded-For` vale (IP do cliente no login SSO e no device flow) |
+| `LUMI_ADMIN_ADDR`, `LUMI_ADMIN_TRUSTED_PROXIES` | para o painel e a API de admin | listener de administração (nunca igual ao público) |
+| `LUMI_FEDERATION_ALLOWED_CIDRS` | só em federação por rede privada | CIDRs privados que a federação pode discar (padrão: só endereços públicos, https). Veja a [seção 9](#9-federação-entre-dois-sites) |
+| `LUMI_FEDERATION_OPERATORS` | não | usuários locais que podem entrar em livros remotos (padrão: o admin do primeiro boot) |
+| `LUMI_SSO_ALLOWED_CIDRS` | só com IdP em rede privada | CIDRs privados que as chamadas ao IdP podem alcançar (padrão: só endereços públicos, https) |
+| `LUMI_WEB_BASE_URL` | não | origem da web para a página do device flow (padrão: a primeira de `LUMI_ALLOWED_ORIGINS`) |
+| `LUMI_MFA_POLICY` | não | `off`, `optional`, `required` ou `required_for_admins`; sem `LUMI_SECRET_KEY` ninguém consegue cadastrar TOTP e a política não é aplicada (o servidor avisa no log) |
+| `LUMI_AUDIT_RETENTION_DAYS`, `LUMI_AUDIT_PRUNE` | não | retenção da auditoria (padrão 90 dias, ou a da organização, 365) e a poda, que só roda com `LUMI_AUDIT_PRUNE=on` |
+| `LUMI_MAX_FILE_MB` | não | limite de anexo (padrão 25, de 1 a 1024) |
+| `LUMI_LOG_FORMAT`, `LUMI_LOG_LEVEL` | não | `json` (padrão) e `info` |
+| `LUMI_METRICS_ADDR` | não | liga o `/metrics` (Prometheus); desligado se vazio. Veja a [seção 10](#10-monitoramento) |
+| `LUMI_TOKEN_EXCHANGE`, `LUMI_DEVICE_VERIFICATION_URI` | não | troca de token para backends confiáveis (**chega na v0.5.0**) e a página de aprovação do device flow; deixe sem definir até lá |
+
+Guarde as variáveis em um arquivo `.env` com modo `0600`, fora do git, e a chave em um
+arquivo próprio (`secrets/lumi_secret_key`, `0400`).
+
+### 5. Primeiro boot e o admin inicial
+
+1. Gere os segredos: `openssl rand -hex 32` para `LUMI_DB_PASSWORD` e `openssl rand
+   -base64 32 > secrets/lumi_secret_key`.
+2. Defina `LUMI_ADMIN_USERNAME` e `LUMI_ADMIN_PASSWORD` **juntos** (o servidor recusa só
+   um dos dois). Eles só têm efeito enquanto a tabela de usuários está vazia.
+3. Suba: `docker compose -f deploy/compose.org.yaml up -d --build`. O `migrate` roda
+   antes do servidor.
+4. Confira: `curl -fsS https://lumi-api.empresa.example/readyz` devolve `{"status":"ok"}`
+   e `docker compose -f deploy/compose.org.yaml exec server /lumi-server status` mostra a
+   versão do esquema e as migrações pendentes.
+5. Entre na web com o admin, troque a senha e **apague `LUMI_ADMIN_USERNAME` e
+   `LUMI_ADMIN_PASSWORD`** do `.env`; suba de novo (`up -d`). O admin do primeiro boot já
+   é administrador do servidor (`server_admin`, para o painel).
+6. Crie um segundo administrador (`lumi-server admin grant <usuário>`): as regras de
+   segurança do SSO exigem pelo menos duas pessoas com acesso.
+7. Todo o resto é por convite (`LUMI_REGISTRATION=invite-only`). Um servidor com a
+   senha de administração perdida se recupera pelo terminal: `lumi-server user password
+   <usuário>`.
+
+### 6. Criar a organização
+
+Opcional; veja [Comece sem organização e sem SSO](#comece-sem-organização-e-sem-sso).
+
+```sh
+docker compose -f deploy/compose.org.yaml exec server /lumi-server org create \
+  --name "Empresa" --slug empresa --owner <admin> [--owner <outro>] \
+  [--retention-days 365] [--default-role member|guest]
+docker compose -f deploy/compose.org.yaml exec server /lumi-server org show
+```
+
+Pelo menos um `--owner` (um usuário que já existe) é obrigatório. Daí em diante toda conta
+local ativa tem um papel na organização, os grupos, concessões e pastas restritas passam a
+valer, e a retenção da auditoria passa a ser a da organização. Grupos, concessões e
+pastas se gerenciam pelo painel e pela API de administração (`docs/SPEC-ENTERPRISE.md`
+seções 3 a 8 e 15).
+
+### 7. SSO (OIDC e GitHub)
+
+SSO não precisa de organização, mas precisa de `LUMI_SECRET_KEY` (sem ela, salvar um
+provedor responde `409 secret_key_missing`). Os provedores são configurados **só pela API
+de administração**, por um administrador com step-up; não há variável por provedor, e o
+painel ainda não tem a tela de criação.
+
+1. No IdP (Entra, Google, Keycloak, Authentik ou outro OIDC), cadastre um cliente
+   confidencial com o endereço de retorno
+   `<LUMI_PUBLIC_BASE_URL>/api/auth/sso/<id do provedor>/callback`. O `<id>` só existe
+   depois de criar o provedor: crie com um valor provisório e corrija no IdP depois.
+2. Entre como administrador, dê o step-up e crie o provedor (de uma máquina que alcance a
+   rede do compose; a API de administração não tem porta publicada):
+   ```sh
+   # função auxiliar: roda o curl numa rede do compose (o nome é <projeto>_lumi)
+   c() { docker run --rm -i --network lumi-org_lumi curlimages/curl -fsS \
+         -H 'Content-Type: application/json' "$@"; }
+   # sessão de administrador (lps_, 12 h); copie o campo "token" da resposta
+   c -d '{"username":"<admin>","password":"<senha>"}' http://server:8081/admin/v1/session
+   LPS=lps_…
+   c -H "Authorization: Bearer $LPS" -d '{"password":"<senha>"}' \
+     http://server:8081/admin/v1/step-up                     # vale 5 min
+   c -H "Authorization: Bearer $LPS" http://server:8081/admin/v1/providers -d '{
+       "slug":"empresa-sso","display_name":"Entrar com a Empresa","kind":"oidc",
+       "issuer":"https://idp.empresa.example/realms/empresa",
+       "client_id":"…","client_secret":"…","enabled":true,
+       "config":{"vendor":"keycloak","allowed_email_domains":["empresa.example"],
+                 "jit":true,"default_org_role":"member"}}'
+   ```
+   Os campos de `config` e as regras (por exemplo, `jit: true` exige uma restrição como
+   `hosted_domain`, `allowed_tenants`, `allowed_orgs` ou `allowed_email_domains`, senão
+   `422 jit_needs_restriction`) estão em `docs/SPEC-ENTERPRISE.md` seção 9.1, e as
+   particularidades de Entra, Google e Keycloak na 9.6.
+3. IdP em rede privada: ponha o CIDR dele em `LUMI_SSO_ALLOWED_CIDRS`; caso contrário a
+   descoberta e a JWKS são recusadas (só https e só endereços públicos).
+4. Teste com uma conta de teste antes de mudar qualquer política. `GET
+   /api/auth/sso/providers` lista os provedores ativos para as telas de login.
+5. **Política de senha** (`lumi-server policy show`, `policy set password_login
+   enabled|admin_only|disabled`): só tire de `enabled` depois de dois administradores
+   terem identidade vinculada a um provedor ativo; o servidor recusa antes disso. O
+   caminho de emergência fica no terminal do host: `lumi-server policy set password_login
+   enabled`, `lumi-server user password <usuário>` e `lumi-server user mfa-reset
+   <usuário>`.
+6. Rotação da chave dos segredos: defina a nova `LUMI_SECRET_KEY`, ponha a antiga em
+   `LUMI_SECRET_KEY_PREVIOUS`, reinicie, rode `lumi-server secrets rotate`, remova a
+   antiga.
+
+### 8. Backups diários e o ensaio de restauração
+
+Um backup completo tem **três** partes. Falta uma, a restauração é parcial.
+
+| Parte | Como | Por quê |
+|---|---|---|
+| Postgres | `pg_dump -Fc` | contas, papéis, auditoria, estado Yjs, provedores |
+| Diretório das vaults (`LUMI_ROOT`) | `tar` do volume `vaults` | os markdown são a fonte da verdade |
+| Chave `LUMI_SECRET_KEY` | cópia do arquivo, **guardada em outro lugar** (cofre de segredos da empresa), nunca junto do dump | sem ela os segredos dos provedores e as sementes TOTP do dump não abrem; junto do dump, quem roubar o backup abre tudo |
+
+Backup (um `cron` diário no host; o `backup` do `compose.prod.yaml`, com perfil `ops`, faz
+as duas primeiras partes e guarda os 7 últimos):
+
+```sh
+cd <checkout> && F=deploy/compose.org.yaml
+docker compose -f $F --profile ops run --rm backup     # db-AAAAMMDD-HHMMSS.dump + vaults-….tar.gz
+# copie o volume `backups` para fora do host (outro disco, outro site, versionado)
+```
+
+Mantenha cópias fora do host que guarda os dados e teste a leitura delas. Os dumps contêm
+dados pessoais: cifre-os em repouso e aplique a mesma retenção que a política de LGPD da
+empresa (o apagamento de um usuário **não** apaga o que já está em backup; decida e
+documente o prazo).
+
+**Ensaio de restauração** (a cada trimestre e depois de toda mudança de versão
+principal), num projeto separado, sem tocar na produção:
+
+```sh
+F=deploy/compose.org.yaml
+docker compose -p lumi-drill -f $F up -d postgres
+docker compose -p lumi-drill -f $F --profile ops run --rm --entrypoint sh backup -c \
+  'pg_restore -h postgres -U lumi -d lumi --clean --if-exists /backups/db-AAAAMMDD-HHMMSS.dump'
+docker run --rm -v lumi-drill_vaults:/vaults -v lumi-drill_backups:/backups:ro alpine:3.24.4 \
+  sh -c 'tar -C /vaults -xzf /backups/vaults-AAAAMMDD-HHMMSS.tar.gz'
+# suba o servidor com a chave guardada à parte e confira:
+docker compose -p lumi-drill -f $F up -d server
+docker compose -p lumi-drill -f $F exec server /lumi-server status
+docker compose -p lumi-drill -f $F exec server /lumi-server user list
+# entre num livro de teste, abra uma nota e, se houver SSO, o login pelo provedor
+docker compose -p lumi-drill -f $F down -v        # apague o ensaio
+```
+
+Registre a data, o dump usado e quanto tempo levou. Um backup que nunca foi restaurado
+não é um backup. (O restore do volume `backups` para o projeto de ensaio exige copiar os
+arquivos para `lumi-drill_backups`; os nomes dos volumes seguem o nome do projeto.)
+
+### 9. Federação entre dois sites
+
+Dois servidores lumi (por exemplo, a matriz e uma filial) podem compartilhar livros. Cada
+livro tem um servidor de origem; o outro lado mantém uma réplica ou um espelho somente
+leitura (`docs/SPEC-ESPELHO-SELADO.md`).
+
+1. Cada lado tem `LUMI_PUBLIC_BASE_URL` com a sua URL pública **https**: é a identidade
+   dele. `GET /api/federation/identity` devolve o nome e a chave pública para conferir.
+2. Os dois lados precisam se alcançar por https. A federação recusa, por padrão,
+   endereços privados e http (proteção contra SSRF). Entre sites ligados por rede privada
+   ou VPN, liste a sub-rede do outro em `LUMI_FEDERATION_ALLOWED_CIDRS` (por exemplo
+   `10.20.0.0/16`), de cada lado. `LUMI_FEDERATION_ALLOW_HTTP` existe só para
+   desenvolvimento; não use em produção.
+3. Quem entra em livros remotos é um usuário listado em `LUMI_FEDERATION_OPERATORS`
+   (padrão: o admin do primeiro boot).
+4. Na origem, quem tem a capacidade `vault.federate` cria o convite:
+   `POST /api/vaults/<livro>/federation-invites` (corpo `{"mode":"mirror"}` para um
+   espelho; sem `mode`, uma réplica). No outro servidor, o operador entra com `POST /api/federation/join
+   {"home_url","token","mode"?}`.
+5. Acompanhe e controle pelo terminal: `lumi-server federation list|status <id>|pause
+   <id>|resume <id>|revoke <id>`. Revogar é imediato; o que o espelho faz com a cópia
+   depois (`keep` ou `purge`) é definido no convite.
+6. Com a organização, servidores parceiros podem ser aprovados uma vez, comparando as
+   impressões digitais da chave por outro canal (`docs/SPEC-ENTERPRISE.md` seção 14); sem
+   isso, o vínculo exige o operador.
+7. Não abra a federação só para o proxy: o endpoint `/api/federation/*` e o WebSocket de
+   retransmissão passam pela mesma API pública.
+
+### 10. Monitoramento
+
+- Vivacidade e prontidão: `GET /healthz` (o processo responde) e `GET /readyz` (o
+  banco responde, `503` caso contrário). Aponte a verificação do proxy e do monitor externo
+  para elas, via `https://lumi-api…`.
+- `lumi-server status [--json]` (dentro do contêiner): versão, esquema e migrações
+  pendentes, usuários, sessões, conexões, latência do banco. Os mesmos números estão na
+  API de administração (`GET /admin/v1/status`).
+- Métricas Prometheus: opcionais. `LUMI_METRICS_ADDR=127.0.0.1:9090` liga o `/metrics`
+  (federação, espelhos e leitura pública; `server/docs/ADMIN.md`). A rota **não tem
+  autenticação**: mantenha em loopback e colete com um agente que divida a rede do
+  contêiner do servidor (`network_mode: service:server`), nunca publique a porta.
+  `LUMI_METRICS_VAULT_LABELS=true` acrescenta um rótulo por livro; deixe desligado, se não
+  precisar, para o id dos livros não sair do processo.
+- Alertas que valem a pena: `readyz` falhando por mais de 1 minuto; disco do volume das
+  vaults e do Postgres acima de 80 %; falha do backup do dia (ou arquivo mais novo com
+  mais de 26 h); certificado do proxy a menos de 14 dias de vencer; `lumi_mirror_*` com
+  atraso crescente, se usar espelhos; picos de `admin.login_failed` na auditoria.
+- Logs: JSON em stdout (`docker compose logs server`), com rotação no driver
+  `json-file`. Códigos, tokens e senhas não são registrados.
+
+### 11. Atualizações por versão fixada, com backup antes
+
+Nunca atualize por `main`. A cada versão:
+
+1. Leia as notas da versão (GitHub/Gitea) e a seção de migrações. Sem exceção, faça o
+   [backup](#8-backups-diários-e-o-ensaio-de-restauração) **antes** e confirme que o
+   arquivo existe.
+2. Troque a versão fixada e reconstrua:
+   ```sh
+   git fetch --tags && git checkout vX.Y.Z && git submodule update --init --recursive
+   docker compose -f deploy/compose.org.yaml build --pull
+   docker compose -f deploy/compose.org.yaml up -d      # o migrate roda antes do servidor
+   ```
+3. Confira `readyz`, `lumi-server version` e `lumi-server status` (esquema sem migração
+   pendente), e abra um livro e uma nota. Servidor e clientes têm que ser de versões que
+   as notas dizem ser compatíveis; atualize os clientes (apps, TUI) junto.
+4. **Reverter**: as migrações não voltam sozinhas. Se a versão nova aplicou uma migração
+   incompatível, pare o servidor, restaure o dump anterior (ensaio da seção 8), faça o
+   checkout da versão antiga e suba de novo. Por isso o backup vem antes.
+
+### 12. Comece sem organização e sem SSO
+
+O caminho mais curto para um piloto:
+
+1. Suba só o necessário: Postgres, servidor, web e proxy; sem `LUMI_SECRET_KEY`, sem
+   organização, sem provedor, sem painel. Contas por convite, senha local.
+2. Um servidor assim se comporta exatamente como um lumi sem recursos de empresa
+   (`docs/SPEC-ENTERPRISE.md` seção 2): nenhum campo novo nas respostas.
+3. Depois, **em qualquer ordem e sem migrar nada**:
+   - o painel (`admin`) e a API de administração (`LUMI_ADMIN_ADDR`);
+   - uma `LUMI_SECRET_KEY` (guarde-a já no cofre; entra no backup);
+   - SSO ([seção 7](#7-sso-oidc-e-github)); contas existentes se vinculam pelo e-mail
+     confirmado com a senha, ou o administrador as vincula antes;
+   - MFA (`LUMI_MFA_POLICY`, precisa da chave);
+   - a organização ([seção 6](#6-criar-a-organização)): as contas já existentes ganham
+     um papel (`member`, ou o `--default-role`), os livros existentes viram `standard`;
+   - federação ([seção 9](#9-federação-entre-dois-sites)).
+4. Cada passo é pelo terminal ou pela API de administração e fica na auditoria.
+
+Itens que este guia não cobre: alta disponibilidade (o servidor é um processo único com
+um Postgres), SAML (reservado na spec, ainda não existe) e a troca de token para backends
+(`docs/INTEGRATION.md`, chega na v0.5.0).
