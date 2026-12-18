@@ -518,6 +518,7 @@ Accepting (`<CR>`, `a`) or a hunk (`s`) is ONE minimal ranged edit list in one t
 | — | Nova nota a partir de modelo… | `template.new` (`Space n t`; SPEC-TEMPLATES §6.2) |
 | — | Inserir modelo… | `template.insert` (`Space i t`, editor) |
 | — | Transformar tarefa em nota | `task.promote` (`Space t n`, editor; the agenda, Início and calendar item menus say "Transformar em nota") |
+| — | Issue: vincular link externo | `link.item.add` on the issue in the panel or pane (SPEC-PROJECTS §3.4); palette only, no default key outside the `links` row. The TUI has the palette entry; the Mac's is not wired yet |
 | — | Pastas e modelos (regras de pasta) | book settings → Pastas (SPEC-TEMPLATES §3) |
 | — | Aprovar login de dispositivo (Mac only) | `device.approve`: palette-only, no default key (Apple palette entry `device-approve`; also the deep link `lumi://device?code=<user_code>[&server=<url>]`). Opens the approval sheet of SPEC-ENTERPRISE §11.7: focus starts on Recusar, `Return` acts on the focused button only, Aprovar is never the default action. In `bindings.json` `commands` with no row |
 
@@ -771,6 +772,11 @@ All rows are `change: parity` in the data (`changes_for` = the clients that have
 | `<CR>` / `e` (row `field`) | Pn | `prop.edit` (= `project.item.edit` on a field row): opens the row's typed editor; a checkbox toggles (SPEC-PROPRIEDADES §9) | editar propriedade | all (`change: PROPS`) |
 | `a` (row `field`) | Pn | `prop.add`: key box with suggestions, then that key's typed editor | nova propriedade | all (`change: PROPS`) |
 | `d` `d` (row `field`) | Pn | `prop.remove`: unset at once, "Desfazer" toast (`u`); `title`, `type`, `status`, `projects` refuse | remover propriedade | all (`change: PROPS`) |
+| `a` (row `link`) | Pn | `link.item.add`: the one-line paste box `<url> [title]`, `Enter` runs `issue.link.add` (SPEC-PROJECTS §3.4) | vincular link | all (`change: LINKS`, TUI report-only) |
+| `<CR>` (row `link`) | Pn | `link.item.open`: the canonical URL in the system browser, no referrer (on the `+ link` row: `link.item.add`) | abrir link | all (`change: LINKS`, TUI report-only) |
+| `y` (row `link`) | Pn | `link.item.copy`: copy the canonical URL | copiar link | all (`change: LINKS`, TUI report-only) |
+| `e` (row `link`) | Pn | `link.item.retitle`: edit the title (`issue.link.add` with `title`) | editar título do link | all (`change: LINKS`, TUI report-only) |
+| `d` `d` (row `link`) | Pn | `link.item.remove`: `issue.link.remove`, "Desfazer" toast (`u`) | remover link | all (`change: LINKS`, TUI report-only) |
 | `<Down>` / `<Up>`, `<C-n>` / `<C-p>` | PE (`editor: combobox`) | `prop.suggest.next` / `prop.suggest.prev` | sugestões | all (`change: PROPS`) |
 | `<Tab>` | PE (`combobox`) | `prop.accept`; with `multi: true` `prop.chip.add` (adds the chip, the editor stays open) | aceitar / adicionar valor | all (`change: PROPS`) |
 | `<CR>` | PE (`text`, `combobox`, `date`) | `prop.accept` (accepts and commits: one write) | aceitar | all (`change: PROPS`) |
@@ -784,7 +790,7 @@ All rows are `change: parity` in the data (`changes_for` = the clients that have
 | `<D-S-n>` | the above + X | `window.new` | nova janela | apple |
 | `<D-o>` | the above + X | `file.open` | abrir arquivo | apple |
 
-Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `books.overview`, Pn = `panel`, PE = `prop.editor` (an open property editor; `state.editor` = `text` | `combobox` | `date` | `grid`, plus `multi` and `empty`). Inside a box (`text`, `combobox`, `date`) every other printable key is text: the panel's keys never leak into an editor. In `projects2` the digits are permanent view keys `1`–`6` (SPEC-NAVEGACAO-PROJETOS §2, §4.11; amends SPEC-NAVEGACAO §2's one-release aliases); the reader's `H`/`L` stay `note.history.*` aliases of `nav.back`/`nav.forward`.
+Pj = `project`, Pj2 = `projects2`, Cal = `calendar`, Se = `settings`, BkO = `books.overview`, Pn = `panel` (`row: link` = an issue link row or the `+ link` row, SPEC-PROJECTS §3.4), PE = `prop.editor` (an open property editor; `state.editor` = `text` | `combobox` | `date` | `grid`, plus `multi` and `empty`). Inside a box (`text`, `combobox`, `date`) every other printable key is text: the panel's keys never leak into an editor. In `projects2` the digits are permanent view keys `1`–`6` (SPEC-NAVEGACAO-PROJETOS §2, §4.11; amends SPEC-NAVEGACAO §2's one-release aliases); the reader's `H`/`L` stay `note.history.*` aliases of `nav.back`/`nav.forward`.
 
 ### 4.11 Project navigation (SPEC-NAVEGACAO-PROJETOS, owner 2026-12-11)
 

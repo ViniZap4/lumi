@@ -264,7 +264,7 @@ One registry maps a **type id** to an icon on each client. The ids are the contr
 | `attachment.other` | any other file | `paperclip` | `attach` | `f016` | `.` |
 | `link.external` | http(s) link | `arrow.up.right.square` | `link-external` | `f08e` | `^` |
 | `link.note` | wikilink / note link | `link` | `link` | `f0c1` | `[` |
-| `link.commit` | issue link to a commit (SPEC-PROJECTS §3.4; the icon id ships now, the links themselves are accepted, not yet in the registry (lands with 1.12.0)) | `smallcircle.filled.circle` | `link-commit` | `f10c` | `*` |
+| `link.commit` | issue link to a commit (SPEC-PROJECTS §3.4, registry 1.12.0) | `smallcircle.filled.circle` | `link-commit` | `f10c` | `*` |
 | `link.pr` | issue link to a pull / merge request | `arrow.triangle.merge` | `link-pr` | `f126` | `>` |
 | `link.repo` | issue link to a repository | `books.vertical` | `link-repo` | `f1c0` | `R` |
 
