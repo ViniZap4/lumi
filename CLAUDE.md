@@ -51,6 +51,7 @@ Read before touching sync or books. One line each here; `.claude/rules/specs.md`
 - [`docs/SPEC-CORES-TIPOS.md`](./docs/SPEC-CORES-TIPOS.md) (**normative**): colours and styles by kind (tone names, never hex).
 - [`docs/SPEC-PROPRIEDADES.md`](./docs/SPEC-PROPRIEDADES.md) (**normative**): typed properties.
 - [`docs/SPEC-NAVEGACAO-PROJETOS.md`](./docs/SPEC-NAVEGACAO-PROJETOS.md) (**normative**): moving around a v2 project.
+- [`docs/SPEC-EVENTS.md`](./docs/SPEC-EVENTS.md): **normative** durable book events and outbound webhooks (LUMI-347): the per-book `book_events` outbox (only on books with a subscription), ids-only payloads (no `content` scope in v1), Standard Webhooks signatures with secret rotation and a ±5 min replay window, at-least-once delivery with backoff and dead letters, the SSRF destination guard, restricted folders never delivered, no `lpk_` subscriptions, the pull API, and the `spec/vectors/events` vectors.
 - [`docs/SPEC-PARTE2.md`](./docs/SPEC-PARTE2.md): part 2 UX and format contract.
 - [`docs/SPEC-LIVROS.md`](./docs/SPEC-LIVROS.md): the books model, `books.yaml`, SSE feed, sync status.
 - `server/docs/ADMIN.md` (pt-BR): admin API and `lpa_` tokens.
