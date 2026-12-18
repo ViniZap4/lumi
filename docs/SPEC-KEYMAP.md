@@ -813,22 +813,22 @@ Every row and case is `change: PNAV` with all three clients in `changes_for` unt
 | any key without a row | Pn | `refuse` (the focused zone owns its keys: `h l H L v`, digits, `]c`, `g a` never reach the board) | | N1 |
 | `<C-w> h` / `l` | Pn `zoom: true` | `refuse` (full screen: no window beside it) | | N2 |
 | `<C-w> h/j/k/l` | N `in_panel: true` + `dock` | toward the board's side `panel.focus`, else `pane.focus` (SPEC-QUADRO-VIVO §11 amended) | voltar ao quadro | N2 |
-| `j k G q h l` / `<C-n> <C-p> <C-j> <C-k>` `↓ ↑` / `<CR>` / `<Esc>` | Pk (`picker`; `query`, `row: group`) | move, end, close, fold only with an empty query (text otherwise) / always move / run, or fold on a quarter header / `picker.clear` with a query, else `palette.close` | | N1 (`v` picker), N3 (cycle picker), N5 (grouping) |
+| `j k G q h l` / `<C-n> <C-p> <C-j> <C-k>` `↓ ↑` / `<CR>` / `<Esc>` | Pk (`picker`; `query`, `row: group`) | move, end, close, fold only with an empty query (text otherwise) / always move / run, or fold on a quarter header / `picker.clear` with a query, else `palette.close` | | N1 (`v` picker), N3 (cycle picker; gating on all three, 2026-12-18), N5 (grouping) |
 | `<Esc>` | Pj2 `selection: true` / `panel: true` | `mode.escape` / `panel.close` (the ladder; never leaves the project) | limpar seleção / fechar painel | N1 |
-| `g` digits `<CR>` | Pj2 | `cycle.goto` {n} (D4; one pattern row `["g", "{n}", "<CR>"]`, `{n}` = a digit `1`–`9` then digits; `g 4 2` is pending `g42`, never a which-key prefix of its own; `Esc` or another key drops it) | ir ao ciclo | N1 (parse), N3 (jump) |
+| `g` digits `<CR>` | Pj2 | `cycle.goto` {n} (D4; one pattern row `["g", "{n}", "<CR>"]`, `{n}` = a digit `1`–`9` then digits; `g 4 2` is pending `g42`, never a which-key prefix of its own; `Esc` or another key drops it) | ir ao ciclo | N1 (parse), N3 (jump; gating on all three, 2026-12-18) |
 | `<S-Tab>` | Pj2, Pn | as `<Tab>`: `panel.toggle` / `panel.focus` | painel lateral | N2 |
 | `<C-w> l`, `<C-l>` | Pj2 `panel: true, dock: right` | `panel.focus` (D3: the panel is the window on its side) | ir ao painel | N2 |
 | `<C-w> h`, `<C-h>` | Pj2 `panel: true, dock: left` | `panel.focus` | ir ao painel | N2 |
 | `<C-w> j`, `<C-j>` | Pj2 `panel: true, dock: bottom` | `panel.focus` | ir ao painel | N2 |
 | `<C-w> h/j/k/l`, `<C-h/j/k/l>` | Pn | `pane.focus` dir; toward the body's side (`dock`) `panel.focus` | janela / voltar ao quadro | N2 |
-| `[` `c` / `]` `c` | Pj2 (outside Ciclo they open it) | `cycle.prev` / `cycle.next` {n: 1}; a count multiplies | ciclo anterior / próximo | N3 |
-| `[` `C` / `]` `C` | Pj2 | `cycle.prev` / `cycle.next` {n: 6} | 6 ciclos | N3 |
-| `g` `a` | Pj2 | `cycle.active` | ciclo ativo | N3 |
-| `c` / count + `c` | Pj2 `tab: cycle` | `cycle.pick` / `cycle.pick` {n} (= `cycle.goto` {n} without the sheet; E19; elsewhere `c` stays `issue.cycle`) | todos os ciclos | N3 |
-| `C` / `S` / `X` | Pj2 `tab: cycle` | `cycle.new` / `cycle.start` / `cycle.close` (E19) | novo / iniciar / fechar ciclo | N3 |
-| `L` `>` / `H` `<` | Pj2 `tab: cycle` | `cycle.plan` dir=in / out | planejar / devolver | N3 |
-| `J` `K` `x` `t` | Pj2 `tab: cycle` | `board.card.move` down / up, `card.advance`, `issue.type` | | N3 |
-| `h` / `l` / `t` | Pj2 `tab: reports` | `project.chart.prev` / `.next` / `project.chart.table` | gráfico / tabela | N3 |
+| `[` `c` / `]` `c` | Pj2 (outside Ciclo they open it) | `cycle.prev` / `cycle.next` {n: 1}; a count multiplies | ciclo anterior / próximo | N3 (gating on all three, 2026-12-18) |
+| `[` `C` / `]` `C` | Pj2 | `cycle.prev` / `cycle.next` {n: 6} | 6 ciclos | N3 (gating on all three, 2026-12-18) |
+| `g` `a` | Pj2 | `cycle.active` | ciclo ativo | N3 (gating on all three, 2026-12-18) |
+| `c` / count + `c` | Pj2 `tab: cycle` | `cycle.pick` / `cycle.pick` {n} (= `cycle.goto` {n} without the sheet; E19; elsewhere `c` stays `issue.cycle`) | todos os ciclos | N3 (gating on all three, 2026-12-18) |
+| `C` / `S` / `X` | Pj2 `tab: cycle` | `cycle.new` / `cycle.start` / `cycle.close` (E19) | novo / iniciar / fechar ciclo | N3 (gating on all three, 2026-12-18) |
+| `L` `>` / `H` `<` | Pj2 `tab: cycle` | `cycle.plan` dir=in / out | planejar / devolver | N3 (gating on all three, 2026-12-18) |
+| `J` `K` `x` `t` | Pj2 `tab: cycle` | `board.card.move` down / up, `card.advance`, `issue.type` | | N3 (gating on all three, 2026-12-18) |
+| `h` / `l` / `t` | Pj2 `tab: reports` | `project.chart.prev` / `.next` / `project.chart.table` | gráfico / tabela | N3 (gating on all three, 2026-12-18) |
 | `s` `g` | Pj2 | `project.group` {pick: true} (the grouping picker) | agrupar… | N5 (gating on all three, 2026-12-17) |
 | `s` `s` | Pj2 | `project.filter.save` | salvar filtro como padrão | N5 (gating on all three, 2026-12-17) |
 | `h` / `l` | Pj2 `tab: list` | `project.fold` close / open | dobrar / abrir grupo | N5 (gating on all three, 2026-12-17) |

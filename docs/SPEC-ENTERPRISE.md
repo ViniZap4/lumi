@@ -112,6 +112,8 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 - **R11 Intent through a backend**: lumi cannot tell what the person asked the backend to do, only that the provider vouched for them recently (§9.12.7 analysis).
 - **R12 Rotation route timing and store errors** (E6, §14.4). A rotation notice for a known peer takes measurably longer than one for an unknown URL, and only a known peer can see a `500` when the trust store fails; status and body never differ.
 - **R13 Delete-only edits on a hidden note** (E6, §14.5). A follower parks only edits that add items; a local edit that only deleted text in a note home then hides is lost.
+- **R14 Pasted attachments at open paths** (E10, §14.8.1). The default paste folder `attachments/` is shared by the book, so an image pasted into a restricted note is readable by every book member through `GET …/files` (the local rule is by path). Federation narrows it by reference; locally, clients SHOULD paste into an `attachments/` folder under the note's restricted folder.
+- **R15 Peer backups of erased attachments** (E10, §14.8.6). Home proves a delete was sent and acknowledged, not that it left a peer's backups.
 - **R9 Very long offline edits.** A client offline for longer than tombstone retention (30 days) gets `410 resync_required` and cannot tell a hidden note from a deleted one; its unsent edits may become a conflict copy. The copy holds only text that client already had (R4).
 
 ---
@@ -1104,6 +1106,196 @@ Server `internal/federation` unless noted; rounds are the Opus review rounds, in
 - Also: `TestFed_TrustPinnedKey`, `TestFed_RotationNeedsOldKeySignature`, `TestFed_RemoteGroupOnlyFromItsPeer`, `TestFed_RevokedPeerCutWithin5s`, `TestFed_RestrictedNeverSentToUnentitledPeer`, `TestFed_MirrorResumeNeverAnnouncesRestricted`, `TestTrustStore_RoundTripAndHiddenTombstone` (`internal/storage/pg`: trust, held folders, parked deltas, tombstone path).
 - Production hotfixes before E6 (E5 semantics): `TestFed_MirrorResumeNeverAnnouncesRestricted` (resume leak) and `TestFed_E5RestrictedDeleteNeverOnAnyLink` (a restricted delete went to every link; server `284c5dc`). E6 supersedes the latter with `TestFed_RestrictedDeleteOnlyToCarryingLinks`.
 
+### 14.8 Attachments (LUMI-348, wave E10, normative)
+
+- Status: **normative**, written 2026-12-18, not built (§20). It adds attachments to replica and mirror links. Publish mirrors stay out (§14.8.12, E10c).
+- **Today, as built:** the relay (`server/internal/federation`, protocol 3, frames 1–12) carries only notes: their CRDT state, metadata, frontmatter, control state, hides and deletes. No frame names a file. `internal/files` serves `attachments/` and every other allow-listed file from its own book directory only (SPEC.md "Files (attachments v1)", "Not in v1"; `SPEC-ESPELHO-SELADO` §A5). So a replica or mirror shows a broken image or file for every embed whose file lives at home.
+- Terms used here: an **attachment** is an allow-listed file of the book (SPEC.md "Files", the allowlist of `internal/files/allowlist.go`). **Home** is the server that holds the book; the **follower** holds the replica or mirror. The **sender** is the side that has the bytes and the **receiver** is the side that fetches them: home and follower respectively in E10a, either side from E10b.
+
+#### 14.8.1 What may travel on a link
+
+For a link `L`, home computes the **eligible set** `E(L)`: the attachment paths `L` may carry. A path `p` holding a file with hash `h` is in `E(L)` only if **all** of these hold:
+
+1. **Proto and switch.** The peer advertised relay protocol **4** (§14.8.3) and the link's `files` switch is on (§14.8.9). Below protocol 4, **no** attachment travels, as today.
+2. **Type.** `p` passes `files.ValidatePath` and has an allow-listed extension. Notes (`.md`, `.canvas`), hidden paths and anything under a dot directory never travel.
+3. **Folder level.** `carries(p)` holds: the same level rule as notes (§14.3, §14.5), applied to the attachment's own path. An attachment under a restricted folder that no subject of the peer may read never travels (§8.5), whatever references it.
+4. **Referenced by a carried note.** At least one note that `L` carries (`carries(note.path)`, not hidden on `L`, not deleted) references `p`:
+   - Links and embeds in the body: wikilinks and `![[…]]` resolve by the shared shortest-path rule (`spec/vectors/links`). Markdown links and images `![](…)` resolve exactly, relative to the note's folder, with a leading `/` meaning the book root (SPEC-LFM §3.7).
+   - Frontmatter string values (and list items) that resolve the same way to an attachment path.
+   - External URLs, `lumi://` links and targets that resolve to no allow-listed file never count.
+   - A file that no carried note references (an orphan) never travels. Neither does a file referenced only by notes the peer cannot see, even at an open path. This is narrower than the local rule (§8.5 gives files the path rule only) on purpose: the default paste folder `attachments/` is shared by the whole book, so a screenshot pasted into a restricted note usually lands at an open path (R14).
+5. **Not sealed.** The book is not sealed. Sealed books carry ciphertext only (`SPEC-ESPELHO-SELADO` §B11). E10 sends no file frame on a sealed link.
+
+On the follower, held folders (§14.5) add a rule: the follower **does not fetch** a new attachment under a held folder until the folder settles. One it already holds stays enforced with the held allow-list, and settling removes the ones home did not list (§14.8.6).
+
+Home keeps the raw link targets of each note (`note_attachment_refs`, §14.8.10). It refreshes them whenever it writes the note to disk, on the same debounce as the disk write. It resolves them against the book's current file list each time it computes `E(L)`, so a file that appears later resolves without a note edit. The reference rule and the resolver are specified by data in `spec/vectors/fedfiles` (§14.8.11).
+
+#### 14.8.2 Transport: receiver-driven frames on the relay socket (decision D2)
+
+Bytes move as **frames on the existing authenticated relay WebSocket**. The receiver asks for each range it wants and the sender answers in chunks. There is no new HTTP route and no bearer capability.
+
+Why this transport and not an HTTP pull with a short-lived capability:
+
+- **Security first.**
+  - The relay socket is already authenticated: an Ed25519 signature over a single-use nonce at the upgrade, the active link row and the trust checks. It already carries per-frame attribution (v3 header) and per-frame checks.
+  - Frames add no anonymous or bearer-authenticated surface. No URL-borne token can leak through logs, proxies or `Referer`, and no route needs its own rate limit or no-oracle analysis like §14.4.
+  - Revocation is unchanged: closing the session within 5 s (§14.4) also ends every transfer, with no outstanding capabilities to expire.
+  - Eligibility is re-checked at **every** range request against the session's current folder snapshot, so an ACL change between the offer and the fetch takes effect at once.
+- **Performance second.**
+  - Chunks are small (64 KiB) and the session writer always sends pending note, control, hide and delete frames before the next chunk. A live keystroke therefore waits behind at most one chunk.
+  - Receiver-driven ranges give flow control and resume for free.
+  - The cost is one TCP stream shared with notes, so there is no parallel-connection throughput. That is accepted: attachments are at most `LUMI_MAX_FILE_MB` (default 25 MiB).
+  - If the PERF-BUDGETS server live path regresses under measurement, a later wave MAY open a second relay socket for files with the **same** challenge authentication. That change does not alter the frames.
+
+#### 14.8.3 Frames (relay protocol 4)
+
+`RelayProtoVersion` becomes 4. A side sends frames 13–19 only to a peer that advertised 4, and only while the link's `files` switch is on. A peer at 3 or below sees no change. Encoding is lib0 varints, as for frames 1–12. `fileMeta := varBytes(path) varBytes(sha256 as 32 raw bytes) varUint(size)`.
+
+| # | Frame | Direction (E10a) | Body | Rule |
+|---|---|---|---|---|
+| 13 | `fileManifest` | home → follower | `varUint(n) n×fileMeta varUint(more)` | Exactly `E(L)` at the opening. Sent after the control document and the note manifest, in pages of at most 5 000 entries (`more` = 1 on every page but the last), at most 200 000 entries in all. A resumed mirror gets it too: the files have no resume point. |
+| 14 | `fileAnnounce` | home → follower | `fileMeta` | A path entered `E(L)`, or its file changed (a new `sha256`). |
+| 15 | `fileRemove` | home → follower | `varBytes(path) varUint(reason)` | `reason` 1 `deleted` (the file is gone at home) or 2 `hidden` (it left `E(L)`). |
+| 16 | `blobWant` | follower → home | `varBytes(path) sha256 varUint(offset) varUint(length)` | `length` ≤ 4 MiB. At most 2 paths in flight per link. |
+| 17 | `blobChunk` | home → follower | `varBytes(path) sha256 varUint(offset) varBytes(data)` | `data` ≤ 64 KiB; the chunks of one want arrive in order. |
+| 18 | `blobNack` | home → follower | `varBytes(path) sha256 varUint(code) [varUint(retry_after_ms)]` | `code` 1 `unavailable`, 2 `busy` (with `retry_after_ms`). |
+| 19 | `fileAck` | follower → home | `varBytes(path) sha256 varUint(state) [varUint(cause)]` | `state` 1 `present`, 2 `removed`, 3 `skipped` with `cause` (§14.8.8). |
+
+- **No oracle.** Home answers a `blobWant` only when `path` is in `E(L)` **now** and the file at `path` hashes to `sha256` now. Every other case gets the same `unavailable`: an unknown path, a path not carried, a hidden path, a changed or deleted file.
+- **Unannounced wants.** A want for a `(path, sha256)` that home never announced on this link is also counted as `federation.peer_denied` cause `file`, at most one audit row per link per minute. So a follower cannot probe home for content by hash.
+- **Recovery after `unavailable`.** The follower drops its partial for that pair. If the file changed, a new `fileAnnounce` follows.
+- **Bounds.** Every frame passes the existing caps: `maxRelayMessageBytes`, path ≤ 4096 bytes and the ID caps. A malformed file frame closes the link like any malformed frame.
+
+#### 14.8.4 Integrity, dedupe, resume
+
+- **Integrity.** The receiver writes each chunk to a partial file **outside** the book directory: `<server data dir>/fed-partial/<federation id>/<sha256>.part`, mode 0600, never listed and never served. When the last byte arrives it checks, in this order:
+  1. the size equals the announced `size`;
+  2. the SHA-256 of the whole file equals the announced hash;
+  3. the receiver's **own** allowlist accepts the extension and `files.SniffMatches` accepts the first bytes;
+  4. the scan hook passes, if one is configured (§14.8.7).
+
+  Only then does it move the file into the book through the same path as `files.Service.Put`: `ValidatePath`, `SafeJoin`, the resolved-parent check, a temp file `.lumi-upload-*` in the destination directory and one rename. It logs the write at a vault seq with `RecordFile`. Followers' clients therefore see it in `/changes` `files` and as `vault.head` with no client change. A failed check discards the partial and sends `fileAck skipped`. An integrity failure is retried at most 3 times with backoff, then left as skipped until the file changes at home (a new hash). Every failure is audited (§14.8.8).
+- **Content addressing and dedupe.** The receiver MAY satisfy an announce without a transfer by copying bytes it already holds with the same `sha256`, but only bytes it **received or sent on this same link** (rows of `federation_file_links`, §14.8.10). It never dedupes against other books, other links or replica-own files. Otherwise the presence or absence of a `blobWant` would tell the sender whether the receiver already holds some content, a cross-boundary confirmation oracle. A dedupe copy is a copy (a reflink where the filesystem has one), never a hard link: the book directory is the user's and an external editor must not change two files at once. A rename at home (a put at the new path and a delete of the old one, §14.8.5) therefore costs no transfer.
+- **Resume.** A partial survives reconnects and restarts for 24 h. On reopening, the receiver asks from the partial's length, re-hashing the partial from disk. A partial older than 24 h, or one whose path left the manifest, is deleted. Partials are part of the link's state for sever and erasure (§14.8.5, §14.8.6).
+- **Conflicts on the follower.** When the follower already holds, at the same path, a file it did not receive on this link (a replica-own file) with another hash, home's file wins the path. The replica's file is first renamed to `<stem> (conflito offline).<ext>`, logged as a put and a delete. The suffix is the existing conflict-copy name and is never translated: it is file content. It is never deleted.
+
+#### 14.8.5 Lifecycle
+
+- **Put and change at home.** Home announces the file to every link whose `E(L)` gains the path or sees a new hash.
+- **Delete at home.** Home sends `fileRemove deleted` to every link that holds the path, read from the `out` rows of `federation_file_links`. The row stays in state `removing` until `fileAck removed` arrives. A link that is offline gets the delete at its next opening: the receiver removes every file it holds from this link that the manifest does not list. A delete reaches only links that held the path, as with restricted notes (§14.5): a peer that never held a file never learns its path.
+- **Reference removed.** When the last carried note that references a path stops doing so (an embed deleted, the note deleted), the path leaves `E(L)` **lazily**: at the next opening, or at the hourly reconciliation tick, whichever comes first. This avoids a removal and a refetch on every edit and undo. Losses caused by **access** are never lazy; see the next item.
+- **Reach changes (rules, ACLs, hides).** When `pushControl` (§14.5) changes what a peer may see, home computes `E(L)` before and after the change:
+  - every path that leaves `E(L)` because of a folder level, or because its only referencing notes are being hidden on `L`, gets `fileRemove hidden` **before** the new control document, in the same ordering as note hides;
+  - paths gained are announced after the document.
+
+  If home cannot compute the new set, it closes the link, as for notes. This covers a rule created over existing attachments, a rule widened by a folder rename, an ACL row removed, a group change and a move of a referencing note into a restricted folder.
+- **Rename and move.** The files API has no move: a rename is a put at the new path plus a delete of the old one, and travels as such, deduped (§14.8.4). A move into a restricted folder the peer cannot read is a `fileRemove hidden` for the old path and nothing for the new one. `POST …/folders/rename` still refuses a move of attachments under a restricted rule (`409 folder_has_files`, §8.9).
+- **Follower held folders.** Held attachments stay enforced with the folder's last allow-list (§8.5 files row). They are settled with the notes after the full listing, which now means the note manifest **and** the last `fileManifest` page. Received files under a held folder that home did not list are deleted. A deletion that fails keeps the folder held.
+- **Sever** (unlink, home's revoke notice, trust revoke, CLI promote; §14.4).
+  - The follower deletes, from disk, every file it received on the link under a folder of home's last signed document (held folders included), and every partial of the link.
+  - Files outside those folders stay, as notes on a kept replica do: they become the replica's own. Their `federation_file_links` rows are dropped, so no later sweep touches them.
+  - Nothing is parked for files.
+  - The boot and trust-monitor sweep (§14.4) retries a sever whose file purge did not complete. `sever_hidden_at` is set only once both notes and files are done.
+- **Pause and expiry.** A paused or expired trust pauses transfers. Partials are kept within their 24 h.
+- **Key rotation** (§14.4) changes nothing for files. Transfers belong to the session; after a reconnect under the new key they resume from the partials. A file holds no key material.
+- **Mirrors.** A mirror receives files as a replica does, clamped to read. Its integrity pass (`SPEC-ESPELHO-SELADO` §A7) also compares each received file's `sha256` with home's manifest and refetches the ones that differ, audited `mirror.integrity` with counts only.
+
+#### 14.8.6 LGPD: erasure reaches peers
+
+- Every removal of an attachment at home reaches every link that held it, and is tracked until the peer acknowledges it (`fileAck removed`). This covers a `DELETE …/files/*path`, a book deletion, a personal book erased with its owner (SPEC-ADMIN §2.9) and any operator purge.
+- On the receiver, removal means: the file is unlinked from the book directory and its partial deleted, its `federation_file_links` row deleted, and its `vault_files` delete row written so clients drop cached bytes. There is no trash for received files.
+- The erasure SLA check (`CheckErasureSLA`, `SPEC-ESPELHO-SELADO`) extends to **every** link mode for files. A link with a `removing` row older than the SLA (`DefaultErasureSLA`) is audited `federation.erasure_lagging` with `pending_file_deletes`, at most once per link per day, and shows in the panel's health.
+- Book deletion at home first sends `fileRemove deleted` for every held path on live links, then the revoke notice (sever). A peer that gets only the notice purges the restricted files (§14.8.5) and keeps the open ones as its own, the same as notes (R7).
+- Accepted residual **R15**: a peer's backups and a copy a peer's user already downloaded are outside home's reach (R4, R7). Home can prove the delete was sent and acknowledged, not that it reached a backup.
+- Data subject export (`/api/users/me/export`) holds no attachments, as today.
+
+#### 14.8.7 Safety
+
+- **SSRF does not apply.** Bytes move only over the relay socket to a peer whose URL was validated at link time (`NetPolicy`, `netguard`). No frame carries a URL and the receiver never fetches one. This section adds no outbound request.
+- **Type pinning.** The receiver ignores any type the sender implies. The served `Content-Type` comes only from the receiver's allowlist by extension, and the bytes must pass `SniffMatches` before they land. A frame naming a path that is not allow-listed on the receiver (SVG, HTML, a script, an executable, a note) is never stored: `fileAck skipped` cause `type`.
+- **Serving.** Received files are ordinary book files served by `GET …/files/*path` with SPEC.md's headers: the exact type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Content-Disposition: inline`, `Cache-Control: private, no-cache`. A PDF that carries script runs in no origin with privileges, as for local uploads.
+- **Paths.** The receiver validates every path itself (`ValidatePath`, `SafeJoin`, no symlinked leaf, no dot directory) and never trusts the sender's validation. A refused path is `federation.peer_denied` cause `file`.
+- **Size.** The receiver refuses an announced size above its own `LUMI_MAX_FILE_MB` (`fileAck skipped` cause `too_large`, no transfer). A chunk past the announced size discards the partial (cause `integrity`).
+- **Scan hook (optional, operator).** `LUMI_FILE_SCAN_CMD` is an absolute path to an executable. It runs without a shell, with an empty environment, the partial's path as its only argument, a 60 s timeout and at most 2 at a time.
+  - Exit 0 means clean.
+  - Exit 1 means rejected: the partial is deleted, `fileAck skipped` cause `scan`, audited.
+  - Anything else (an error or a timeout) keeps the file out and retries with backoff for up to 24 h. The hook fails closed.
+
+  Unset, nothing is scanned. Boot refuses a relative path or a file that is not executable. E10 applies the hook to files received from peers. Local uploads MAY adopt it later, under the same variable.
+
+#### 14.8.8 Limits, quotas and causes
+
+| Limit | Default | Where |
+|---|---|---|
+| File size | receiver's `LUMI_MAX_FILE_MB` (25) | announce checked before any transfer |
+| Chunk / want | 64 KiB / 4 MiB | §14.8.3 |
+| In flight | receiver: 2 paths per link; sender: 4 wants per link, 16 per server | over the limit the sender answers `busy` |
+| Rate (sender) | 32 MiB/s per server (`LUMI_FEDERATION_FILE_MBPS`), at most a quarter of it per link | token bucket; note frames are never charged |
+| Quota (receiver, per link) | 10 GiB (`LUMI_FEDERATION_FILE_QUOTA_MB`), overridden per peer by `trusted_servers.file_quota_mb` | the sum of `size` of the link's `present` `in` rows; over it, new files are skipped (`quota`) |
+| Partial lifetime | 24 h | §14.8.4 |
+
+- Skip causes (`fileAck`): `too_large`, `quota`, `type`, `integrity`, `scan`, `path`. The sender counts them per link for health. The receiver shows a skipped file as missing (`404`, as today). Clients already render a missing attachment; no new client state is required in E10.
+
+#### 14.8.9 Capabilities, routes, admin and errors
+
+- **No new user capability.**
+  - Followers' users read received files with `note.read` and their folder level (§8.5 files row, enforced with home's rules from the control document).
+  - E10b uploads use the existing `note.create`, `note.edit` and `note.delete` of the acting remote user, bounded by the link and trust ceilings (§14.8.12).
+- **Per-link switch.** `vault_federations.files` (boolean, default on; decision D3). `PATCH /api/vaults/:vault/federations/:id {"files": bool}` needs `vault.federate` and a session (never `lpk_`). Errors: `400 invalid_body`, `403 forbidden`, `404 not_found`. It is audited `federation.files_set {federation_id, files}`. Turning the switch off removes nothing already received; it only stops new frames. To purge, unlink.
+- **Admin.**
+  - `PATCH /admin/v1/trusted-servers/{id}` accepts `file_quota_mb` (null = the server default; 0 = no files from this peer). This is not an access change, so it needs no step-up. It is audited `federation.trust.update`.
+  - `GET /admin/v1/federation/health` adds per link: files and bytes in and out, pending fetches, `removing` count, skipped by cause and quota used.
+- **Audit (new actions):**
+  - `federation.file_rejected {peer_url, cause, sha256_prefix, size}`: integrity, scan, type and path failures. `sha256_prefix` is the first 12 hex characters.
+  - `federation.file_quota {peer_url, used_bytes, quota_bytes}`, at most once per link per day.
+  - `federation.files_set`.
+  - Existing actions gain fields or causes: `federation.peer_denied` gains cause `file`, and `federation.erasure_lagging` gains `pending_file_deletes`.
+
+  No payload holds a path, file name or note title (§16.1). Files that land are **not** audited one by one: the health counters cover the volume. The file write is logged in `vault_files` like any put.
+
+#### 14.8.10 Migration (`0030_federation_files`, E10a)
+
+- `federation_file_links(federation_id, direction, path, sha256, size, state, cause, updated_at)`, primary key `(federation_id, direction, path)`.
+  - `direction ∈ {in, out}`.
+  - `state ∈ {pending, present, skipped, removing}`.
+  - Rows cascade with the link row.
+  - It is the dedupe index, the "who holds this path" index for deletes and the sever list.
+- `note_attachment_refs(vault_id, note_id, raw_target, kind, base_folder)`, `kind ∈ {wikilink, markdown, frontmatter}`. It is deleted with the note and rebuilt lazily for a book on its first link opening after the upgrade.
+- `vault_federations.files boolean NOT NULL DEFAULT true`; `trusted_servers.file_quota_mb integer NULL`.
+- An exact `down`. Partials live under the data directory, not in Postgres. Env: `LUMI_FEDERATION_FILE_MBPS`, `LUMI_FEDERATION_FILE_QUOTA_MB` and `LUMI_FILE_SCAN_CMD`, each checked at boot.
+
+#### 14.8.11 Named tests and vectors
+
+Server `internal/federation` unless noted:
+
+- **Eligibility:** `TestFederation_AttachmentOnlyReferencedTravels`, `TestFederation_AttachmentOrphanNeverSent`, `TestFederation_AttachmentRestrictedNeverToUnentitledPeer`, `TestFederation_AttachmentReferencedOnlyByHiddenNoteNotSent`, `TestFederation_AttachmentPreProto4PeerGetsNoFileFrames`, `TestFederation_AttachmentSwitchOffSendsNothing`, `TestFederation_AttachmentSealedBookNoFrames`.
+- **No oracle:** `TestFederation_AttachmentWantUnannouncedIsUniformUnavailable`, `TestFederation_AttachmentWantRecheckedAfterACLChange`, `TestFederation_AttachmentDedupeOnlyFromSameLink`.
+- **Integrity and safety:** `TestFederation_AttachmentHashMismatchDiscarded`, `TestFederation_AttachmentSizeOverReceiverLimitSkipped`, `TestFederation_AttachmentSniffMismatchRejected`, `TestFederation_AttachmentNonAllowlistedPathNeverStored`, `TestFederation_AttachmentPathTraversalRefused`, `TestFederation_AttachmentScanHookRejectsAndFailsClosed`, `TestFederation_AttachmentServedWithPinnedType`.
+- **Transport:** `TestFederation_AttachmentResumeFromPartial`, `TestFederation_AttachmentNoteFramesPreemptChunks`, `TestFederation_AttachmentBusyAndRateLimit`, `TestFederation_AttachmentQuotaSkipsAndAuditsOncePerDay`.
+- **Lifecycle:** `TestFederation_AttachmentDeleteOnlyToHoldingLinks`, `TestFederation_AttachmentOfflineDeleteReconciledOnOpening`, `TestFederation_AttachmentRuleCreatedRemovesBeforeControl`, `TestFederation_AttachmentRenameDedupedNoTransfer`, `TestFederation_AttachmentHeldFolderNotFetchedUntilSettled`, `TestFederation_AttachmentSeverPurgesRestrictedKeepsOpen` (unlink, home revoke, trust revoke, promote sweep), `TestFederation_AttachmentSweepRetriesFailedPurge`, `TestFederation_AttachmentReplicaOwnFileBecomesConflictCopy`, `TestFederation_AttachmentErasureLaggingAudited`, `TestFederation_AttachmentMirrorIntegrityRefetches`.
+- **Storage** (`internal/storage/pg`): `TestFederationFileLinks_RoundTripAndCascade`.
+- **Wire** (`internal/federation`): `TestFederation_AttachmentFramesRoundTripAndCaps`.
+- **Vectors** `spec/vectors/fedfiles` with a Go reference `spec/go/fedfiles` (stdlib only). They land with E10a, before server code:
+  - `eligibility.json`: book rules, the sent folders, the peer's subjects and levels, notes (path, body, frontmatter), files (path, hash), link proto, `files` switch and mode → the eligible paths and, for each excluded path, one reason from `proto|disabled|type|not_carried|unreferenced|held|sealed`;
+  - `refs.json`: note body and frontmatter plus a file list → resolved attachment paths, reusing the `links` resolver cases;
+  - `frames.json`: encode and decode of frames 13–19, with the caps.
+
+#### 14.8.12 Phasing
+
+| Wave | Scope | Acceptance |
+|---|---|---|
+| E10a | Home → follower on replica and mirror links. Covers §14.8.1–§14.8.11: frames 13–19 on protocol 4, eligibility with references, integrity, dedupe within a link, resume, quotas, rate limits, the scan hook, deletes and erasure acks, reach changes, held folders, sever, mirror integrity, health, migration `0030_federation_files`, `spec/vectors/fedfiles`. | Two-server suite: an embedded image on home renders on the replica and the mirror, and a restricted one never reaches an unentitled peer. Deleting at home removes the file on the peer, and an offline peer catches up at reopening. Sever purges restricted files. A live keystroke's relay latency stays within PERF-BUDGETS while a 25 MiB file transfers. Opus review of the server diff. |
+| E10b | Follower → home uploads on replica links. The follower announces its users' new files with the v3 acting-user header, and home wants them only if the acting user has `note.create` (`note.edit` to replace, `note.delete` for `fileRemove`) and `peerWrites(path)` within both ceilings. Otherwise `federation.peer_denied` cause `file`. Home checks size, quota (a per-link `in` quota on home), sniff and scan, lands the file through `files.Service.Put` with the remote actor (audited `file.put`/`file.delete` with `via: federation`), and fans it out to its other links by `E(L)`. Last write wins per path, as REST. | The same suite, both directions; a Viewer on the follower cannot upload; uploads under a folder the acting user cannot write are dropped and audited. |
+| E10c | Reserved: attachments of published notes on publish mirrors and `/api/public/books/…`, never under a restricted folder. Needs its own public route review. | Only on request. |
+
+Clients need no change for E10a: received files arrive as ordinary puts in `/changes` and `vault.head`. A client MAY later show "anexo ainda não sincronizado" / "attachment not synced yet" for a skipped or pending file. That copy would need pt-BR and English parity and a field the files list does not have yet.
+
+#### 14.8.13 Open decisions (owner)
+
+- **D1 Reference gating.** Only attachments referenced by a note the link carries travel (§14.8.1 rule 4), versus every allow-listed file at a carried path. **Recommended: reference-gated.** It narrows exposure from the shared `attachments/` folder (R14) and skips orphans. The cost: an unreferenced file the peer's users browse in the file list is absent there, and the eligible set needs a reference index.
+- **D2 Transport.** Receiver-driven frames on the relay socket (§14.8.2), versus an HTTP pull authorised by a short-lived capability minted over the relay. **Recommended: frames.** They add no new authenticated surface, no bearer token and no revocation gap. The cost is a shared TCP stream; a second socket with the same authentication stays open as an option.
+- **D3 Default of the per-link switch.** On for every link, existing ones included once both sides speak protocol 4, versus off for links created before the upgrade until a book Admin turns it on. **Recommended: on.** Attachments are part of the notes the link already shares, and the folder and reference rules bound them. The switch and its audit row stay for books that must not share files.
+
 ---
 
 ## 15. Admin API and panel additions
@@ -1138,7 +1330,7 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ### 16.1 Audit actions (new)
 
-`org.create|update|delete`, `org.member_role`, `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `cli.*` (break-glass), and the token-exchange actions of §9.12.10 (`auth.exchange.*`, `exchange_client.*`). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
+`org.create|update|delete`, `org.member_role`, `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `federation.file_rejected`, `federation.file_quota`, `federation.files_set` (E10, §14.8.9), `cli.*` (break-glass), and the token-exchange actions of §9.12.10 (`auth.exchange.*`, `exchange_client.*`). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
 
 ### 16.2 Retention, exports, access history (E7)
 
@@ -1170,6 +1362,7 @@ Numbers are assigned at merge by order (`scripts/check-migrations.sh`): `0020_en
 | `enterprise_folders` | E5 | `folder_rules` (incl. reserved `sealed_keyring_id`), `folder_acl`; `note_tombstones.reason` (`deleted`|`hidden`|`rekeyed`), `note_tombstones.old_path`, `note_tombstones.new_id`. |
 | `token_exchange` | E9 | `exchange_clients` (inline public `jwks`, never a secret), `exchange_replay` (SHA-256 keys only), `external_identities.stable_subject` (+ partial unique index on `(provider_id, stable_subject)`), `sessions.exchange_client_id` (`client = 'exchange'` iff set; deleting the client deletes its sessions). |
 | `enterprise_federation` | E6 | `trusted_servers` (incl. `pending_key`, `pending_key_at`, `retired_keys`); grant and ACL `remote_*` subjects become usable; `replicated_control_state.held_folders`; `federation_parked_notes`; `vault_federations.sever_hidden_at`; an index on `vault_federations (lower(rtrim(peer_url, '/')))`. |
+| `federation_files` | E10a | `federation_file_links`, `note_attachment_refs`, `vault_federations.files` (default true), `trusted_servers.file_quota_mb` (§14.8.10). |
 
 Env added by E2–E7: `LUMI_SECRET_KEY[_FILE]`, `LUMI_SECRET_KEY_PREVIOUS` (one keyring for SSO and MFA, `internal/secretbox`), `LUMI_SSO_ALLOWED_CIDRS`, `LUMI_TRUSTED_PROXIES`, `LUMI_WEB_BASE_URL`, `LUMI_MFA_POLICY`, `LUMI_AUDIT_PRUNE`. Env added by E9: `LUMI_TOKEN_EXCHANGE` (`on`|`off`, default off; `on` needs `LUMI_PUBLIC_BASE_URL`), `LUMI_DEVICE_VERIFICATION_URI` (§11.6). Both are checked at boot, and an invalid value refuses to start.
 
@@ -1199,6 +1392,7 @@ Each wave is shippable alone, keeps §2, and carries its tests from §1.4.
 | E8 | Clients: SSO buttons, device-flow screen, access chip and read-only seal ("via grupo …"), group books on Início, restricted-folder lock and "sem acesso", groups in Pessoas, identities and MFA in settings; `4410` handling | Same keymap everywhere; pt-BR/en parity; web `shell.js` ≤ 180.4 KB with new code in lazy chunks; Reduce Motion; TUI goldens; replicas dropped on folder loss. |
 | E9 | `token_exchange`; `POST /api/auth/exchange` (§9.12), exchange-client admin routes, the stable subject at SSO login, the route allow-list; `LUMI_DEVICE_VERIFICATION_URI` (§11.6); the Mac approval sheet (§11.7) | The fake IdP (§9.9) gains an access-token endpoint with pairwise `sub` per client and `tid`/`oid`; all of `sso/exchange.json` passes; the route lint and deny matrix pass; disable → sockets closed ≤ 5 s; p99 ≤ 25 ms warm; Opus review of the server diff. |
 | E9b | Reserved: the nonce-bound step-up of §9.12.7 | Only when a concrete need appears, and only for book-grant acts. |
+| E10a–E10c | Attachments in federation (LUMI-348, §14.8.12): home → follower, then follower → home, publish reserved | §14.8.12. |
 
 Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` handling (web, Apple) → E5; E0 → E2 → (E3 providers, E8-sso); E0 → E4. E2 → E9. E5 lands before any sealed-book work touches paths.
 
@@ -1218,6 +1412,7 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | E7 | done 2026-12-14 |
 | E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; 2026-12-15 (v0.4.7, v0.4.8): MFA in settings, restricted-folder lock and "sem acesso", folder rename through the server route; not done: panes following a re-key on the web, identities in settings |
 | E9 | done 2026-12-17, **off by default** (`LUMI_TOKEN_EXCHANGE`): migration `0027_token_exchange`, `POST /api/auth/exchange` and the exchange-client admin routes (§9.12), `LUMI_DEVICE_VERIFICATION_URI` (§11.6), the Mac approval sheet with the palette command `device-approve` and `lumi://device` (§11.7); vectors `sso/exchange.json`. Not done: `verification_uri_app`, the TUI host line and the `/api/info` verification origin (§11.6–§11.7), exchange sessions in the clients' session lists (§9.12.5 transparency), the changeset's `exchange_client_id` (SPEC-OPS §10.5). E9b (§9.12.7) reserved. |
+| E10 (attachments in federation, LUMI-348) | spec written 2026-12-18 (§14.8); owner decisions D1–D3 open (§14.8.13); not built |
 
 ---
 
