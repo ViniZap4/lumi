@@ -46,6 +46,8 @@ The list, create, read, rename/move and delete routes are in SPEC.md "API surfac
 
 Plain markdown files with no frontmatter are valid. Saving preserves the on-disk format; add frontmatter only when the user asks for metadata. The note format and the pinned markdown dialect are in CLAUDE.md "Note Format" and [`docs/SPEC-LFM.md`](SPEC-LFM.md).
 
+The UI-free LFM helpers (frontmatter split, transclusion fragments and expansion, embed parameters, the task status registry and checkbox parser) ship as the TypeScript package `@lumi/lfm` in `web-client/packages/lfm` (ESM, typed, no DOM), checked against `spec/vectors/transclusion` and `spec/vectors/taskstatus`; see its README. Not yet published to a registry (LUMI-349).
+
 ### 3.2 The ops executor
 
 For structured changes (toggle a task, move a card, edit a canvas, plan a sprint) a headless caller MUST use `POST /api/vaults/:vault/ops`, not `/diff` (CRDT protocol section 14.4, SPEC-OPS section 10). It takes a batch of registry ops, each addressed by content (hash) rather than by position, so a stale address fails with `409 stale_address` or `409 ambiguous` instead of corrupting anything. Retries carry an idempotency key. Every call records a changeset you can revert with `POST /api/changesets/:id/revert`. The registry (`spec/ops/registry.json`) lists every op with its arguments and required capabilities. Server-side notes are in `server/docs/OPS.md`.
