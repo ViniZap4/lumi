@@ -26,7 +26,7 @@ A server with no organization, no identity provider and no folder rule behaves a
 |---|---|---|---|
 | User session (`X-Lumi-Token` or `Authorization: Bearer`) | Apps and CLIs acting as a person | `POST /api/auth/login`, SSO (browser redirect ending in a device-link redeem), the device flow for terminals, or a one-time device link between two clients on one machine | SPEC.md "Auth"; SPEC-ENTERPRISE sections 9, 11; SPEC-LIVROS (device links) |
 | `lpk_` agent token (`Authorization: Bearer lpk_...` plus the `Lumi-Agent-Run` header) | Automations and AI runtimes that act on behalf of a person, with less power than that person | A person, from a session (`POST /api/agent-tokens`) | [`docs/SPEC-AI.md`](SPEC-AI.md) |
-| Token exchange | A trusted backend that already signed a person in through the server's OIDC provider and needs a short lumi session for that person | An operator opts the server in (`LUMI_TOKEN_EXCHANGE=on`) and a server admin registers the backend as an exchange client | [`docs/SPEC-ENTERPRISE.md` §9.12](SPEC-ENTERPRISE.md). Built, off by default; **supported from v0.5.0**: do not depend on it in production before the release notes say so |
+| Token exchange (`POST /api/auth/exchange`) | A trusted backend that already signed a person in through the server's OIDC provider and needs a short lumi session for that person | Two keys: the host operator sets `LUMI_TOKEN_EXCHANGE=on` (needs `LUMI_PUBLIC_BASE_URL`), and a server admin registers the backend as an exchange client under an enabled `oidc` provider | [`docs/SPEC-ENTERPRISE.md` §9.12](SPEC-ENTERPRISE.md); section 2.1 below |
 | `lpa_` admin token / `lps_` admin session | Operating the server (not reading notes) | The host's terminal (`lumi-server token create`), or an admin password login to the panel | section 7 below |
 
 Facts worth knowing before choosing:
@@ -38,6 +38,16 @@ Facts worth knowing before choosing:
 - A browser client sends `Origin`; it MUST be on the server's `LUMI_ALLOWED_ORIGINS`. Native clients send none and are gated by the ticket.
 - Lock-out: 10 wrong passwords lock an account for a while. Do not retry a login in a loop.
 
+### 2.1 Token exchange for a trusted backend
+
+Off by default and invisible when off: until both keys below hold, `POST /api/auth/exchange` answers `404 {"error":"not_found"}`, the same as a server that never had the feature.
+
+- **Turning it on.** The operator sets `LUMI_TOKEN_EXCHANGE=on` in the server environment (any value other than `on` or `off` refuses boot; `on` without `LUMI_PUBLIC_BASE_URL` refuses boot, because that URL is the audience of the client assertion). Then a server admin, with step-up, sets `exchange_audiences` in the `oidc` provider's `config` and creates an exchange client with `POST /admin/v1/providers/{id}/exchange-clients`, adding its public key with `POST …/exchange-clients/{cid}/keys`. An env flag alone does nothing, and the panel alone cannot enable it.
+- **The call.** Form-encoded or JSON body: `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, the provider's access token as `subject_token` (an access token, never an ID token), `client_id` (the client slug) and a `private_key_jwt` `client_assertion` signed by the backend (RS256 or ES256, audience `<LUMI_PUBLIC_BASE_URL>/api/auth/exchange`, single-use `jti`). Server-to-server only: a request with an `Origin` header is refused.
+- **The result.** `200` with `access_token` (a normal lumi session, used as `Authorization: Bearer`), `expires_in` and `user`. It does not slide, is not refreshable and each provider token can be exchanged once. Errors use the OAuth shape `{"error","reason"}`.
+- **What the session cannot do.** It is limited to book work as that person, over a default-deny route list. Everything that changes how the person signs in, mints credentials (`lpk_`, `lpc_`, device links), approves devices or AI writes, exports or erases data, or needs a step-up answers `403 exchange_forbidden`. Server admins cannot be exchanged. Removing a key or disabling the client ends its sessions within 5 seconds.
+- Exchange clients are managed only through the admin API (section 7). Details, error reasons and the vectors (`spec/vectors/sso/exchange.json`): SPEC-ENTERPRISE §9.12.
+
 ## 3. Reading and writing
 
 ### 3.1 REST notes
@@ -46,11 +56,11 @@ The list, create, read, rename/move and delete routes are in SPEC.md "API surfac
 
 Plain markdown files with no frontmatter are valid. Saving preserves the on-disk format; add frontmatter only when the user asks for metadata. The note format and the pinned markdown dialect are in CLAUDE.md "Note Format" and [`docs/SPEC-LFM.md`](SPEC-LFM.md).
 
-The UI-free LFM helpers (frontmatter split, transclusion fragments and expansion, embed parameters, the task status registry and checkbox parser) ship as the TypeScript package `@lumi/lfm` in `web-client/packages/lfm` (ESM, typed, no DOM), checked against `spec/vectors/transclusion` and `spec/vectors/taskstatus`; see its README. Not yet published to a registry (LUMI-349).
+The UI-free LFM helpers (frontmatter split, transclusion fragments and expansion, embed parameters, the task status registry and checkbox parser) ship as the TypeScript package `@lumi/lfm` in `web-client/packages/lfm` (ESM, typed, no DOM), checked against `spec/vectors/transclusion` and `spec/vectors/taskstatus`; see its README. Not yet published to a registry.
 
 ### 3.2 The ops executor
 
-For structured changes (toggle a task, move a card, edit a canvas, plan a sprint) a headless caller MUST use `POST /api/vaults/:vault/ops`, not `/diff` (CRDT protocol section 14.4, SPEC-OPS section 10). It takes a batch of registry ops, each addressed by content (hash) rather than by position, so a stale address fails with `409 stale_address` or `409 ambiguous` instead of corrupting anything. Retries carry an idempotency key. Every call records a changeset you can revert with `POST /api/changesets/:id/revert`. The registry (`spec/ops/registry.json`) lists every op with its arguments and required capabilities. Server-side notes are in `server/docs/OPS.md`.
+For structured changes (toggle a task, move a card, edit a canvas, plan a sprint) a headless caller MUST use `POST /api/vaults/:vault/ops`, not `/diff` (CRDT protocol section 14.4, SPEC-OPS section 10). It takes a batch of registry ops, each addressed by content (hash) rather than by position, so a stale address fails with `409 stale_address` or `409 ambiguous` instead of corrupting anything. Retries carry an idempotency key. Every call records a changeset you can revert with `POST /api/changesets/:id/revert`. The registry (`spec/ops/registry.json`) lists every op with its arguments and required capabilities. The current registry is `1.13.0`; it includes `issue.link.add` and `issue.link.remove` (issue links) and the read ops `cycle.summary` and `cycle.report`. Server-side notes are in `server/docs/OPS.md`.
 
 A live client does not call the executor for edits to a note it has open: it runs the same planners locally and applies the result in one transaction (CRDT protocol section 14.3). If you port the planners, they MUST pass the ops vectors (section 8).
 
@@ -81,9 +91,24 @@ A client that cannot run a CRDT (TUI, scripts) uses REST plus the three-way `/di
 
 `PUT`, `GET` (also `HEAD`, `Range`, `ETag`), `DELETE` on `/api/vaults/:vault/files/*path`, and `GET /api/vaults/:vault/files?prefix=` to list. Uploads are raw bytes, session-only (an `lpk_` cannot upload), limited by `LUMI_MAX_FILE_MB` (published in `/api/info`), and types are an allowlist. Details: SPEC.md "Files" and `server/docs/FILES.md`. Changes appear in `/changes` under `files`.
 
+### 3.6 Webhooks and events
+
+Contract: [`docs/SPEC-EVENTS.md`](SPEC-EVENTS.md) (normative). Use this instead of polling `/changes` when a backend must react to book activity. The feed and `/changes` are for sync; events carry a type and ids and are durable.
+
+- **Turn on.** The operator sets `LUMI_WEBHOOKS_ENABLED=true` (default `false`; off, the webhook routes answer `404`). `LUMI_SECRET_KEY` must be set, or creating a subscription answers `409 secret_key_missing`. Destinations on private networks need the operator's `LUMI_WEBHOOK_ALLOW` list; otherwise only public https hosts work (`422 destination_blocked`).
+- **Subscribe.** `POST /api/vaults/:vault/webhooks` with a user session (never an `lpk_`), the `webhook.manage` capability (seeded on book Admins) and a fresh step-up. Body: `url`, `types` (default `["note.*","issue.changed"]`), optional `filter` (`prefix`, `kinds`). The response shows the signing secret once, as `whsec_<base64>`. Before saving, the server sends a `webhook.ping` with a `challenge`; your endpoint must answer 2xx with a body that contains it, or creation fails with `422 endpoint_unverified`. Other routes under `/api/vaults/:vault/webhooks`: `GET`, `GET/PATCH/DELETE /:id`, `POST /:id/rotate`, `/:id/test`, `/:id/redrive`, `GET /:id/deliveries`, `POST /:id/deliveries/:did/redeliver`. Limits: 10 subscriptions per book.
+- **Ids only.** v1 payloads hold the event type, ids, `sub_seq`, the actor id, the origin and the names of changed fields. Never a path, a title, a property value or note text. To read content, call the API with your own credential. Ignore unknown fields and types.
+- **Verify every delivery** (Standard Webhooks). Headers `webhook-id`, `webhook-timestamp`, `webhook-signature` (`v1,<base64 HMAC-SHA256>` over `id.timestamp.body` with the decoded secret). Reject a timestamp more than 5 minutes off and dedupe on `webhook-id`. During a secret rotation (`POST …/rotate`, overlap 1 hour to 7 days, default 24 hours) the header carries two signatures separated by a space; accept either. The reference verifier is `Verify` in `spec/go/events`, with vectors in `spec/vectors/events`.
+- **Delivery guarantee.** At least once, so handle duplicates. A failing delivery is retried with growing waits (12 attempts over about 72 hours), then becomes a dead letter you can redrive. `sub_seq` is gapless per subscription; a gap means a delivery is still retrying or dead. Answer `410` to end the subscription. A subscription failing for 5 days is disabled (`failing`), and one whose owner loses access is disabled (`owner_lost_access`).
+- **Pull API.** `GET /api/vaults/:vault/events?after=N&limit=` (needs `note.read`; a session or an `lpk_` with read scope may call it) returns `{events, head, more}` by `seq`. `410 resync_required` means your cursor is older than the log (retention `LUMI_EVENTS_RETENTION`, 30 days by default); `409 events_disabled` means the book's log is off (`PUT /api/vaults/:vault/event-log` turns it on). A book with no subscription and no pull log records nothing.
+- **Agents.** An `lpk_` may pull but never creates, changes or redrives a subscription: a webhook is a standing outbound channel.
+- **Restricted folders are never delivered**, not even as ids, and everything else is filtered at delivery time by the owner's current view.
+- Operators see and stop subscriptions through `/admin/v1/webhooks…` (list, stats, pause, resume, disable, delete); the admin view shows the host, never the URL or secret.
+
 ## 4. Books, accounts and federation (what a client stores)
 
 - A client holds many accounts, keyed by `(server_url, username)`, each with many books. A federated book binds to its home server by default. The shared on-disk config and the seven sync states are in SPEC-LIVROS; the status reducer has vectors.
+- Between organizations, servers can trust each other once (federation v2, SPEC-ENTERPRISE §14): an admin approves a peer by comparing key fingerprints out of band (`/admin/v1/trusted-servers`, `…/repin`, `GET /admin/v1/federation/health`). A client sees nothing new except that remote users and groups may appear as `name@server` in access lists.
 - One-way mirrors and read-only live views are in [`docs/SPEC-ESPELHO-SELADO.md`](SPEC-ESPELHO-SELADO.md). On a mirror, every write answers `403 mirror_read_only`; the book reports `"mirror": true`.
 - Anonymous reading of publish mirrors: `GET /api/public/books/:slug[/notes/:id]`. No token, no cookies.
 
@@ -118,7 +143,8 @@ For operating the server, not for reading notes. Base `/admin/v1`, on a separate
 - **Step-up**: privilege-changing calls (provider changes, grants with sweeping roles, folder rules, policy changes, MFA reset) need a fresh step-up, `POST /admin/v1/step-up` from an `lps_` session. An `lpa_` token cannot step up. SPEC-ENTERPRISE section 15.2 lists the calls.
 - Some changes need a person: a call that could give the actor access (group membership, grants, self-add) answers `403 session_required` to an `lpa_`.
 - Every call is audited. Treat the admin listener as internal: never publish it to the internet.
-- **OpenAPI**: `server/docs/openapi/admin-v1.yaml`. **Not yet available**: it is being written at the time of this document and was not checked against it. Until it lands, `server/docs/ADMIN.md` is the reference.
+- **OpenAPI**: `server/docs/openapi/admin-v1.yaml` (OpenAPI 3.1). It covers every `/admin/v1` route, `GET /admin/healthz` and the public `/api` organization, group, grant, restricted-folder and step-up routes an admin client uses with a user session. Per operation it gives auth, body, response, every error code and `x-lumi-step-up` where a fresh step-up is required (`428 step_up_required`). It is held to the code by tests (section 9). `server/docs/ADMIN.md` (pt-BR) is the prose reference.
+- Areas the admin API now covers beyond users, vaults, sessions and federations: organization, groups and grants; identity providers and exchange clients; MFA reset and step-up; audit export and retention; restricted-folder rules, including writes by an admin (`PUT /vaults/{id}/folders`, SPEC-ENTERPRISE §8.9: an admin creates rules, never reads note paths and never overrides folder managers); trusted servers and federation health; webhooks.
 
 The panel in `web-client/admin` is itself a client of this API (a BFF: the credential stays in the panel's server process). It is a good reference implementation.
 
@@ -140,6 +166,12 @@ The panel in `web-client/admin` is itself a client of this API (a BFF: the crede
 - **Pin released versions.** The monorepo is tagged `vX.Y.Z`; each release lists the exact submodule versions that work together. Pin to a tag, never to `main`.
 - **Read the release notes** before upgrading a server or a client. New server fields and close codes are additive, but the notes say which client behaviour a server feature depends on (for example, restricted folders need clients that handle `4410`).
 - **Ops registry**: contract `lumi-ops/1`; the registry has a semver `version`; an op's own `version` is bumped only when its semantics change incompatibly, and adding an optional argument is not a bump (SPEC-OPS section 3). Send optional fields only when needed: older servers refuse unknown fields in a request.
+- **Admin API contract (`/admin/v1`).** Stable within v1; the OpenAPI file is the contract.
+  - Additive changes only: new routes, new optional request fields, new response fields, and new error codes on a status that is already documented. Clients ignore unknown response fields and treat an unknown error code by its HTTP status.
+  - Never inside v1: removing or renaming a route, field or error code; changing a field's type or meaning; making an optional field required; changing the status of a documented response. A fix that brings the code back to the documented contract is not a break.
+  - A removal or incompatible change ships as `/admin/v2`. The old route or field carries a `Deprecation` header (and `Sunset` when dated) for at least one release before it goes, and the release notes say so.
+  - Every contract change updates `server/docs/openapi/admin-v1.yaml` in the same commit. `server/internal/admin/openapi_drift_test.go` walks the Fiber route tables and fails on a route that is registered but not documented or documented but not registered. The only exception is an operation tagged `x-lumi-pending-merge`, documented ahead of a merge. A second test (`openapi_samples_test.go`) validates the responses of the handler tests against the schemas.
+  - The public routes in the same file follow the same rule. The rest of the public `/api` follows the additive rule of the next bullet but has no machine-checked contract.
 - **Responses**: ignore fields and event types you do not know. Treat an unknown `reason`, `kind` or close code conservatively (as the specs say per case).
 - **Unconfigured features are invisible** (SPEC-ENTERPRISE section 2). Do not require an organization, SSO or MFA to be present.
 - `GET /api/info` returns a `protocol` number and the server `version`. Log both in bug reports.
@@ -177,7 +209,9 @@ Operations:
 
 ## 11. Items not verified
 
-- The OpenAPI file `server/docs/openapi/admin-v1.yaml` does not exist yet; section 7 describes ADMIN.md and the specs only.
-- Token exchange (`POST /api/auth/exchange`, exchange clients) is described from the draft and from env validation in the server code. Its routes and behaviour are not documented as released.
-- The rule about `[[wikilinks]]` follows the owner decision and the ops `link_style` argument; the exact setting name (`link_format`) was taken from SPEC-OPS and not checked in each client.
+- The exact setting name `link_format` for wikilink writing follows SPEC-OPS and was not checked in each client.
 - The exact event payloads of `GET /api/events` and the full close-code table are in SPEC-LIVROS and CRDT protocol section 5; this file lists them by name only.
+- SPEC-EVENTS describes org subscriptions (`/admin/v1/org/webhooks`) and a TUI `lumi webhooks listen` test tool. Neither route nor command was found in the code on this date, so this guide does not promise them. Book subscriptions, the pull API and the admin routes in section 3.6 were checked against the server routes.
+- Seven token-exchange admin operations in the OpenAPI file still carry `x-lumi-pending-merge: exchange-clients` although the routes are registered; the tag is stale and the drift test cannot tell.
+
+Resolved since the previous version: the OpenAPI file exists (section 7), and token exchange is documented from the server code (section 2.1).

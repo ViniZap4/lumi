@@ -462,6 +462,6 @@ the Integrations UI. The keymap gains no global key: the Integrations list uses 
 | This spec, owner decisions | **spec ready** (2026-12-17) |
 | `spec/go/events` (Sign, SignatureHeader, Verify, DecodeSecret) + `spec/vectors/events/signature.json` (5 sign, 26 verify) | done (lumi-spec, 2026-12-17); the vectors were produced by an independent implementation and pass `go test ./events` |
 | Other vector files of §15 (`destinations`, `backoff`, `filter`, `payload`, `coalesce`, `retention`) | open, with the server wave |
-| Server (`book_events` outbox, subscriptions, dispatcher, netguard, pull API, admin API, migration) | not started |
+| Server (`book_events` outbox, subscriptions, dispatcher, netguard, pull API, admin API, migration `0029_webhooks`) | done 2026-12-18 (v0.4.12; five Opus review rounds, the last clean). Org subscriptions (§6.2) not built yet |
 | Web / Mac Integrations UI, admin panel `/webhooks`, TUI `lumi webhooks …` | not started |
 | SPEC-LIVROS §3, SPEC-ENTERPRISE §1.4 / §8.5 / §15, SPEC-AI §3.4, `server/docs/ADMIN.md` cross-references | open, with the server wave |

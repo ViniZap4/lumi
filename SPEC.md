@@ -469,7 +469,7 @@ No SVG, HTML or anything scriptable in v1. Notes (`.md`, `.canvas`) are never re
 
 **Feed and `/changes`.** Every PUT and DELETE bumps the vault seq (`vault.head` on the account feed, like a note change; no path ever goes over the feed). `GET /api/vaults/:vault/changes` gains a `"files"` array: `{"kind":"file","path","op":"put"|"delete","sha256","size","seq"}` (`sha256`/`size` only on put), merged in seq order with `notes` and `deleted` and counted in the same `limit`. **Clients advance their cursor to the highest `seq` across all three arrays.** Only the latest change of a path is kept; delete rows prune with note tombstones (30 days) and raise `tombstone_floor`. Files changed on disk behind the server's back are not logged (they show up in the next list) and the fs-watcher never imports them into the CRDT.
 
-**Not in v1.** `lpk_` agent tokens (refused: not on the SPEC-AI allowlist, and session-only in the handler), SVG/HTML, federation / one-way mirrors / publish mirrors (files are not carried to peers; a mirror book only serves what is on its own disk), vault copy of files, offline file cache in clients, quotas.
+**Not in v1.** `lpk_` agent tokens (refused: not on the SPEC-AI allowlist, and session-only in the handler), SVG/HTML, federation / one-way mirrors / publish mirrors (files are not carried to peers yet; a mirror book only serves what is on its own disk; replica and mirror links gain attachments in wave E10, `docs/SPEC-ENTERPRISE.md` §14.8, normative, not built), vault copy of files, offline file cache in clients, quotas.
 
 **Audit.** `file.put` `{path,size,sha256,mime,created}` and `file.delete` `{path,size}`.
 

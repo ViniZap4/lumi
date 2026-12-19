@@ -1110,7 +1110,7 @@ Server `internal/federation` unless noted; rounds are the Opus review rounds, in
 
 ### 14.8 Attachments (LUMI-348, wave E10, normative)
 
-- Status: **normative**, written 2026-12-18, not built (§20). It adds attachments to replica and mirror links. Publish mirrors stay out (§14.8.12, E10c).
+- Status: **normative**, written 2026-12-18, owner decisions D1–D3 settled the same day (§14.8.13), not built (§20). It adds attachments to replica and mirror links. Publish mirrors stay out (§14.8.12, E10c).
 - **Today, as built:** the relay (`server/internal/federation`, protocol 3, frames 1–12) carries only notes: their CRDT state, metadata, frontmatter, control state, hides and deletes. No frame names a file. `internal/files` serves `attachments/` and every other allow-listed file from its own book directory only (SPEC.md "Files (attachments v1)", "Not in v1"; `SPEC-ESPELHO-SELADO` §A5). So a replica or mirror shows a broken image or file for every embed whose file lives at home.
 - Terms used here: an **attachment** is an allow-listed file of the book (SPEC.md "Files", the allowlist of `internal/files/allowlist.go`). **Home** is the server that holds the book; the **follower** holds the replica or mirror. The **sender** is the side that has the bytes and the **receiver** is the side that fetches them: home and follower respectively in E10a, either side from E10b.
 
@@ -1118,19 +1118,20 @@ Server `internal/federation` unless noted; rounds are the Opus review rounds, in
 
 For a link `L`, home computes the **eligible set** `E(L)`: the attachment paths `L` may carry. A path `p` holding a file with hash `h` is in `E(L)` only if **all** of these hold:
 
-1. **Proto and switch.** The peer advertised relay protocol **4** (§14.8.3) and the link's `files` switch is on (§14.8.9). Below protocol 4, **no** attachment travels, as today.
+1. **Proto, mode and switch.** The peer advertised relay protocol **4** (§14.8.3), the link is a replica or mirror link, and its `files` switch is on (§14.8.9). Below protocol 4, **no** attachment travels, as today. Publish links carry none in E10 (§14.8.12, E10c).
 2. **Type.** `p` passes `files.ValidatePath` and has an allow-listed extension. Notes (`.md`, `.canvas`), hidden paths and anything under a dot directory never travel.
 3. **Folder level.** `carries(p)` holds: the same level rule as notes (§14.3, §14.5), applied to the attachment's own path. An attachment under a restricted folder that no subject of the peer may read never travels (§8.5), whatever references it.
 4. **Referenced by a carried note.** At least one note that `L` carries (`carries(note.path)`, not hidden on `L`, not deleted) references `p`:
    - Links and embeds in the body: wikilinks and `![[…]]` resolve by the shared shortest-path rule (`spec/vectors/links`). Markdown links and images `![](…)` resolve exactly, relative to the note's folder, with a leading `/` meaning the book root (SPEC-LFM §3.7).
-   - Frontmatter string values (and list items) that resolve the same way to an attachment path.
+   - Frontmatter string values (and the string items of a list), trimmed: `[[t]]` or `![[t]]` resolves as a wikilink, a value that is one whole markdown link `[x](d)` or `![x](d)` resolves exactly, and any other value with no scheme resolves as a wikilink target (so `cover: attachments/foto.png` counts). Nested maps, numbers and booleans never count.
+   - Wikilinks and embeds to attachments never guess an extension: `![[foto]]` does not reach `foto.png`.
    - External URLs, `lumi://` links and targets that resolve to no allow-listed file never count.
    - A file that no carried note references (an orphan) never travels. Neither does a file referenced only by notes the peer cannot see, even at an open path. This is narrower than the local rule (§8.5 gives files the path rule only) on purpose: the default paste folder `attachments/` is shared by the whole book, so a screenshot pasted into a restricted note usually lands at an open path (R14).
 5. **Not sealed.** The book is not sealed. Sealed books carry ciphertext only (`SPEC-ESPELHO-SELADO` §B11). E10 sends no file frame on a sealed link.
 
 On the follower, held folders (§14.5) add a rule: the follower **does not fetch** a new attachment under a held folder until the folder settles. One it already holds stays enforced with the held allow-list, and settling removes the ones home did not list (§14.8.6).
 
-Home keeps the raw link targets of each note (`note_attachment_refs`, §14.8.10). It refreshes them whenever it writes the note to disk, on the same debounce as the disk write. It resolves them against the book's current file list each time it computes `E(L)`, so a file that appears later resolves without a note edit. The reference rule and the resolver are specified by data in `spec/vectors/fedfiles` (§14.8.11).
+Home keeps the raw link targets of each note (`note_attachment_refs`, §14.8.10). It refreshes them whenever it writes the note to disk, on the same debounce as the disk write. It resolves them against the book's current file list each time it computes `E(L)`, so a file that appears later resolves without a note edit. The reference rule and the resolver are specified by data in `spec/vectors/fedfiles` (§14.8.11). The vectors give one reason per excluded file, in this precedence: `sealed`, `publish`, `proto`, `disabled` (link-wide), then `type`, `not_carried`, `unreferenced`, and last the follower's `held` gate.
 
 #### 14.8.2 Transport: receiver-driven frames on the relay socket (decision D2)
 
@@ -1151,22 +1152,22 @@ Why this transport and not an HTTP pull with a short-lived capability:
 
 #### 14.8.3 Frames (relay protocol 4)
 
-`RelayProtoVersion` becomes 4. A side sends frames 13–19 only to a peer that advertised 4, and only while the link's `files` switch is on. A peer at 3 or below sees no change. Encoding is lib0 varints, as for frames 1–12. `fileMeta := varBytes(path) varBytes(sha256 as 32 raw bytes) varUint(size)`.
+`RelayProtoVersion` becomes 4. A side sends frames 13–19 only to a peer that advertised 4, and only while the link's `files` switch is on. A peer at 3 or below sees no change. Encoding is lib0 varints, as for frames 1–12. In the bodies below, `sha256` is `varBytes` of the 32 raw bytes (exactly 32), `path` is never empty, and `fileMeta := varBytes(path) sha256 varUint(size)`.
 
 | # | Frame | Direction (E10a) | Body | Rule |
 |---|---|---|---|---|
 | 13 | `fileManifest` | home → follower | `varUint(n) n×fileMeta varUint(more)` | Exactly `E(L)` at the opening. Sent after the control document and the note manifest, in pages of at most 5 000 entries (`more` = 1 on every page but the last), at most 200 000 entries in all. A resumed mirror gets it too: the files have no resume point. |
 | 14 | `fileAnnounce` | home → follower | `fileMeta` | A path entered `E(L)`, or its file changed (a new `sha256`). |
 | 15 | `fileRemove` | home → follower | `varBytes(path) varUint(reason)` | `reason` 1 `deleted` (the file is gone at home) or 2 `hidden` (it left `E(L)`). |
-| 16 | `blobWant` | follower → home | `varBytes(path) sha256 varUint(offset) varUint(length)` | `length` ≤ 4 MiB. At most 2 paths in flight per link. |
-| 17 | `blobChunk` | home → follower | `varBytes(path) sha256 varUint(offset) varBytes(data)` | `data` ≤ 64 KiB; the chunks of one want arrive in order. |
-| 18 | `blobNack` | home → follower | `varBytes(path) sha256 varUint(code) [varUint(retry_after_ms)]` | `code` 1 `unavailable`, 2 `busy` (with `retry_after_ms`). |
-| 19 | `fileAck` | follower → home | `varBytes(path) sha256 varUint(state) [varUint(cause)]` | `state` 1 `present`, 2 `removed`, 3 `skipped` with `cause` (§14.8.8). |
+| 16 | `blobWant` | follower → home | `varBytes(path) sha256 varUint(offset) varUint(length)` | 1 ≤ `length` ≤ 4 MiB. At most 2 paths in flight per link. |
+| 17 | `blobChunk` | home → follower | `varBytes(path) sha256 varUint(offset) varBytes(data)` | 1 ≤ `data` ≤ 64 KiB; the chunks of one want arrive in order. |
+| 18 | `blobNack` | home → follower | `varBytes(path) sha256 varUint(code) [varUint(retry_after_ms)]` | `code` 1 `unavailable`, 2 `busy`; `retry_after_ms` is present exactly when `busy`. |
+| 19 | `fileAck` | follower → home | `varBytes(path) sha256 varUint(state) [varUint(cause)]` | `state` 1 `present`, 2 `removed`, 3 `skipped`; `cause` is present exactly when `skipped` (codes in §14.8.8). |
 
 - **No oracle.** Home answers a `blobWant` only when `path` is in `E(L)` **now** and the file at `path` hashes to `sha256` now. Every other case gets the same `unavailable`: an unknown path, a path not carried, a hidden path, a changed or deleted file.
 - **Unannounced wants.** A want for a `(path, sha256)` that home never announced on this link is also counted as `federation.peer_denied` cause `file`, at most one audit row per link per minute. So a follower cannot probe home for content by hash.
 - **Recovery after `unavailable`.** The follower drops its partial for that pair. If the file changed, a new `fileAnnounce` follows.
-- **Bounds.** Every frame passes the existing caps: `maxRelayMessageBytes`, path ≤ 4096 bytes and the ID caps. A malformed file frame closes the link like any malformed frame.
+- **Bounds.** Every frame passes the existing caps: `maxRelayMessageBytes`, path ≤ 4096 bytes and the ID caps. A manifest page names at most 5 000 entries, checked before they are read. An unknown enum value, a hash that is not 32 bytes, an empty path, a zero `length` or empty `data` is malformed. A malformed file frame closes the link like any malformed frame. As for frames 1–12, bytes after the defined fields are ignored, so a later protocol may append optional fields. A sender never encodes a frame its own decoder would refuse.
 
 #### 14.8.4 Integrity, dedupe, resume
 
@@ -1236,7 +1237,7 @@ Why this transport and not an HTTP pull with a short-lived capability:
 | Quota (receiver, per link) | 10 GiB (`LUMI_FEDERATION_FILE_QUOTA_MB`), overridden per peer by `trusted_servers.file_quota_mb` | the sum of `size` of the link's `present` `in` rows; over it, new files are skipped (`quota`) |
 | Partial lifetime | 24 h | §14.8.4 |
 
-- Skip causes (`fileAck`): `too_large`, `quota`, `type`, `integrity`, `scan`, `path`. The sender counts them per link for health. The receiver shows a skipped file as missing (`404`, as today). Clients already render a missing attachment; no new client state is required in E10.
+- Skip causes (`fileAck`, wire codes 1–6): `too_large`, `quota`, `type`, `integrity`, `scan`, `path`. At the announce, before any transfer, the receiver checks `path`, then `type` (its own allowlist), `too_large` and `quota`; at the last byte, the order of §14.8.4. A scan hook that errors or times out is not a skip: the file stays out, pending, while it is retried. The sender counts them per link for health. The receiver shows a skipped file as missing (`404`, as today). Clients already render a missing attachment; no new client state is required in E10.
 
 #### 14.8.9 Capabilities, routes, admin and errors
 
@@ -1277,10 +1278,11 @@ Server `internal/federation` unless noted:
 - **Lifecycle:** `TestFederation_AttachmentDeleteOnlyToHoldingLinks`, `TestFederation_AttachmentOfflineDeleteReconciledOnOpening`, `TestFederation_AttachmentRuleCreatedRemovesBeforeControl`, `TestFederation_AttachmentRenameDedupedNoTransfer`, `TestFederation_AttachmentHeldFolderNotFetchedUntilSettled`, `TestFederation_AttachmentSeverPurgesRestrictedKeepsOpen` (unlink, home revoke, trust revoke, promote sweep), `TestFederation_AttachmentSweepRetriesFailedPurge`, `TestFederation_AttachmentReplicaOwnFileBecomesConflictCopy`, `TestFederation_AttachmentErasureLaggingAudited`, `TestFederation_AttachmentMirrorIntegrityRefetches`.
 - **Storage** (`internal/storage/pg`): `TestFederationFileLinks_RoundTripAndCascade`.
 - **Wire** (`internal/federation`): `TestFederation_AttachmentFramesRoundTripAndCaps`.
-- **Vectors** `spec/vectors/fedfiles` with a Go reference `spec/go/fedfiles` (stdlib only). They land with E10a, before server code:
-  - `eligibility.json`: book rules, the sent folders, the peer's subjects and levels, notes (path, body, frontmatter), files (path, hash), link proto, `files` switch and mode → the eligible paths and, for each excluded path, one reason from `proto|disabled|type|not_carried|unreferenced|held|sealed`;
-  - `refs.json`: note body and frontmatter plus a file list → resolved attachment paths, reusing the `links` resolver cases;
-  - `frames.json`: encode and decode of frames 13–19, with the caps.
+- **Vectors** `spec/vectors/fedfiles` with a Go reference `spec/go/fedfiles` (stdlib only; landed 2026-12-18, before server code):
+  - `eligibility.json`: book rules, the sent folders, the peer's subjects and levels, the follower's held folders and received paths, notes (path, body, frontmatter, hidden, deleted), files (path, hash), link proto, `files` switch, mode and seal → the eligible paths and, for each excluded path, one reason from `sealed|publish|proto|disabled|type|not_carried|unreferenced|held` (precedence in §14.8.1);
+  - `refs.json`: note body and frontmatter plus a file list → resolved attachment paths, with the `links` resolver (`spec/vectors/links`) and no extension guessing;
+  - `frames.json`: encode and decode of frames 13–19, the wire codes, the caps and the decode errors (`truncated`, `cap`, `invalid`);
+  - `transfer.json`: the 64 KiB chunks of a want, the next want and the resume decision for a partial (24 h, still in the manifest, not longer than announced), and the receiver's checks in order with their `fileAck` outcome.
 
 #### 14.8.12 Phasing
 
@@ -1292,11 +1294,11 @@ Server `internal/federation` unless noted:
 
 Clients need no change for E10a: received files arrive as ordinary puts in `/changes` and `vault.head`. A client MAY later show "anexo ainda não sincronizado" / "attachment not synced yet" for a skipped or pending file. That copy would need pt-BR and English parity and a field the files list does not have yet.
 
-#### 14.8.13 Open decisions (owner)
+#### 14.8.13 Owner decisions (2026-12-18, settled)
 
-- **D1 Reference gating.** Only attachments referenced by a note the link carries travel (§14.8.1 rule 4), versus every allow-listed file at a carried path. **Recommended: reference-gated.** It narrows exposure from the shared `attachments/` folder (R14) and skips orphans. The cost: an unreferenced file the peer's users browse in the file list is absent there, and the eligible set needs a reference index.
-- **D2 Transport.** Receiver-driven frames on the relay socket (§14.8.2), versus an HTTP pull authorised by a short-lived capability minted over the relay. **Recommended: frames.** They add no new authenticated surface, no bearer token and no revocation gap. The cost is a shared TCP stream; a second socket with the same authentication stays open as an option.
-- **D3 Default of the per-link switch.** On for every link, existing ones included once both sides speak protocol 4, versus off for links created before the upgrade until a book Admin turns it on. **Recommended: on.** Attachments are part of the notes the link already shares, and the folder and reference rules bound them. The switch and its audit row stay for books that must not share files.
+- **D1 Reference gating: adopted.** Only attachments referenced by a note the link carries travel (§14.8.1 rule 4), not every allow-listed file at a carried path. It narrows exposure from the shared `attachments/` folder (R14) and skips orphans. Accepted cost: an unreferenced file is absent from the peer's file list, and home keeps a reference index (`note_attachment_refs`).
+- **D2 Transport: frames on the existing relay socket, adopted** (§14.8.2), not an HTTP pull with a short-lived capability. No new authenticated surface, no bearer token, no revocation gap. Accepted cost: one TCP stream shared with notes; a second socket with the same authentication stays open as a later option that does not change the frames.
+- **D3 Per-link switch: on by default, existing links included**, once both sides speak protocol 4 (`vault_federations.files DEFAULT true` in `0030_federation_files`, §14.8.10). Attachments belong to the notes the link already shares, bounded by the folder and reference rules. A book that must not share files turns the switch off (`federation.files_set`, §14.8.9).
 
 ---
 
@@ -1414,7 +1416,7 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | E7 | done 2026-12-14 |
 | E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; 2026-12-15 (v0.4.7, v0.4.8): MFA in settings, restricted-folder lock and "sem acesso", folder rename through the server route; not done: panes following a re-key on the web, identities in settings |
 | E9 | done 2026-12-17, **off by default** (`LUMI_TOKEN_EXCHANGE`): migration `0027_token_exchange`, `POST /api/auth/exchange` and the exchange-client admin routes (§9.12), `LUMI_DEVICE_VERIFICATION_URI` (§11.6), the Mac approval sheet with the palette command `device-approve` and `lumi://device` (§11.7); vectors `sso/exchange.json`. Not done: `verification_uri_app`, the TUI host line and the `/api/info` verification origin (§11.6–§11.7), exchange sessions in the clients' session lists (§9.12.5 transparency), the changeset's `exchange_client_id` (SPEC-OPS §10.5). E9b (§9.12.7) reserved. |
-| E10 (attachments in federation, LUMI-348) | spec written 2026-12-18 (§14.8); owner decisions D1–D3 open (§14.8.13); not built |
+| E10 (attachments in federation, LUMI-348) | spec written 2026-12-18 (§14.8); owner decisions D1–D3 settled 2026-12-18 (§14.8.13); `spec/vectors/fedfiles` and `spec/go/fedfiles` landed; server not built |
 
 ---
 
@@ -1427,6 +1429,8 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 - **O3 "Pastas com segredo":** a server-enforced ACL now; operator-proof secrecy only through sealed books later; the ACL schema reserves `folder_rules.sealed_keyring_id` (§8.10).
 
 **Token exchange and device flow (LUMI-342, LUMI-343; recommended defaults adopted 2026-12-15):** D1 `private_key_jwt` only, no client secrets (§9.12.2); D2 the nonce-bound step-up is deferred to E9b and v1 answers `403 exchange_forbidden` on every freshness-gated route (§9.12.7); D3 only the host operator sets the verification URI (§11.6).
+
+**Attachments in federation (LUMI-348, owner 2026-12-18):** D1 reference-gated eligibility; D2 frames on the existing relay socket; D3 the per-link `files` switch defaults on, existing links included (§14.8.13).
 
 **Adopted defaults (brief §4, all accepted by the owner on 2026-12-07):** OIDC generic plus a GitHub adapter, SAML/SCIM later (§9, §18); local password stays, disable only with an SSO admin and CLI break-glass (§12); link by `(issuer, sub)`, email only verified + allow-listed + password (§10.1); depth 5, union then ceilings, no deny rules except restricted folders (§4, §6); org roles `owner/admin/member/guest`, org admins never read content (§3, §7); panel SSO only for existing server admins (§9.10); lumi's own device flow (§11); MFA policy values and TOTP + WebAuthn with the TUI on TOTP or the device flow (§13); secrets under `LUMI_SECRET_KEY`, refusal without it (§9.8); federation v2 additive, `LUMI_FEDERATION_OPERATORS` stays (§14); audit retention 365 (30–3650) once an org exists (§16.2); Tailscale callback URL documented in E2 (§19).
 

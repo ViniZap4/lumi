@@ -284,7 +284,7 @@ the incremental resume of §A7.2, and the control state.
 | Invites, sessions, users | **no** | |
 | Other federation links of the vault | **no** | A mirror does not learn who else follows the book. |
 | Awareness / presence | **no** | Nobody edits on a mirror. |
-| Attachments (files other than `.md`/`.canvas` in the vault dir) | **not in v1** | The same limitation as replicas. Listed as a risk for backup completeness (§C3). |
+| Attachments (files other than `.md`/`.canvas` in the vault dir) | **not in v1** | The same limitation as replicas. Listed as a risk for backup completeness (§C3). Replica and mirror links gain attachments in wave E10: `SPEC-ENTERPRISE.md` §14.8 (normative, not built). |
 | Sealed book content | ciphertext only | §B11. |
 
 ## A6. Read-only enforcement on the mirror (layered)
@@ -606,7 +606,7 @@ Anonymous: no auth headers, no cookies, no session.
   `Cross-Origin-Resource-Policy: cross-origin`, and no `Set-Cookie`.
   `X-Robots-Tag: noindex, nofollow` unless **both** the owner (`publish.index`
   at invite time) and the operator (`--robots index`) allow indexing.
-  Attachment serving is out of v1.
+  Attachment serving is out of v1 (attachments of published notes are reserved as E10c, `SPEC-ENTERPRISE.md` §14.8.12).
 - Rate limit: 60 req/min per IP, 10 000 req/min per book (fixed one-minute
   windows, in memory). 429 with `Retry-After`.
 - **Known limitation:** the per-IP key is Fiber's `c.IP()`, with no
@@ -1960,7 +1960,7 @@ users (§C2).
 | yrs-in-WASM maturity for the TUI | S6 slips | S0 spike; TUI stays locked meanwhile |
 | Large books: first open decrypts N snapshots | Slow cold start | Lazy decryption per opened note; metadata-only list (meta envelopes are small); parallel WebCrypto calls |
 | Loss of server-side conveniences (search, copy, FS files) | UX regressions vs plain books | Clear "selado" affordances; client-side equivalents; sealed is opt-in per book |
-| Mirror attachments not replicated | Incomplete backups | Documented; attachment replication is a follow-up for replicas and mirrors alike |
+| Mirror attachments not replicated | Incomplete backups | Documented; attachment replication for replicas and mirrors alike is specified in `SPEC-ENTERPRISE.md` §14.8 (E10a, not built) |
 | Mirror operators keeping data after revoke | LGPD exposure | Consent copy; sever policy; sealed + mirror for untrusted operators |
 | Followers resurrecting notes (G2) | Erasure failure | Fixed for mirrors in M1; for replicas in M0/M2 |
 

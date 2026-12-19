@@ -250,3 +250,5 @@ Copyright (C) 2026 ViniZap4 and the lumi contributors.
 ## Credits
 
 Built with [Fiber](https://gofiber.io), [Bubbletea](https://github.com/charmbracelet/bubbletea), [Svelte](https://svelte.dev), [CodeMirror](https://codemirror.net), [Yjs](https://yjs.dev) / [y-crdt](https://github.com/y-crdt/y-crdt), and [Go](https://golang.org).
+
+Running lumi for an organization (secrets, SSO, MFA, audit, backups, go-live checklist; pt-BR): [`deploy/ORGANIZACAO.md`](./deploy/ORGANIZACAO.md).

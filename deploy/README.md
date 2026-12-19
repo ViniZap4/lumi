@@ -301,6 +301,8 @@ Postgres e (opcionalmente) a web e o painel em uma rede interna do compose. Só 
 publica portas. Os contratos estão em `docs/SPEC-ENTERPRISE.md` e `server/docs/ADMIN.md`;
 aqui está só a operação.
 
+O passo a passo em ordem, com as decisões de cada camada e a lista de verificação para entrar em produção, está em [`ORGANIZACAO.md`](./ORGANIZACAO.md).
+
 Nada abaixo exige organização ou SSO. Comece simples e ligue cada camada quando precisar
 ([Comece sem organização e sem SSO](#comece-sem-organização-e-sem-sso)).
 
@@ -495,7 +497,7 @@ Obrigatórias e importantes para uma organização:
 | `LUMI_MAX_FILE_MB` | não | limite de anexo (padrão 25, de 1 a 1024) |
 | `LUMI_LOG_FORMAT`, `LUMI_LOG_LEVEL` | não | `json` (padrão) e `info` |
 | `LUMI_METRICS_ADDR` | não | liga o `/metrics` (Prometheus); desligado se vazio. Veja a [seção 10](#10-monitoramento) |
-| `LUMI_TOKEN_EXCHANGE`, `LUMI_DEVICE_VERIFICATION_URI` | não | troca de token para backends confiáveis (**chega na v0.5.0**) e a página de aprovação do device flow; deixe sem definir até lá |
+| `LUMI_TOKEN_EXCHANGE`, `LUMI_DEVICE_VERIFICATION_URI` | não | troca de token para backends confiáveis (`on` liga; veja o [guia da organização](./ORGANIZACAO.md#12-troca-de-token-para-um-backend-confiável)) e a página de aprovação do device flow |
 
 Guarde as variáveis em um arquivo `.env` com modo `0600`, fora do git, e a chave em um
 arquivo próprio (`secrets/lumi_secret_key`, `0400`).
@@ -720,4 +722,4 @@ O caminho mais curto para um piloto:
 
 Itens que este guia não cobre: alta disponibilidade (o servidor é um processo único com
 um Postgres), SAML (reservado na spec, ainda não existe) e a troca de token para backends
-(`docs/INTEGRATION.md`, chega na v0.5.0).
+(veja `ORGANIZACAO.md`, passo 12, e `docs/INTEGRATION.md`).
