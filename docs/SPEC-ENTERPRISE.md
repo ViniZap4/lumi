@@ -1110,7 +1110,7 @@ Server `internal/federation` unless noted; rounds are the Opus review rounds, in
 
 ### 14.8 Attachments (LUMI-348, wave E10, normative)
 
-- Status: **normative**, written 2026-12-18, owner decisions D1–D3 settled the same day (§14.8.13), not built (§20). It adds attachments to replica and mirror links. Publish mirrors stay out (§14.8.12, E10c).
+- Status: **normative**, written 2026-12-18, owner decisions D1–D3 settled the same day (§14.8.13); E10a built, E10b not (§20). It adds attachments to replica and mirror links. Publish mirrors stay out (§14.8.12, E10c).
 - **Today, as built:** the relay (`server/internal/federation`, protocol 3, frames 1–12) carries only notes: their CRDT state, metadata, frontmatter, control state, hides and deletes. No frame names a file. `internal/files` serves `attachments/` and every other allow-listed file from its own book directory only (SPEC.md "Files (attachments v1)", "Not in v1"; `SPEC-ESPELHO-SELADO` §A5). So a replica or mirror shows a broken image or file for every embed whose file lives at home.
 - Terms used here: an **attachment** is an allow-listed file of the book (SPEC.md "Files", the allowlist of `internal/files/allowlist.go`). **Home** is the server that holds the book; the **follower** holds the replica or mirror. The **sender** is the side that has the bytes and the **receiver** is the side that fetches them: home and follower respectively in E10a, either side from E10b.
 
@@ -1416,7 +1416,7 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | E7 | done 2026-12-14 |
 | E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; 2026-12-15 (v0.4.7, v0.4.8): MFA in settings, restricted-folder lock and "sem acesso", folder rename through the server route; not done: panes following a re-key on the web, identities in settings |
 | E9 | done 2026-12-17, **off by default** (`LUMI_TOKEN_EXCHANGE`): migration `0027_token_exchange`, `POST /api/auth/exchange` and the exchange-client admin routes (§9.12), `LUMI_DEVICE_VERIFICATION_URI` (§11.6), the Mac approval sheet with the palette command `device-approve` and `lumi://device` (§11.7); vectors `sso/exchange.json`. Not done: `verification_uri_app`, the TUI host line and the `/api/info` verification origin (§11.6–§11.7), exchange sessions in the clients' session lists (§9.12.5 transparency), the changeset's `exchange_client_id` (SPEC-OPS §10.5). E9b (§9.12.7) reserved. |
-| E10 (attachments in federation, LUMI-348) | spec written 2026-12-18 (§14.8); owner decisions D1–D3 settled 2026-12-18 (§14.8.13); `spec/vectors/fedfiles` and `spec/go/fedfiles` landed; server not built |
+| E10 (attachments in federation, LUMI-348) | spec written 2026-12-18 (§14.8); owner decisions D1–D3 settled 2026-12-18 (§14.8.13); `spec/vectors/fedfiles` and `spec/go/fedfiles` landed; **E10a built 2026-12-18** (relay protocol 4, migration `0030_federation_files`; three Opus review rounds, the last clean). E10b (uploads from the follower) not built; E10c reserved |
 
 ---
 

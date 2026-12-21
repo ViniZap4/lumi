@@ -495,6 +495,9 @@ Obrigatórias e importantes para uma organização:
 | `LUMI_MFA_POLICY` | não | `off`, `optional`, `required` ou `required_for_admins`; sem `LUMI_SECRET_KEY` ninguém consegue cadastrar TOTP e a política não é aplicada (o servidor avisa no log) |
 | `LUMI_AUDIT_RETENTION_DAYS`, `LUMI_AUDIT_PRUNE` | não | retenção da auditoria (padrão 90 dias, ou a da organização, 365) e a poda, que só roda com `LUMI_AUDIT_PRUNE=on` |
 | `LUMI_MAX_FILE_MB` | não | limite de anexo (padrão 25, de 1 a 1024) |
+| `LUMI_FEDERATION_FILE_QUOTA_MB` | não | total de anexos que o servidor aceita receber por vínculo de federação (padrão `10240`; `0` não recebe nenhum) |
+| `LUMI_FEDERATION_FILE_MBPS` | não | taxa máxima de envio de anexos pela federação, em MiB/s (padrão `32`) |
+| `LUMI_FILE_SCAN_CMD` | não | antivírus dos anexos recebidos por federação: caminho absoluto de um executável. Veja `server/docs/FILES.md` |
 | `LUMI_LOG_FORMAT`, `LUMI_LOG_LEVEL` | não | `json` (padrão) e `info` |
 | `LUMI_METRICS_ADDR` | não | liga o `/metrics` (Prometheus); desligado se vazio. Veja a [seção 10](#10-monitoramento) |
 | `LUMI_TOKEN_EXCHANGE`, `LUMI_DEVICE_VERIFICATION_URI` | não | troca de token para backends confiáveis (`on` liga; veja o [guia da organização](./ORGANIZACAO.md#12-troca-de-token-para-um-backend-confiável)) e a página de aprovação do device flow |

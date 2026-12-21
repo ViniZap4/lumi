@@ -268,6 +268,16 @@ seção 14):
   fica pendente até um `POST …/repin` seu, depois de nova conferência.
 - Revogar (`DELETE /admin/v1/trusted-servers/{id}`) volta os vínculos às regras da v1.
 - Acompanhe com `GET /admin/v1/federation/health`.
+- Anexos: a partir da v0.5.0, os arquivos citados pelas notas que o par pode ler vão junto
+  nos vínculos de réplica e de espelho, se os dois lados estiverem na v0.5.0 ou mais nova.
+  - O envio vem ligado em cada vínculo, inclusive nos que já existiam. Para desligar um deles:
+    `PATCH /api/vaults/{livro}/federations/{id}` com `{"files": false}`. Desligar não apaga o
+    que já foi recebido; os apagamentos feitos na origem continuam valendo.
+  - Quem recebe limita o tamanho por arquivo (`LUMI_MAX_FILE_MB`) e o total por vínculo
+    (`LUMI_FEDERATION_FILE_QUOTA_MB`, 10 GiB por padrão; `file_quota_mb` no
+    `PATCH /admin/v1/trusted-servers/{id}` muda o de um par, e `0` não aceita nenhum).
+  - `LUMI_FILE_SCAN_CMD` (opcional) aponta para um antivírus que confere cada arquivo recebido.
+  - Arquivos que o seguidor anexa ainda não voltam para a origem.
 - Lembre que uma cópia em outro servidor sai do alcance do seu apagamento (passo 10).
 
 ## 14. Backups e restauração
