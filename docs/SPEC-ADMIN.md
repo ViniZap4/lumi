@@ -1,7 +1,7 @@
 # lumi admin portal: management, design and keyboard
 
 - Status: **normative** for `server/internal/admin` (`/admin/v1`) and `web-client/admin`. Written 2026-12-06 from the "Portal de admin" item of `docs/BACKLOG.md`. Open decisions are listed at the end and need the owner.
-- Amended 2026-12-14 by `docs/SPEC-ENTERPRISE.md` (§2.10, §6 keys, §8 wave E3).
+- Amended 2026-12-14 by `docs/SPEC-ENTERPRISE.md` (§2.10, §6 keys, §8 wave E3); 2026-12-21: people and roles in books (§2.11).
 - Extends `server/docs/ADMIN.md` (pt-BR, the route reference), `docs/DESIGN-LANGUAGE.md`, `docs/SPEC-KEYMAP.md`, `docs/SPEC-SETTINGS.md`, `docs/SPEC-AI.md`, `docs/SPEC-ESPELHO-SELADO.md`, `docs/SPEC-LIVROS-SERVIDORES.md`.
 - Keywords MUST / SHOULD follow RFC 2119.
 
@@ -38,7 +38,7 @@ Legend: **E** exists (API), **P** panel work only, **N** new endpoint (§3).
 - Removing `server_admin` from the last active admin is refused (existing rule); a panel user MUST NOT disable or demote themselves while signed in (server returns `409 self_action`, new rule, no new route).
 
 ### 2.2 Books
-- E: list, get, members, delete.
+- E: list, get, members, delete. Adding, re-roling and removing people: §2.11.
 - P: columns for slug, owner, members, notes, size, last activity, mirror/publish badge. `?q=` filter exists.
 - N: `GET /vaults` gains `notes`, `bytes`, `members`, `last_activity_at` (additions, computed from `vault_files`/`notes` aggregates, cached 60 s); `POST /vaults/{id}/transfer`, `POST /vaults/{id}/archive`, `POST /vaults/{id}/unarchive`, `PATCH /vaults/{id}/ai-policy`, `GET /publish` (read-only list).
 - Archive: the book becomes read-only for everyone (`vault.archived_at`; writes get `423 vault_archived`), clients show a banner, WS joins as read. Delete requires an archived book **or** the double confirmation in §7.2.
@@ -83,7 +83,7 @@ See §3.9. Covers open vs invite-only signup, `LUMI_MAX_FILE_MB`, `LUMI_WS_MAX_U
 
 Added 2026-12-14 for the enterprise epic (LUMI-154). The routes are listed in SPEC-ENTERPRISE §15.1 and are **not** counted in §3's 14; they follow every rule of this document (same auth, audit, paging, step-up §7.3, BFF only).
 
-- **Organization** (`/org`): name, owners and admins, default org role; create (one per server), delete (only with no group or org books). Panel page `organizacao`.
+- **Organization** (`/org`): name, owners and admins, default org role; create, delete (only when empty). Several per server: `/orgs…`, SPEC-ENTERPRISE §22. Panel page `organizacao`.
 - **Groups** (`/groups`, `/groups/tree`): tree with re-parent (depth 5, cycle check), members with `owner|maintainer|member`, IdP-managed badge, the group's grants. Panel page `grupos`.
 - **Access** (`/access/matrix`, `/vaults/{id}/grants`, `/vaults/{id}/folders`, `/access/history`): users × books with level and the reason chain (`via`, `ceilings`), never content or note paths; CSV export audited like §2.6. Personal books show metadata only (SPEC-ENTERPRISE §7). Panel page `acesso`; book pages gain kind, grants, read-only and restricted-folder counts.
 - **Identity providers** (`/providers`, `/providers/{id}/mappings`, `/providers/{id}/test`, `/users/{id}/identities`): OIDC and GitHub; secrets write-only (shown as "definido"); "Testar login" is a dry run. Panel page `provedores`.
@@ -91,6 +91,75 @@ Added 2026-12-14 for the enterprise epic (LUMI-154). The routes are listed in SP
 - **Trusted servers** (`/trusted-servers`): federation v2 org trust (SPEC-ENTERPRISE §14); shown in the existing Federação page.
 - §4 still holds: nothing here reads note content; `lpa_` minting, `mirror promote` and `publish enable` stay CLI-only, and so do the break-glass commands of SPEC-ENTERPRISE §12 (`policy set password_login enabled`, `user set-password`, `user mfa-reset`, `secrets rotate`).
 - Panel SSO login (SPEC-ENTERPRISE §9.10) is allowed only for accounts that already have `server_admin`; with MFA the §7.3 step-up asks the second factor too (closes owner decision 1's "later wave").
+
+### 2.11 People and roles in a book (normative, 2026-12-21)
+
+A server admin adds a person to a book, changes their role or removes them, from the book or from the person. It works on a server with no organization. It never touches note content.
+
+**Routes** (`/admin/v1`; `{id}` book, `{user}` account id; bodies are strict JSON, unknown fields refused):
+
+| Route | Session | Step-up | Answer |
+|---|---|---|---|
+| `GET /vaults/{id}/members` (exists) | `lpa_` or `lps_` | no | `200 {members, roles}`; this is the role list, no new route. `roles[]` gains `level` and `sensitive` |
+| `PUT /vaults/{id}/members/{user}` `{"role_id": "<uuid>"}` | `lps_` only | when it widens or is sensitive | `201` added, `200` changed or unchanged; body = one `Member` |
+| `DELETE /vaults/{id}/members/{user}` | `lps_` only | when the removed role is sensitive | `204` |
+| `GET /users/{id}/books?q=&limit=&cursor=` | `lpa_` or `lps_` | no | `200 {items, next_cursor}`, the same access seen from one person |
+
+`GET /access/matrix?vault=` and `?user=` stay as they are (ids, level, `via`, `ceilings`). The new `GET /users/{id}/books` exists because the matrix has no book names, no direct role and no paging.
+
+**Shapes**
+
+```json
+// Member (unchanged): PUT answers one of these
+{"user": {"id": "…", "username": "ana"}, "display_name": "Ana", "role": {"id": "…", "name": "Editor"},
+ "owner": false, "joined_at": "2026-12-21T22:00:00Z"}
+
+// Role in GET /vaults/{id}/members: level and sensitive are new
+{"id": "…", "name": "Editor", "seed": true, "members": 3, "level": "edit", "sensitive": false}
+
+// GET /users/{id}/books item
+{"vault": {"id": "…", "slug": "time", "name": "Time", "kind": "standard"},
+ "owner": false, "level": "edit", "via": ["direct", "group:eng"], "ceilings": [],
+ "direct": {"id": "…", "name": "Viewer"},
+ "groups": [{"group": {"id": "…", "slug": "eng", "name": "Engenharia"}, "role": {"id": "…", "name": "Editor"}, "inherited": false}],
+ "org": null,
+ "managed": true, "managed_reason": null}
+```
+
+- `level ∈ admin|edit|comment|read|none` (SPEC-ENTERPRISE §6.6). `sensitive` is the §15.2 test: the role holds a wildcard, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`.
+- `direct` is the direct role or `null`. `groups` holds one row per applicable group grant; `inherited` is true when it arrives through an ancestor. An owner of the owning group has a row with the book's seed `Admin` role. `org` is `{"role": {id, name}}` for an organization grant, else `null`. Without an organization `groups` is `[]` and `org` is `null`.
+- `managed: false` means the two write routes refuse this book; `managed_reason ∈ personal|mirror|federated`. A federated follower's `level` comes from the federation-aware resolver. Rows sort by book slug, then id; `q` matches slug and name; the limit rules are those of the other lists. Personal books appear as metadata, only for their owner.
+
+**Rules**
+
+1. **Person, not token.** Both writes need an `lps_` session: an `lpa_` token has no account to attribute or compare (`403 session_required`).
+2. **Never oneself.** `PUT` with `{user}` = the session's account is `409 self_action`, whatever the role, the change being a raise or a cut, on every kind of book. `POST /vaults/{id}/self-add` stays the only way in for the actor (group and org books only). `DELETE` of oneself is allowed: it only removes access.
+3. **Personal books** take no people: `409 book_kind`. `standard`, `group` and `org` books are accepted. This widens what an admin may do to a `standard` book by these two routes only; grants, folder rules and self-add keep refusing `standard` books.
+4. **The owner stays.** Changing the owner's role to anything but the seed `Admin`, or removing the owner, is `409 owner_protected`; removing or demoting the only holder of the seed `Admin` role is `409 sole_admin`. Neither has an override; ownership changes only through a transfer.
+5. **Roles come from the book.** `role_id` must be a role of this book, seed or custom (`422 unknown_role`). The admin acts with the owner's standing, so there is no coverage check against the admin's own roles.
+6. **Step-up** (`428 step_up_required`, then `POST /admin/v1/step-up`, 5 min): when the new role grants any capability the current direct role does not (an add always does), or when the current or the new role is `sensitive`. The handler MUST test the session's real mark (`Token.SteppedUp`); `entActor`/`entPerson` set `StepUp: true` and MUST NOT be used as the proof.
+7. **Mirrors and followers.** A one-way mirror on this server: `403 mirror_read_only`. A two-way follower: `409 federated` (home decides who its people are; a local row would be ignored). On the **home** side both routes work, and the change goes to followers in the next signed control state (`ControlChanged`).
+8. **Disabled accounts** can be removed or narrowed, never added or widened (`409 conflict`, detail `the account is disabled`). Archived books: `PUT` is `423 vault_archived`, `DELETE` works.
+9. With SPEC-ENTERPRISE §22 (wave M1) a person outside the organization of a `group` or `org` book cannot be added to it: `422 unknown_user`, after the account lookup.
+10. **Same role** is a `200` with no write, audit row, notice or step-up.
+11. **One transaction**: lock the `vaults` row (`FOR UPDATE`), re-read kind, owner, archive state and the seed-Admin count, set `lumi.actor_id`, write `vault_members` and the audit row, commit. The public `PATCH`/`DELETE /api/vaults/:vault/members/:user` MUST take the same lock, so two concurrent removals cannot leave a book with no Admin. A `PUT` that adds sets `invited_by` to the admin and deletes a pending invite addressed to that account for this book.
+12. **Propagation** is SPEC-ENTERPRISE §6.7: after commit invalidate `(book, user)`, call `AccessChanged` and `ControlChanged`; live sockets re-resolve within 5 s (`4403` when read or edit is lost). Removing the direct role does not remove access that a group or the organization still gives; the panel says so, from `groups`/`org`.
+
+**Refusal order** (first match answers): `401` → `403 session_required` → `400 validation_failed` (body; `field: "role_id"`) → `404 not_found` (book) → `409 book_kind` → `403 mirror_read_only` → `409 federated` → `404 not_found` (account; for `DELETE`, not a direct member) → `409 self_action` → `422 unknown_role` → unchanged `200` → `409 owner_protected` → `409 sole_admin` → `409 conflict` (disabled) → `423 vault_archived` → `428 step_up_required`. Step-up comes last so nobody types a password for a change that cannot happen. New on the admin API but not new codes: `owner_protected`, `sole_admin` (public members routes), `federated`, `self_action`, `vault_archived` (this spec); the admin error mapper must render the first two instead of the generic `conflict`.
+
+**Audit.** Existing actions, one row with the book's `vault_id` and the admin's `user_id`: `member.add` `{member_user_id, role_id, role, via: "admin"}`, `member.role_change` `{member_user_id, role_id_old, role_id_new, role_old, role_new, via: "admin"}`, `member.remove` `{member_user_id, role_id, role, via: "admin"}`; all with `actor: "admin"` and `token_id`. No note title, path or id. The row is in the book's own audit, so its Admins can read it. `access_history` is written by the existing trigger.
+
+**Notices** (live feed, not replayed offline, like self-add):
+
+- every book Admin except the actor and the person: `vault.access` `{reason, actor}` with `reason ∈ admin_member_add|admin_member_role|admin_member_remove` (`Notice`);
+- the person: the ordinary `vault.access` or `vault.revoked`, plus a `notice` event `{reason, vault_id, actor}` (`UserNotice`), which also reaches someone who just lost the book.
+- Clients without copy for a reason ignore it, as today.
+
+**Residual risk.** An admin can give access to a second account they control. It is attributed, stepped up, audited in the book and announced to its Admins, so it is detectable, not impossible (SPEC-ENTERPRISE R8).
+
+**OpenAPI**: `putVaultMember`, `deleteVaultMember` (tag `vaults`), `listUserBooks` (tag `users`); schemas `PutVaultMember {role_id: uuid, required, additionalProperties: false}`, `UserBook`, and the two additive `Role` fields. Same commit as the handlers (`openapi_drift_test`).
+
+**Named tests** (server): `TestAdminMembers_AddChangeRemove_NoOrg`, `TestAdminMembers_TokenRefused`, `TestAdminMembers_SelfRefusedOnEveryKind`, `TestAdminMembers_SelfRemoveAllowed`, `TestAdminMembers_PersonalRefused`, `TestAdminMembers_OwnerAndSoleAdminProtected`, `TestAdminMembers_ConcurrentRemovalsKeepAnAdmin`, `TestAdminMembers_ForeignRoleRefused`, `TestAdminMembers_StepUpMatrix` (add, widen, narrow, sensitive old, sensitive new, unchanged), `TestAdminMembers_StepUpUsesSessionMark`, `TestAdminMembers_MirrorAndFollowerRefused`, `TestAdminMembers_HomeChangeReachesFollower`, `TestAdminMembers_SocketsClosedWithin5s`, `TestAdminMembers_NoticesAdminsAndPerson`, `TestAdminMembers_AuditHasNoPaths`, `TestAdminMembers_DisabledAndArchived`, `TestAdminMembers_PendingInviteCleared`, `TestAdminUserBooks_DirectGroupsOrg`, `TestAdminUserBooks_PersonalMetadataOnly`, `TestAdminUserBooks_NoOrg`. Panel: page actions for add, change and remove, the `428` retry, pt-BR/en parity, keyboard-only run.
 
 ## 3. New endpoints (minimal)
 
@@ -113,6 +182,8 @@ All under `/admin/v1`, same auth, same `{"error","detail"}` errors, same cursor 
 | 13 | `GET /settings` / `PATCH /settings` | §3.9 |
 | 14 | `POST /users/{id}/export`, `GET /lgpd/requests`, `GET /lgpd/requests/{id}/download` | one logical group; counted as 1 |
 | 15 | `GET /users/{id}/devices` | optional sugar over `GET /sessions?user=`; MAY be dropped in favour of grouping client-side (recommended: drop, count is then 14) |
+
+People in books (§2.11) adds `PUT`/`DELETE /vaults/{id}/members/{user}` and `GET /users/{id}/books`, outside this count.
 
 Additions to existing responses (no new routes): book `notes`, `bytes`, `members`, `last_activity_at`; user `last_seen_at`, `sessions`; audit `q`. Enterprise additions (SPEC-ENTERPRISE §15.1): book `kind`, `group`, `read_only`, grant and restricted-folder counts; user `org_role`, `groups`, `identities` (provider and dates only), `mfa` (enrolled kinds).
 

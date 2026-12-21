@@ -11,7 +11,7 @@
 
 ## 0. TL;DR
 
-1. **One organization per server, optional.** A server with no organization behaves exactly as today. Creating the organization is the opt-in for groups, group and organization books, SSO policies and org trust (§3, §19).
+1. **Organizations are optional, and a server may hold several** (O1 revised 2026-12-21, §22; built in waves M1–M4). A server with no organization behaves exactly as today. Creating the first organization is the opt-in for groups, group and organization books, SSO policies and org trust (§3, §19).
 2. **Groups nest up to 5 levels.** A grant to a group reaches its sub-groups unless the grant says `no_inherit`. Group membership roles are `owner`, `maintainer`, `member` (§4).
 3. **Effective capabilities = the union of every applicable role, then ceilings.** Direct membership, group grants, the organization grant and the owning group's owners are unioned; then archive, read-only book, mirror, federation link and agent ceilings intersect. There are no deny rules except restricted folders (§6).
 4. **Restricted folders are an allow-list enforced by the server on every surface.** A hidden note is absent everywhere: lists, `/changes`, search, indexes, tickets, federation frames, exports. A hidden note answers exactly like a note that does not exist. This is access control, **not** secrecy from the operator; that is sealed books (§8).
@@ -98,6 +98,8 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 | T35 | **Phishing through a configurable `verification_uri`**: a look-alike approval page harvests sign-ins or tricks approvals. | Env-only (host operator), validated at boot: https (http only for localhost), origin ∈ `LUMI_ALLOWED_ORIGINS`, no userinfo or query; an invalid value refuses boot. Not settable through the admin API or org policy. The approval page and Mac sheet keep §11.4 (explicit click, facts, warning; on the Mac focus starts on Recusar and Aprovar is never the default action). `lumi://device` never auto-approves and never adds accounts. | `TestDeviceFlow_VerificationURIValidation` (table), `TestDeviceFlow_VerificationURINotSettableByAdmin`, `TestDeviceFlow_InvalidURIRefusesBoot`, Apple `DeviceApprovalTests` (strict parse, no auto-approve) (E9) |
 | T36 | **Resource exhaustion through the exchange endpoint** (JWKS refresh amplification, replay-store growth, locking a backend out with garbage). | Unauthenticated limits per IP; the per-client failure budget counts only assertions whose signature verified. Per-client and per-person limits. JWKS refresh ≤ 1/min per provider. Replay rows swept and bounded by rate × lifetime. Body caps 32/16/8 KiB. | `TestExchange_UnknownKidRefreshBounded`, `TestExchange_UnauthenticatedRateLimit`, `TestExchange_GarbageFromManyIPsDoesNotLockOutClients`, `TestExchange_BodyCaps` (E9) |
 
+Threats between organizations on one server: §22.8 (M-T1–M-T14, residual risks R16–R18).
+
 ### 1.5 Residual risks (accepted)
 
 - **R1 Operator reads everything.** Folder ACLs and personal-book privacy are enforced by the server process. Anyone with the database, the disk or the backups reads plaintext. Operator-proof secrecy is a sealed book (O3, `SPEC-ESPELHO-SELADO` Part B).
@@ -132,12 +134,12 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 
 ## 3. Organization
 
-### 3.1 Model (owner decision O1)
+### 3.1 Model (owner decision O1, revised 2026-12-21)
 
-- A server holds **zero or one** organization (`organizations`, a single row, enforced by a unique constant column). There is no `org_id` on other tables.
-- While the organization exists, every active local account has exactly one org role in `org_members`: `owner`, `admin`, `member` or `guest`. Federated users (`user@peer`) are not org members.
-- Creating the organization (`POST /admin/v1/org` or `lumi-server org create --owner <user>`) MUST name at least one `owner`; the host CLI is `lumi-server org create --name n --slug s --owner <user> [--owner …] [--retention-days 365] [--default-role member|guest]` (audited `org.create`, `409 org_exists` if one exists), and `lumi-server org show [--json]` prints it; every existing active account becomes `member`. The create form asks for the audit retention explicitly (prefilled 365 days, §16.2); it never changes silently. New accounts get the org's `default_role` (`member` unless set to `guest`); a provider MAY override it for its JIT users (§10.3).
-- The last `owner` cannot be demoted, disabled or deleted (`409 last_org_owner`). Deleting the organization (`DELETE /admin/v1/org`, step-up) is refused (`409 org_in_use`) while any group, group or org book, `subject org` grant or `org` folder ACL row exists; it then returns the server to §2 behaviour.
+- A server holds **zero or more** organizations. Groups, `group` and `org` books, grants to them, identity providers and trusts belong to one organization each. §22 is normative for everything that differs with several; this section describes one.
+- A person has at most one role per organization in `org_members`: `owner`, `admin`, `member` or `guest`. While exactly one organization exists every new account joins it; an account may also belong to none (§22.1). Federated users (`user@peer`) are not org members.
+- Creating the first organization (`POST /admin/v1/org` or `lumi-server org create --owner <user>`) MUST name at least one `owner`; the host CLI is `lumi-server org create --name n --slug s --owner <user> [--owner …] [--retention-days 365] [--default-role member|guest]` (audited `org.create`, `409 org_exists` if one exists; further ones: §22.4), and `lumi-server org show [--json]` prints it; every existing active account becomes `member`. The create form asks for the audit retention explicitly (prefilled 365 days, §16.2); it never changes silently. New accounts get the org's `default_role` (`member` unless set to `guest`); a provider MAY override it for its JIT users (§10.3).
+- The last `owner` cannot be demoted, disabled or deleted (`409 last_org_owner`). Deleting the organization (`DELETE /admin/v1/org`, step-up) is refused (`409 org_in_use`) while any group, group or org book, `subject org` grant or `org` folder ACL row exists; deleting the last one returns the server to §2 behaviour.
 
 ### 3.2 Org roles
 
@@ -153,6 +155,8 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 
 ### 3.3 Public org routes (session only, never `lpk_`)
 
+They answer for the **caller's** organization, never for "the server's". A caller in none gets `404`; a caller in several (M2) gets `409 org_ambiguous` and uses `/api/orgs/:org/…` (§22.4).
+
 | Route | Who |
 |---|---|
 | `GET /api/org` | any org member: `{name, slug, my_role, mfa, password_login}` (policy values the client needs) |
@@ -167,13 +171,14 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 
 ### 4.1 Model
 
-- `groups(id, slug, name, parent_id, depth, description, created_by, created_at)`. `slug` is unique on the server (`[a-z0-9][a-z0-9-]{0,62}`) and is the stable name in claims mappings and federation (`slug@server`).
+- `groups(id, slug, name, parent_id, depth, description, created_by, created_at)`. A group belongs to one organization (`org_id`) for life. `slug` is unique **inside its organization** (`[a-z0-9][a-z0-9-]{0,62}`); it is the stable name in federation (`slug@server`, scoped by §22.7). Everything else refers to groups by id.
 - `group_members(group_id, user_id, role, manual, idp_provider_id, added_by, added_at)`; `role ∈ {owner, maintainer, member}`. A row exists while `manual` is true or `idp_provider_id` is set (§10.4).
-- Groups require an organization. Guests may be group members.
+- Groups require an organization, and their members belong to it. Guests may be group members.
 
 ### 4.2 Nesting, depth, cycles
 
 - A root group has `depth = 1`; a child has its parent's depth + 1; **depth ≤ 5** (`409 group_depth`). Re-parenting MUST check the whole moved subtree: `depth(new parent) + height(subtree) ≤ 5`.
+- The new parent must be of the same organization (`422 unknown_group` otherwise).
 - A re-parent that would make a group its own ancestor is refused (`409 group_cycle`). Create and re-parent run in one transaction that locks the group tree (`SELECT … FOR UPDATE` on the affected rows, or an advisory lock), so two concurrent re-parents cannot form a cycle.
 - Vectors: `access/tree.json`.
 
@@ -208,9 +213,9 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 | `standard` | a user (`owner_user_id`) | direct members, grants | Every book that exists today. The default of `POST /api/vaults`. |
 | `personal` | a user | **the owner only**; no grants, invites, federation or publish | LGPD-private (§7). To share, convert it to `standard` (§5.4). |
 | `group` | a group (`owner_group_id`) plus a responsible user (`owner_user_id`) | direct members, grants; the owning group's owners hold Admin (§6.3) | Team books. |
-| `org` | the organization plus a responsible user | direct members, grants | Company-wide books (handbook, policies). |
+| `org` | one organization (`owner_org_id`) plus a responsible user | direct members, grants | Company-wide books (handbook, policies). |
 
-- `vaults.kind`, `vaults.owner_group_id` (non-null iff `kind = 'group'`), and `vaults.read_only` (§6.4) are new columns.
+- `vaults.kind`, `vaults.owner_group_id` (non-null iff `kind = 'group'`), `vaults.owner_org_id` (non-null iff `kind` is `group` or `org`, §22.6), and `vaults.read_only` (§6.4) are new columns.
 - The resolver MUST ignore every grant and every non-owner membership row of a `personal` book (defence in depth; vectors `access/resolve.json` "personal").
 
 ### 5.2 Who creates which kind
@@ -262,6 +267,7 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 ### 6.1 Grants
 
 - `book_grants(id, vault_id, subject_kind, subject_id, subject_ref, role_id, no_inherit, created_by, created_at)`; `subject_kind ∈ {group, org, remote_group}` (`remote_group` from E6, §14.3). Direct user access stays in `vault_members`: a "user grant" **is** a membership.
+- Subjects come from the book's organization, or from the owner's for a `standard` book (§22.2 rule 3).
 - At most one grant per `(vault, subject)`. `role_id` references a role of the same book (seed or custom).
 - Creating, changing or deleting a grant needs `members.manage` in the actor's **effective** capabilities (owner included: an archived book takes no grant changes). Then no escalation: a role with a wildcard entry (`*`, `x.*`) may be granted only by the book owner (wildcards stay structural, so a role never reaches capabilities added later); every exact entry must be in the actor's effective set; the owner is exempt from these two checks. This rule is for grants only: invites and role changes keep today's `capguard.AuthorizeGrant` (§2). Vectors: `access/grants.json`. A grant on a `personal` book is refused (`409 book_kind`); a `subject org` grant without an organization is `422 org_required`.
 - Routes (session only, `members.manage`; listing needs only membership, and a guest sees group names only for groups they belong to, other groups as "Outro grupo"): `GET /api/vaults/:vault/grants`, `PUT /api/vaults/:vault/grants {subject_kind, subject_id, role_id, no_inherit}`, `DELETE /api/vaults/:vault/grants/:id`.
@@ -275,7 +281,7 @@ For user `u` and book `b`:
 2. **Owner**: `u = b.owner_user_id` → the seed `Admin` role (as today: owners always hold Admin).
 3. **Group**: a grant to group `g` applies when `u` is a member (any group role) of `g`, or — unless the grant is `no_inherit` — of any descendant of `g`. Inheritance goes **down** the tree only.
 4. **Owning group's owners**: on a `group` book, every `owner` (not `maintainer`) of `b.owner_group_id` holds the seed `Admin` role (`via: group-owner:<slug>`). Owners of ancestor groups do not.
-5. **Organization**: a `subject org` grant applies to org `owner`, `admin` and `member`, never to `guest` (T26).
+5. **Organization**: a `subject org` grant applies to the `owner`, `admin` and `member` people of the **grant's** organization, never to its guests (T26) nor to anyone of another organization (§22.2).
 6. A `personal` book uses rules 1 and 2 for its owner only.
 7. Disabled or locked accounts never reach the resolver (the auth layer refuses them first).
 
@@ -331,6 +337,7 @@ SPEC-AI §3.2 becomes `effective(V) = eff(U, V) ∩ scopeCaps(T) ∩ ceiling(ai_
 | `personal` | **Metadata only**: name, owner (username), created, size in bytes, note count, attachment count, last activity time. Never: content, titles, paths, member list (it has only the owner), audit rows that name notes, AI activity per note. |
 | `group`, `org`, `standard` | The same metadata plus members, grants, roles, federation links, publish state, `ai_policy`. Never content. |
 
+- With several organizations an org admin sees only what §22.2 rule 6 lists; server admins see all.
 - No admin route returns note bodies, titles or paths for any book (SPEC-ADMIN §7.6). **Change in E1:** today `GET /admin/v1/audit` returns raw payloads, and note actions store `path`, `title`, `old_path`, `new_path` (`internal/notes` `recordAudit`). E1 MUST strip those keys and note ids from every admin audit response and from the audit exports (§16.2), for all books (`TestAdmin_AuditPayloadHasNoPaths`). The book-level audit (`audit.read`) keeps them, filtered per §8.5. `GET /admin/v1/vaults/{id}/members` on a personal book returns only the owner.
 - **No break-glass in v1**: no route, CLI or setting gives anyone access to another user's personal book. A future break-glass (legal hold) is a new owner decision and a new spec section; the schema reserves nothing for it.
 
@@ -339,6 +346,8 @@ SPEC-AI §3.2 becomes `effective(V) = eff(U, V) ∩ scopeCaps(T) ∩ ceiling(ai_
 Delete it through user erasure (existing LGPD path) or `DELETE /admin/v1/vaults/{id}` with step-up (counts and name re-typed), archive it, and see its size. Not: transfer, join, export, copy, federate, publish, set `ai_policy`, change kind.
 
 ### 7.3 Self-add to group and org books
+
+It is the only way an admin gives **themselves** access. Adding, re-roling or removing **other** people is SPEC-ADMIN §2.11 (`PUT`/`DELETE /admin/v1/vaults/{id}/members/{user}`), which refuses the actor's own account.
 
 `POST /api/org/books/:vault/self-add {role}` (or `/admin/v1/vaults/{id}/self-add`): org admin/owner (or server admin), step-up, `group` and `org` books only (`409 book_kind` otherwise). The actor becomes a direct member with the requested role (any role, since org admins are trusted for the org's books). The server audits `org.self_add` with actor and role, and sends every book Admin a feed event `vault.access{reason:"org_self_add", actor}` that clients surface as a notice ("<nome> (admin da organização) entrou neste livro como <papel>"). Removing oneself later is an ordinary member removal.
 
@@ -472,6 +481,7 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 
 - `identity_providers(id, slug, display_name, kind, issuer, discovery_url, client_id, client_secret_enc, secret_key_id, scopes, config, enabled, created_by, created_at, updated_at)`; `kind ∈ {oidc, github, saml}` (`saml` reserved, §18). `config` (JSONB) holds: `vendor` (`generic|entra|google|keycloak|authentik`; Entra rules of §9.6 and §10.5 apply only to `entra`), `allowed_email_domains`, `email_linking` (bool, default false), `jit` (bool, default false), `jit_unrestricted` (bool, default false), `allow_admin_login` (bool, default false, §9.10), `default_org_role` (`member`|`guest`), `groups_claim` (default `groups`), `allowed_tenants` (Entra), `hosted_domain` (Google `hd`), `allowed_orgs` (GitHub), `trust_idp_mfa` (default false; an admin sets it per `oidc` provider; forced false for `github`), `username_claim` (default `preferred_username`, used only for derivation), `exchange_audiences` and `stable_subject` (token exchange, §9.12.2; read only while `LUMI_TOKEN_EXCHANGE=on`).
 - **JIT needs a restriction**: saving a provider with `jit: true` is refused (`422 jit_needs_restriction`) unless one of `hosted_domain`, `allowed_tenants`, `allowed_orgs`, `allowed_email_domains` is set, or `jit_unrestricted: true` is set with step-up (meant for single-tenant Entra and self-hosted IdPs whose every account belongs to the company). Vectors `sso/linking.json`, `go/sso.ValidateConfig`.
+- A provider belongs to one organization (`org_id`, §22.2 rule 11), or to none on a server without organizations. JIT, mappings and email offers stay inside it.
 - Configured only through the admin API (`/admin/v1/providers`, §15) by server admins; no env variables per provider. `GET /api/auth/sso/providers` is public and returns a JSON array `[{id, slug, display_name, kind}]` of enabled providers only.
 
 ### 9.2 Flows
@@ -859,7 +869,7 @@ Never: link or match by username, `preferred_username`, `upn`, `name`, unverifie
 
 - Username derivation, first candidate that is at least 2 characters after normalisation: the `username_claim` value, then the email local part, then `name`, then `user`. Normalisation: Unicode lower-case → canonical decomposition (NFD) with combining marks (`Mn`) dropped → every run of characters outside `[a-z0-9._-]` becomes one `-` → trim `-`, `.`, `_` from both ends → cut to 32 bytes → trim again.
 - Reserved names are never assigned: `admin`, `root`, `system`, `lumi`, `api`, `support`, `owner`, `null`, `anonymous`. This list is authoritative (the server has none today); it also binds local registration from E2 on. A reserved or taken candidate becomes `<candidate>-2`, `-3`, … (cutting the base so the result stays ≤ 32 bytes); at `-50` the login fails `409 username_exhausted`.
-- Without an organization a JIT account gets no org role; with one it gets `p.default_org_role`.
+- Without an organization a JIT account gets no org role; otherwise it joins the provider's organization with `p.default_org_role`.
 - The new account: random unusable password (`users.password_set = false`), `email` and `email_verified_at` when verified and no active account already holds that email (else `email` stays NULL), `display_name` from `name`, org role `p.default_org_role` (else the org default), consent recorded as an SSO sign-in consent (§16.3). It is never `server_admin`.
 - The username is chosen once; later logins never rename.
 
@@ -980,7 +990,7 @@ The web page `/#/dispositivo` shows: "Entrar no <cliente> '<rótulo>'?", the req
 
 ### 13.2 Policy
 
-`mfa ∈ {off, optional, required, required_for_admins}` in `server_settings`; default `optional` once an organization exists and `off` without one (no change for existing servers). `off` only means "never required": users may enrol factors whenever `LUMI_SECRET_KEY` is set, and an enrolled factor is always asked. `required_for_admins` covers server admins and org owners/admins.
+`mfa ∈ {off, optional, required, required_for_admins}` in `server_settings`; default `optional` once an organization exists and `off` without one (no change for existing servers). `off` only means "never required": users may enrol factors whenever `LUMI_SECRET_KEY` is set, and an enrolled factor is always asked. `required_for_admins` covers server admins and org owners/admins. An organization may ask for more, never less: the strictest value among the server's and the person's organizations' applies (§22.3, M3).
 
 ### 13.3 Login
 
@@ -1016,6 +1026,7 @@ Per-book links, Ed25519 server keys, the signed control state, `NetPolicy`, revo
 
 - `trusted_servers(id, url, public_key, key_fingerprint, org_name, trust_level, ceiling, allowed_subjects, expires_at, approved_by, approved_at, previous_key, previous_key_until, revoked_at)`.
 - An org admin approves a peer once (step-up) after comparing the key fingerprint out of band (the panel shows both sides' fingerprints as 8 groups of 4 hex characters). `trust_level`: `link` (book Admins with `vault.federate` may create and accept links with this peer without an operator) or `link_groups` (also `group@peer` subjects).
+- A trust belongs to one organization and serves its books and people only (§22.7).
 - `ceiling`: a capability set; every link with the peer is clamped by it on top of the per-link ceiling (e.g. a partner server that may only read). `allowed_subjects`: patterns `user@peer`/`group@peer` (`*` wildcard on the local part) that may appear in grants; default all.
 - `expires_at`: at expiry links with the peer **pause** (not revoke) until renewed; audited.
 - The table also holds `pending_key`, `pending_key_at` and `retired_keys` (every key this peer rotated or was re-pinned away from, at most 32 kept). Migration `0028_enterprise_federation` also adds an index on `vault_federations (lower(rtrim(peer_url, '/')))` and `vault_federations.sever_hidden_at`.
@@ -1023,7 +1034,7 @@ Per-book links, Ed25519 server keys, the signed control state, `NetPolicy`, revo
 
 ### 14.3 Groups across servers
 
-- A grant subject `remote_group` with `subject_ref = "<slug>@<peer url>"` (and folder ACL rows likewise) is allowed only with a `link_groups` trust. Home signs it in the control state; the follower resolves `slug` against **its own** groups for its local users. Home trusts the follower's membership claim for that peer's groups only; the per-link and trust ceilings bound the damage (T15).
+- A grant subject `remote_group` with `subject_ref = "<slug>@<peer url>"` (and folder ACL rows likewise) is allowed only with a `link_groups` trust. Home signs it in the control state; the follower resolves `slug` against **its own** groups for its local users (with several organizations, only those of the organization that trusts home, §22.7). Home trusts the follower's membership claim for that peer's groups only; the per-link and trust ceilings bound the damage (T15).
 - Frames from a follower carry the acting local user (`username@follower`) in a v3 frame header; home checks that user's capabilities and folder levels per frame, bounded by the link ceiling, and drops and audits (`federation.peer_denied`) anything else. This finishes G3 for replica links (the per-link ceiling already shipped, `SPEC-ESPELHO-SELADO` implementation notes).
 - Control document v3 carries `groups` and `folders` only to peers that speak relay protocol 3. Below 3, both are stripped from the per-link document, and **no** restricted note travels on that link (the folder level of a link below protocol 3 is `none`).
 - The level of a path on a link is the minimum of the level from the folders sent to that peer and the level from home's own rules. Every local rule that matches the path must also be in the sent document, otherwise the level is `none`.
@@ -1308,21 +1319,21 @@ Clients need no change for E10a: received files arrive as ordinary puts in `/cha
 
 | Area | Routes |
 |---|---|
-| Org | `GET/POST/PATCH/DELETE /org`, `GET /org/members`, `PATCH /org/members/{user}` |
+| Org | `GET/POST/PATCH/DELETE /org`, `GET /org/members`, `PATCH /org/members/{user}`; several organizations: `/orgs…` and the `409 org_ambiguous` rule (§22.4) |
 | Groups | `GET/POST /groups`, `GET /groups/tree`, `GET/PATCH/DELETE /groups/{id}`, `GET/PUT/DELETE /groups/{id}/members[/{user}]`, `POST /groups/{id}/parent`, `GET /users/{id}/groups` |
-| Books | `GET/PUT/DELETE /vaults/{id}/grants[/{grant}]`, `GET/PUT/DELETE /vaults/{id}/folders[/{rule}]`, `POST /vaults/{id}/self-add`, `PATCH /vaults/{id}` (`kind`, `read_only`) |
+| Books | `GET/PUT/DELETE /vaults/{id}/grants[/{grant}]`, `GET/PUT/DELETE /vaults/{id}/folders[/{rule}]`, `POST /vaults/{id}/self-add`, `PATCH /vaults/{id}` (`kind`, `read_only`); people: `PUT/DELETE /vaults/{id}/members/{user}`, `GET /users/{id}/books` (SPEC-ADMIN §2.11, also without an organization) |
 | Access | `GET /access/matrix?user=|group=|vault=` → rows `{user, vault, level, via, ceilings}` (no content, no paths) |
 | Providers | `GET/POST /providers`, `GET/PATCH/DELETE /providers/{id}`, `POST /providers/{id}/test` (dry run: discovery, JWKS, a login in a popup through the BFF, shows the claims it would map, creates nothing), `GET/PUT/DELETE /providers/{id}/mappings[/{m}]`, `POST /users/{id}/identities`, `DELETE /users/{id}/identities/{iid}`; exchange clients (§9.12.2, `404` unless `LUMI_TOKEN_EXCHANGE=on`): `GET/POST /providers/{id}/exchange-clients`, `GET/PATCH/DELETE /providers/{id}/exchange-clients/{cid}`, `POST /providers/{id}/exchange-clients/{cid}/keys`, `DELETE …/keys/{kid}` |
 | MFA | `POST /users/{id}/mfa/reset` |
 | Federation | `GET/POST /trusted-servers`, `PATCH/DELETE /trusted-servers/{id}`, `POST /trusted-servers/{id}/repin` |
 | Policies | `server_settings` rows (SPEC-ADMIN §3.9): `password_login`, `mfa`, `sso_session_ttl` (1 h–30 d, default 7 d), `audit_retention_days` (30–3650; stored in `organizations.audit_retention_days`, `GET/PUT /admin/v1/policies/audit_retention_days`, `409 org_required` without an organization), `org.default_role`, `allowed_email_domains` (informational, used by providers that opt in) |
 
-- Changes that can give the actor access need a person: `PUT/DELETE /groups/{id}/members/{user}`, `PUT /vaults/{id}/grants` and `POST /vaults/{id}/self-add` require an `lps_` panel session; an `lpa_` token gets `403 session_required`, so a self-join or a grant to one's own group is always attributed, audited and announced (§4.3, T5).
+- Changes that can give the actor access need a person: `PUT/DELETE /groups/{id}/members/{user}`, `PUT /vaults/{id}/grants`, `PUT/DELETE /vaults/{id}/members/{user}` and `POST /vaults/{id}/self-add` require an `lps_` panel session; an `lpa_` token gets `403 session_required`, so a self-join or a grant to one's own group is always attributed, audited and announced (§4.3, T5).
 - The organization can also be set up and inspected from the host with `lumi-server org create` and `lumi-server org show` (§3.1).
 
 ### 15.2 Step-up required
 
-Org create/delete, org owner/admin role changes, group delete and re-parent, any grant of a role containing `*`, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`, any change to an IdP-managed group's grants with such roles, folder rule create/delete, self-add, provider create/update/delete/enable/disable, changes to a provider's `exchange_audiences` or `stable_subject`, exchange-client create/update/delete/enable/disable and key add/remove, mapping changes, identity pre-link/unlink, MFA reset, `password_login`/`mfa` policy changes, trust approve/revoke/repin.
+Org create/delete, org owner/admin role changes, adding or removing a person of an organization (§22.4), adding a person to a book or widening or touching a sensitive direct role (SPEC-ADMIN §2.11), group delete and re-parent, any grant of a role containing `*`, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`, any change to an IdP-managed group's grants with such roles, folder rule create/delete, self-add, provider create/update/delete/enable/disable, changes to a provider's `exchange_audiences` or `stable_subject`, exchange-client create/update/delete/enable/disable and key add/remove, mapping changes, identity pre-link/unlink, MFA reset, `password_login`/`mfa` policy changes, trust approve/revoke/repin.
 
 ### 15.3 Panel pages (E3)
 
@@ -1334,9 +1345,11 @@ Org create/delete, org owner/admin role changes, group delete and re-parent, any
 
 ### 16.1 Audit actions (new)
 
-`org.create|update|delete`, `org.member_role`, `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `federation.file_rejected`, `federation.file_quota`, `federation.files_set` (E10, §14.8.9), `cli.*` (break-glass), and the token-exchange actions of §9.12.10 (`auth.exchange.*`, `exchange_client.*`). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
+`org.create|update|delete`, `org.member_role`, `org.member_add|member_remove` (§22.4), `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `federation.file_rejected`, `federation.file_quota`, `federation.files_set` (E10, §14.8.9), `cli.*` (break-glass), and the token-exchange actions of §9.12.10 (`auth.exchange.*`, `exchange_client.*`). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
 
 ### 16.2 Retention, exports, access history (E7)
+
+With several organizations each row follows the organization it is about; rows of no organization follow the server's value and the acting person's organizations (§22.3).
 
 - `audit_retention_days`: without an organization the existing `LUMI_AUDIT_RETENTION_DAYS` (default 90) stays authoritative; once an organization exists `organizations.audit_retention_days` applies (prefilled **365**, range 30–3650), edited with `GET/PUT /admin/v1/policies/audit_retention_days` (`409 org_required` without an organization). `access_history` follows the same retention.
 - The prune is opt-in: it runs only when the operator sets `LUMI_AUDIT_PRUNE=on`, whatever the retention source (env, or the organization's `audit_retention_days`). Otherwise nothing is deleted and the server logs once at boot that the prune is disabled. When enabled it runs nightly in batches of 10 000 rows and writes `audit.prune {before, rows}` and `access_history.prune {before, rows}`. The `access_history` prune compacts what it removes into `baseline` rows, so replays stay correct.
@@ -1367,8 +1380,9 @@ Numbers are assigned at merge by order (`scripts/check-migrations.sh`): `0020_en
 | `token_exchange` | E9 | `exchange_clients` (inline public `jwks`, never a secret), `exchange_replay` (SHA-256 keys only), `external_identities.stable_subject` (+ partial unique index on `(provider_id, stable_subject)`), `sessions.exchange_client_id` (`client = 'exchange'` iff set; deleting the client deletes its sessions). |
 | `enterprise_federation` | E6 | `trusted_servers` (incl. `pending_key`, `pending_key_at`, `retired_keys`); grant and ACL `remote_*` subjects become usable; `replicated_control_state.held_folders`; `federation_parked_notes`; `vault_federations.sever_hidden_at`; an index on `vault_federations (lower(rtrim(peer_url, '/')))`. |
 | `federation_files` | E10a | `federation_file_links`, `note_attachment_refs`, `vault_federations.files` (default true), `trusted_servers.file_quota_mb` (§14.8.10). |
+| `multi_org` (`0031`, next free after `0030`) | M1 | `org_id` on `org_members`, `groups`, `group_members`, `book_grants`, `folder_acl`, `identity_providers`, `trusted_servers`; `vaults.owner_org_id`; slugs unique per organization; triggers that refuse a cross-organization reference (§22.6). |
 
-Env added by E2–E7: `LUMI_SECRET_KEY[_FILE]`, `LUMI_SECRET_KEY_PREVIOUS` (one keyring for SSO and MFA, `internal/secretbox`), `LUMI_SSO_ALLOWED_CIDRS`, `LUMI_TRUSTED_PROXIES`, `LUMI_WEB_BASE_URL`, `LUMI_MFA_POLICY`, `LUMI_AUDIT_PRUNE`. Env added by E9: `LUMI_TOKEN_EXCHANGE` (`on`|`off`, default off; `on` needs `LUMI_PUBLIC_BASE_URL`), `LUMI_DEVICE_VERIFICATION_URI` (§11.6). Both are checked at boot, and an invalid value refuses to start.
+Env added by M1: `LUMI_MULTI_ORG` (`on`|`off`, default off, §22.5). Env added by E2–E7: `LUMI_SECRET_KEY[_FILE]`, `LUMI_SECRET_KEY_PREVIOUS` (one keyring for SSO and MFA, `internal/secretbox`), `LUMI_SSO_ALLOWED_CIDRS`, `LUMI_TRUSTED_PROXIES`, `LUMI_WEB_BASE_URL`, `LUMI_MFA_POLICY`, `LUMI_AUDIT_PRUNE`. Env added by E9: `LUMI_TOKEN_EXCHANGE` (`on`|`off`, default off; `on` needs `LUMI_PUBLIC_BASE_URL`), `LUMI_DEVICE_VERIFICATION_URI` (§11.6). Both are checked at boot, and an invalid value refuses to start.
 
 ---
 
@@ -1397,6 +1411,7 @@ Each wave is shippable alone, keeps §2, and carries its tests from §1.4.
 | E9 | `token_exchange`; `POST /api/auth/exchange` (§9.12), exchange-client admin routes, the stable subject at SSO login, the route allow-list; `LUMI_DEVICE_VERIFICATION_URI` (§11.6); the Mac approval sheet (§11.7) | The fake IdP (§9.9) gains an access-token endpoint with pairwise `sub` per client and `tid`/`oid`; all of `sso/exchange.json` passes; the route lint and deny matrix pass; disable → sockets closed ≤ 5 s; p99 ≤ 25 ms warm; Opus review of the server diff. |
 | E9b | Reserved: the nonce-bound step-up of §9.12.7 | Only when a concrete need appears, and only for book-grant acts. |
 | E10a–E10c | Attachments in federation (LUMI-348, §14.8.12): home → follower, then follower → home, publish reserved | §14.8.12. |
+| M1–M4 | Several organizations on one server | §22.10 |
 
 Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` handling (web, Apple) → E5; E0 → E2 → (E3 providers, E8-sso); E0 → E4. E2 → E9. E5 lands before any sealed-book work touches paths.
 
@@ -1417,6 +1432,8 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; 2026-12-15 (v0.4.7, v0.4.8): MFA in settings, restricted-folder lock and "sem acesso", folder rename through the server route; not done: panes following a re-key on the web, identities in settings |
 | E9 | done 2026-12-17, **off by default** (`LUMI_TOKEN_EXCHANGE`): migration `0027_token_exchange`, `POST /api/auth/exchange` and the exchange-client admin routes (§9.12), `LUMI_DEVICE_VERIFICATION_URI` (§11.6), the Mac approval sheet with the palette command `device-approve` and `lumi://device` (§11.7); vectors `sso/exchange.json`. Not done: `verification_uri_app`, the TUI host line and the `/api/info` verification origin (§11.6–§11.7), exchange sessions in the clients' session lists (§9.12.5 transparency), the changeset's `exchange_client_id` (SPEC-OPS §10.5). E9b (§9.12.7) reserved. |
 | E10 (attachments in federation, LUMI-348) | spec written 2026-12-18 (§14.8); owner decisions D1–D3 settled 2026-12-18 (§14.8.13); `spec/vectors/fedfiles` and `spec/go/fedfiles` landed; **E10a built 2026-12-18** (relay protocol 4, migration `0030_federation_files`; three Opus review rounds, the last clean). E10b (uploads from the follower) not built; E10c reserved |
+| M1–M4 (several organizations) | spec written 2026-12-21 (§22), vectors `access/tenancy.json`; not built |
+| People and roles in books by a server admin | spec written 2026-12-21 (SPEC-ADMIN §2.11); not built |
 
 ---
 
@@ -1424,13 +1441,15 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 
 **Owner decisions (2026-12-07, settled):**
 
-- **O1 Tenancy:** one organization per server. Federation covers several companies.
+- **O1 Tenancy (revised by the owner 2026-12-21):** a server may hold several organizations, isolated from each other; a person may belong to several, with one role in each (§22). It replaces the 2026-12-07 decision "one organization per server; federation covers several companies". Federation stays the answer for organizations that must not share an operator (R18).
 - **O2 Personal books:** org and server admins see metadata only; no break-glass in v1.
 - **O3 "Pastas com segredo":** a server-enforced ACL now; operator-proof secrecy only through sealed books later; the ACL schema reserves `folder_rules.sealed_keyring_id` (§8.10).
 
 **Token exchange and device flow (LUMI-342, LUMI-343; recommended defaults adopted 2026-12-15):** D1 `private_key_jwt` only, no client secrets (§9.12.2); D2 the nonce-bound step-up is deferred to E9b and v1 answers `403 exchange_forbidden` on every freshness-gated route (§9.12.7); D3 only the host operator sets the verification URI (§11.6).
 
 **Attachments in federation (LUMI-348, owner 2026-12-18):** D1 reference-gated eligibility; D2 frames on the existing relay socket; D3 the per-link `files` switch defaults on, existing links included (§14.8.13).
+
+**Several organizations (recommended defaults adopted 2026-12-21, §22):** M-D1 one organization per person until session reach exists (§22.9); M-D2 `group` and `org` books take people, groups and grants of their own organization only (§22.2); M-D3 retention follows the organization a row is about, not the strictest of the person's (§22.3).
 
 **Adopted defaults (brief §4, all accepted by the owner on 2026-12-07):** OIDC generic plus a GitHub adapter, SAML/SCIM later (§9, §18); local password stays, disable only with an SSO admin and CLI break-glass (§12); link by `(issuer, sub)`, email only verified + allow-listed + password (§10.1); depth 5, union then ceilings, no deny rules except restricted folders (§4, §6); org roles `owner/admin/member/guest`, org admins never read content (§3, §7); panel SSO only for existing server admins (§9.10); lumi's own device flow (§11); MFA policy values and TOTP + WebAuthn with the TUI on TOTP or the device flow (§13); secrets under `LUMI_SECRET_KEY`, refusal without it (§9.8); federation v2 additive, `LUMI_FEDERATION_OPERATORS` stays (§14); audit retention 365 (30–3650) once an org exists (§16.2); Tailscale callback URL documented in E2 (§19).
 
@@ -1447,6 +1466,156 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 9. Grant coverage: wildcard entries are structural and owner-only; exact entries are checked against the actor's effective set (§6.1). Invites and role changes keep today's check.
 10. SSO, MFA and the device flow work without an organization; new payload fields appear only with one (§2).
 11. The admin panel's `admin.*` rows for the enterprise pages land with E3, not E0 (SPEC-KEYMAP §4.14), because the panel's runner does not honour `change` markers yet.
+
+---
+
+## 22. Several organizations on one server (O1 revised 2026-12-21, normative)
+
+A server holds any number of organizations. This section is the delta over §3–§18; where an older sentence says "the organization", read "the organization of that group, book, provider or person". A server with zero or one organization behaves exactly as before.
+
+### 22.1 Model
+
+| Thing | Belongs to |
+|---|---|
+| Person | zero or more organizations, one role in each (waves M1 and M1b: at most one, enforced by an index that M2 drops) |
+| Group | exactly one; slug unique inside it; a parent is always of the same organization |
+| `group` / `org` book | exactly one (`vaults.owner_org_id`) |
+| `standard` / `personal` book | a person, never an organization |
+| Grant or folder row with a `group` or `org` subject | the subject's organization (`org_id`) |
+| Identity provider and its mappings | exactly one (none only on a server without organizations) |
+| Trusted server | exactly one organization; one live trust per peer URL on the server until M4 |
+
+- **Creating.** `POST /admin/v1/orgs` never adds existing accounts to the new organization. Only the first organization of a server takes every account as `member`, as today (§3.1).
+- **Accounts without an organization** become possible: accounts created without one once several exist, and people removed from theirs. They behave as on a server with no organization (§2): own `standard` and `personal` books and books shared with them directly. They see no directory and no groups, and receive no organization grant.
+- **New accounts** (registration, admin create, invite with sign-up, CLI) join automatically only while exactly one organization exists. With several, the creating path names the organization or the account gets none. A forgotten organization therefore shows nothing instead of the first organization's directory.
+- **Moving a person** is remove, then add. Nothing moves silently.
+- **Removing a person from an organization** (`DELETE …/orgs/{org}/members/{user}`, step-up, new; also allowed with one organization) runs in one transaction: ownership of its `group` and `org` books moves per §5.3 to people of that organization (`409 org_in_use` when a book has no next owner); the person's group memberships, direct memberships and `user` folder rows in that organization's books go; grants and folder rows for that organization's subjects on the person's `standard` books go; identities of that organization's providers are deleted; the org role goes (`409 last_org_owner`). All their sessions end, and §6.7 applies. Their `standard` and `personal` books stay theirs. An account left with no way to sign in is reported in the answer: `200 {"sign_in": "password"|"sso"|"none", "books_moved": n}`.
+
+### 22.2 Isolation rules (normative)
+
+"Outside" means: of an organization the caller does not belong to. Only server admins see all.
+
+1. **Same answer as nothing.** For anyone but a server admin, an outside organization, group, member or book answers exactly like one that does not exist (§8.6): `404 not_found`, or `422 unknown_group` where a body names it. No count, name, slug conflict or timing tells them apart. The check runs before any other check.
+2. **Directory.** `/api/org/members`, `/api/groups`, group members, mention and assignee suggestions, and every user picker return people and groups of the caller's organization only. Suggestions inside a book come from the people of that book.
+3. **Subjects.** A `group` or `org` book takes `group` and `org` subjects (grants, folder rows, owning group) of its own organization only. A `standard` book takes those of its owner's organization only. The database refuses anything else.
+4. **People in books.** Direct members of a `group` or `org` book must belong to its organization, guests included. A non-member is `422 unknown_user` for a server admin (§2.11 of SPEC-ADMIN, after the account lookup), and the ordinary "no such person" answer elsewhere. `standard` books may be shared directly with anyone: that is the owner's own choice and shows only that book.
+5. **Invites.** Accepting an invite to a `group` or `org` book: a new account joins that organization with its `default_role`; an existing account of that organization joins the book; any other account gets the answer of an unusable invite and the use is not spent. An invite to a `standard` book adds nobody to an organization when several exist. An invite addressed to a username keeps answering the same whether the account exists or not.
+6. **Admin powers.** Org `owner` and `admin` act in their organization only: `/api/org/books` lists its `group` and `org` books plus the metadata of `standard` and `personal` books owned by people whose only organization it is; self-add and self-join work only inside it. With one organization the list is unchanged.
+7. **Re-parent, kind change, transfer.** A group never changes organization. A book becomes `group` or `org` only in the owner's organization, and only when every direct member, grant and folder row fits rule 3 and rule 4 (`409 org_mismatch`, detail says how many do not). To move a book to another organization: make it `standard`, clear the old subjects, transfer it, then change the kind. A `standard` book with group or org subjects refuses a transfer to a person of another organization (`409 org_mismatch`).
+8. **Resolver.** An `org` grant applies to people of the grant's organization. `Snapshot` keys roles by organization, and nothing in it answers "is this person in *the* org".
+9. **Matrix, history, audit, exports.** Admin routes are server-admin only and may show all; each row names its organization and `?org=` filters. "Who had access on date Y" replays an `org` grant against that organization's members only (`access_history.via = 'org:<id>'`). A person's own export lists their organizations; it never names another person.
+10. **Webhooks.** `webhook_destinations` applies per organization: a `group` or `org` book follows its own; a `standard` book follows its owner's. An organization subscription, when built (SPEC-EVENTS), carries an `org_id` and never sees another organization's books.
+11. **SSO.** A provider signs in people of its organization only. JIT creates the account in it with `default_org_role`. A mapping's group must be of the same organization. An email offer (§10.1 step 3) and a link are made only for an account of that organization; anything else is `403 sso_not_provisioned`, with no hint that the account exists. An identity whose account is no longer in the provider's organization signs in nobody. This check starts when a second organization exists.
+12. **Federation.** §22.7.
+13. **Errors never name another organization**, except to a server admin.
+
+### 22.3 Policies: which value wins
+
+- **MFA.** Each organization may set `mfa` (`organizations.mfa_policy`, NULL = the server's). The strictest of the server's value and the person's organizations' values applies, in the order `off < optional < required_for_admins < required`. `required_for_admins` of an organization covers its own owners and admins; the server's covers server admins and the owners and admins of any organization. Until M3 only the server's value exists and applies to everyone.
+- **`password_login`, `sso_session_ttl`** stay server-wide.
+- **Retention.** This deviates from "the strictest of the person's organizations": one organization's short setting must never erase another's evidence. A row about an organization, its groups or its books follows **that** organization's `audit_retention_days`. A row of no organization (sign-in, account, `standard` and `personal` books, server administration) follows the shortest of the server's value and the values of the acting person's organizations. A row with no acting person follows the server's value.
+- The server's value is a new `server_settings` row `audit_retention_days`. While one organization exists it equals that organization's value and both change together through today's route. Creating a second organization keeps it, so nothing is pruned earlier than the day before. Without an organization `LUMI_AUDIT_RETENTION_DAYS` stays authoritative.
+- Until M3 stamps rows with their organization, the prune uses the **longest** value of all organizations for every row: late, never early.
+
+### 22.4 Routes (additive)
+
+**Admin** (`/admin/v1`, step-up as in §15.2; every write below needs it except a rename):
+
+| Route | Notes |
+|---|---|
+| `GET /orgs` | `{items: [Org + {members, groups, books}], next_cursor}` |
+| `POST /orgs` `{name, slug, default_role, audit_retention_days, owners?: [id or username]}` | `201 Org`. `owners` may be empty when an organization already exists: the server admin runs it until an owner is set. Owners must belong to no organization (`409 already_in_org`). `409 org_exists` when the slug is taken, or when a second one is not enabled |
+| `GET/PATCH/DELETE /orgs/{org}` | as `/org`; delete is `409 org_in_use` while it has a group, `group` or `org` book, grant, folder row, provider or live trust |
+| `GET /orgs/{org}/members` | as `/org/members` |
+| `PUT /orgs/{org}/members/{user}` `{role}` | `201` added, `200` changed or unchanged; `409 already_in_org` until M2 |
+| `DELETE /orgs/{org}/members/{user}` | §22.1 |
+| `POST /users` | gains `org_id?`, `org_role?` (`member`, `guest`, `admin`, `owner`; default the organization's `default_role`), written in the same transaction |
+| `GET /groups`, `/groups/tree`, `/vaults`, `/users`, `/providers`, `/trusted-servers`, `/access/matrix`, `/audit` | gain `?org=`; items gain `org: {id, slug, name}` or `null` |
+| `POST /groups`, `POST /providers`, `POST /trusted-servers`, `PATCH /vaults/{id}` (`kind: "org"`) | gain `org_id?` |
+
+- **Today's singular routes** (`/org`, `/org/members[/{user}]`, `/policies/audit_retention_days`): with one organization, unchanged. With several, every method but `POST /org` answers `409 {"error":"org_ambiguous","detail":"use /admin/v1/orgs/{id}"}` and changes nothing. With none, as today. `POST /org` stays "create the first": `409 org_exists` when any exists.
+- **A create without `org_id`**: one organization → that one. A sub-group takes its parent's. Several and none named → `409 org_ambiguous`. The server never picks.
+- `GET /groups` without `?org=` returns all organizations' groups with `org` on each: a server admin may see them all, and an old panel keeps working.
+- `/api/groups/:group` and the admin route take ids. Slugs are never a key across organizations.
+
+**Clients** (`/api`):
+
+- `GET /api/org`, `/api/org/members`, `/api/org/books`, self-add: the **caller's** organization, whatever the server holds. A caller in none: `404`, as on a server without one. This gives no hint about the others, and no client changes for M1.
+- M2 adds `GET /api/orgs` (own organizations only: `{id, name, slug, my_role}`) and `/api/orgs/:org/{members,books,books/:vault/self-add}`. A caller in several gets `409 org_ambiguous` from the singular routes. `POST /api/vaults`, `PATCH /api/vaults/:vault` and `POST /api/groups` gain `org_id?`, needed only by a caller eligible in several. Groups, book `group` objects and `access` gain `org: {id, slug, name}`.
+
+New codes: `org_ambiguous` (409), `org_mismatch` (409), `already_in_org` (409), `unknown_user` (422). All others exist.
+
+**Audit payloads**: every `org.*`, `group.*`, `grant.*`, `idp.*` and `federation.trust.*` row carries `org_id` from M1 on. New actions: `org.member_add`, `org.member_remove`.
+
+### 22.5 Enabling
+
+`LUMI_MULTI_ORG=on|off` (default `off`, checked at boot). `off` refuses only the creation of a second organization (`409 org_exists`); every isolation rule is active either way, so turning it `off` later never merges anything. `GET /admin/v1/status` reports `multi_org`. The panel hides "Nova organização" while it is off.
+
+### 22.6 Migration `0031_multi_org`
+
+Number: the next free one after `0030`.
+
+- `organizations`: drop `singleton`; primary key `id`; `slug` unique.
+- `org_members`: `org_id`; primary key `(org_id, user_id)`; unique index `org_members_one_org (user_id)` until M2.
+- `groups`: `org_id`; unique `(org_id, slug)` and `(id, org_id)`; the parent key becomes `(parent_id, org_id) → groups(id, org_id)`, so a cross-organization parent cannot be stored.
+- `group_members`: `org_id`; keys to `groups(id, org_id)` and `org_members(org_id, user_id)`, both cascading.
+- `vaults.owner_org_id`: set exactly when the kind is `group` or `org`; `(owner_group_id, owner_org_id) → groups(id, org_id)`.
+- `book_grants.org_id`, `folder_acl.org_id`: the subject's organization; a trigger refuses a subject outside the book's (`org_mismatch`).
+- `identity_providers.org_id`, `trusted_servers.org_id`: NULL only without an organization; creating the first organization attaches those rows to it. A trigger keeps a mapping inside its provider's organization.
+- `access_history`: `via 'org'` becomes `org:<id>`, and `org` subjects carry the id.
+- `BEFORE INSERT` triggers fill a missing organization while exactly one exists and raise `org_ambiguous` otherwise, so a writer that forgets it fails instead of leaking, and the previous binary still runs on this schema with one organization.
+- **Existing servers**: the organization becomes the first one with everything attached. No account, role, group, book, grant, route or payload changes. Accounts: every account already has a role, so none is left out.
+- **Down** restores the old schema and refuses while more than one organization exists.
+- M3's migration adds `organizations.mfa_policy`, `audit_log.org_id` and `access_history.org_id` (filled by the writer, backfilled from the book and from payload `org_id`).
+
+### 22.7 Federation (§14 keeps its meaning)
+
+- A trust is made for one organization. Its `link` level lets book Admins of **that** organization link without an operator; everyone else falls back to `LUMI_FEDERATION_OPERATORS`. `remote_*` subjects of that peer are accepted only on books of that organization (its people's `standard` books included).
+- **Slugs in `group@peer` are ambiguous once slugs are unique per organization.** The follower resolves an incoming slug only among the groups of the organization that holds its live trust in that home. With several organizations and no such trust it resolves no group. With one organization, as today.
+- One live trust per peer URL stays (`409 trust_exists`). The key pin, ceiling, expiry and revocation keep applying to every link with that peer, whichever organization it belongs to: they only narrow. Two organizations trusting the same peer need a qualified subject (`<org>/<group>@peer`) and a control-document change: wave M4.
+- `trusted_servers.org_name` stays the peer's display name.
+
+### 22.8 Threats
+
+| # | Threat | Mitigation | Test |
+|---|---|---|---|
+| M-T1 | Directory search, mentions or group lists show another organization's people | §22.2 rules 1 and 2: the queries take the organization as a required argument | `TestMultiOrg_DirectoryIsolated`, `TestMultiOrg_GroupsIsolated` |
+| M-T2 | An `org` grant reaches people of every organization | rule 8; `access/tenancy.json` | `TestMultiOrg_OrgGrantOwnMembersOnly` |
+| M-T3 | A group is re-parented into, or granted by, another organization and inherits its grants | composite keys, triggers and service checks | `TestMultiOrg_ReparentAcrossRefused`, `TestMultiOrg_GrantForeignSubjectRefused`, `TestMultiOrg_SchemaRefusesCrossOrg` |
+| M-T4 | An organization admin reads metadata of, or self-adds to, another's books | rule 6 | `TestMultiOrg_AdminBooksOwnOnly`, `TestMultiOrg_SelfAddForeignIs404` |
+| M-T5 | Status, body, slug conflict or invite answer reveals the other organization | rules 1 and 5; slugs unique per organization | `TestMultiOrg_NoOracle` (byte comparison over every `/api/org*` and `/api/groups*` route) |
+| M-T6 | An invite or sign-up lands someone in the wrong organization | no automatic join with several; rule 5 | `TestMultiOrg_NewAccountJoinsNone`, `TestMultiOrg_InviteJoinsBookOrg`, `TestMultiOrg_InviteForeignAccountRefused` |
+| M-T7 | An identity provider of one organization signs in as a person with access in another | rule 11; one organization per person until M2; from M2, §22.9 | `TestMultiOrg_ProviderForeignAccountRefused`, `TestMultiOrg_MappingForeignGroupRefused`, `TestMultiOrg_EmailOfferOwnOrgOnly` |
+| M-T8 | `eng@peer` reaches the wrong organization's `eng` | §22.7 | `TestMultiOrg_RemoteGroupSlugScoped`, `TestMultiOrg_TrustJoinerScoped` |
+| M-T9 | One organization's webhook allow-list or subscription covers another's books | rule 10 | `TestMultiOrg_WebhookHostsPerOrg` |
+| M-T10 | Matrix, history or export mixes organizations | rule 9 | `TestMultiOrg_HistoryOrgScoped`, `TestMultiOrg_MatrixOrgScoped`, `TestMultiOrg_UserExportOwnOrgs` |
+| M-T11 | A removed person keeps access through a direct role, a folder row, an identity or a session | §22.1 removal | `TestMultiOrg_RemoveMemberDropsEverything` (sockets closed within 5 s) |
+| M-T12 | One organization's retention erases another's evidence | §22.3 | `TestMultiOrg_RetentionNeverEarly` (M1), `TestMultiOrg_RetentionPerRow` (M3) |
+| M-T13 | A singular route silently acts on the first organization | `org_ambiguous`; no `LIMIT 1` or unfiltered read of `organizations` | `TestMultiOrg_SingularRoutesAmbiguous`; the lint `TestMultiOrg_NoUnscopedOrgQueries` over the SQL |
+| M-T14 | A server with one organization changes behaviour | §22.6 | `TestCompat_OneOrgGolden` (every org, group, grant, matrix and invite route, before and after), `TestCompat_NoOrgGolden`, `TestMultiOrg_MigrationUpDown` |
+
+**Residual risks.** **R16** Usernames are unique on the server, so open registration still tells that a name is taken, as today. **R17** `GET /api/auth/sso/providers` is public and lists every enabled provider's display name: choose names accordingly until M3 adds `listed: false` with a direct link. **R18** A server admin sees and may act in every organization; organizations that must not share an operator need separate servers and federation.
+
+### 22.9 One person in several organizations (M2)
+
+M2 may drop `org_members_one_org` only together with:
+
+- the client routes and the organization picker of §22.4 on web, Apple and TUI;
+- **session reach**: a session rooted in a provider of organization X reaches X's `group` and `org` books and the person's own and directly shared `standard` books, never another organization's `group` or `org` books or directory. A password session, with the factor the strictest policy asks, reaches them all. It is a ceiling in the resolver, `org_session`, checked on REST, tickets and feeds. Without it X's identity provider could open Y's books. Token-exchange sessions follow the same ceiling;
+- strictest MFA (§22.3), and rule 6's "whose only organization it is" tested with a person in two;
+- `lpk_` tokens inheriting the reach of the session that created them.
+
+### 22.10 Waves
+
+| Wave | Content | Size | Gate |
+|---|---|---|---|
+| **M1** | §22.6 migration; `Snapshot` by organization; every org query scoped; rules 1–13 for one organization per person; `/admin/v1/orgs…`, `org_id` on creates, removal; `LUMI_MULTI_ORG` | **L**: about 25 server files, 2 000–3 000 lines with tests. Clients: none | §22.8 M1 tests, `TestCompat_OneOrgGolden`, an independent security review of the diff |
+| **M1b** | Panel: organization list and switcher, "Nova organização", members add and remove, organization on users, groups, providers and trusts | **M**: 6 pages | page tests, pt-BR/en, keyboard-only |
+| **M2** | A person in several organizations (§22.9); drops `org_members_one_org` | **L**: server and all three clients | session-reach matrix; a second security review |
+| **M3** | Per-organization MFA, per-row retention, `org_id` on audit and history, organization audit view, hidden providers | **M**: server and panel | strictest-wins table; prune per row |
+| **M4** | Two organizations trusting one peer (qualified subjects, control document) | **M**, relay protocol bump | two-server suite |
+
+M1 is shippable alone and safe with the flag `off`: the schema and the scoping go live and nothing visible changes. The flag goes `on` only after every M1 gate passes.
 
 ---
 
