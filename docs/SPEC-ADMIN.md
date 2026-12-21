@@ -179,7 +179,7 @@ All under `/admin/v1`, same auth, same `{"error","detail"}` errors, same cursor 
 | 10 | `GET /ai/tokens` / `DELETE /ai/tokens/{id}` / `POST /ai/tokens/revoke` / `GET /ai/confirmations` | one logical group; counted as 1 |
 | 11 | `GET /audit/export` | CSV |
 | 12 | `GET /health` | |
-| 13 | `GET /settings` / `PATCH /settings` | §3.9 |
+| 13 | `GET /policies` / `PUT /policies/{key}` | §3.9 |
 | 14 | `POST /users/{id}/export`, `GET /lgpd/requests`, `GET /lgpd/requests/{id}/download` | one logical group; counted as 1 |
 | 15 | `GET /users/{id}/devices` | optional sugar over `GET /sessions?user=`; MAY be dropped in favour of grouping client-side (recommended: drop, count is then 14) |
 
@@ -193,11 +193,11 @@ The rule, aligned with `docs/SPEC-SETTINGS.md` (registry rows, validation, insta
 
 - A server policy is **editable** when (a) a wrong value cannot lock the operator out or cause data loss, (b) the process can apply it without restart, and (c) it is not a secret or an address. Editable values live in a `server_settings` table (key, value, `updated_by`, `updated_at`), win over the env default, and every change is audited with old and new value.
 - Everything else is **read-only** in the panel and shows the effective env value plus the variable name: listener addresses, secrets, `LUMI_ALLOWED_ORIGINS`, `LUMI_ADMIN_*`, `LUMI_PUBLISH_ENABLED`, `LUMI_METRICS_*`, federation toggles.
-- A registry row declares `{id, env, type, min, max, default, editable, applies: live|restart}`. The panel renders from `GET /settings`; it never hard-codes the list.
+- A registry row declares `{id, env, type, min, max, default, editable, applies: live|restart}`. The panel renders from `GET /policies`; it never hard-codes the list.
 
 | Setting | Env | Editable | Bounds |
 |---|---|---|---|
-| Signup mode `open|invite` | `LUMI_SIGNUP` (new) | yes, live | `open` needs a confirmation naming the exposure |
+| Signup mode `registration`: `open|invite-only` (LUMI-357) | `LUMI_REGISTRATION` | yes, live; the panel's value wins over the env, reads that fail close signup | `open` needs a confirmation naming the exposure and step-up; `invite-only` needs neither |
 | Max attachment size | `LUMI_MAX_FILE_MB` | yes, live | 1 to 200 |
 | WS connections per user | `LUMI_WS_MAX_USER_CONNECTIONS` | yes, live | 4 to 256 |
 | Session TTL | today fixed 30 d | yes, new sessions only | 1 h to 90 d |
