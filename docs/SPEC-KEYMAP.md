@@ -662,11 +662,22 @@ Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail p
 | `?` / `,` | all | `help.open` / `settings.open` | `,` focuses the theme/language pickers |
 | `g d u s b i f t l` | all | `admin.goto` section = overview, users, sessions, vaults, invites, federations, tokens, audit | owner decision 9 of SPEC-ADMIN; `g a`, `g h`, `g p`, `g r` are reserved for AI, health, policies and LGPD (waves A3-A5); `g o`, `g m`, `g x`, `g v` are the enterprise pages (§4.14) |
 | `d` | all | `admin.row.delete` | disable, delete or revoke the cursor row, else the page's main action |
-| `r` / `e` / `u` | all | `admin.row.reset` / `admin.row.enable` / `admin.row.unlock` | |
+| `r` / `e` / `u` | all | `admin.row.reset` / `admin.row.enable` / `admin.row.unlock` | what `r` does depends on the control: on a person in a book, a book of a person, a group's grant or a member of the organization it **changes the role** (or gives one); on a federation it resyncs; on a person's page with no row action it resets the password |
+| `[` / `]` | all | `admin.tab.prev` / `admin.tab.next` | previous / next tab of the current area; `change: LUMI-361`, `changes_for: [admin]`; rules below |
+| `a` | all | `admin.page.add` | the page's add button; same marker |
+| `m` | all | `admin.page.more` | the page's "Mais" list; same marker |
 | `y` | all | `admin.row.copy` | copies the row id (or the id in a detail page's path) |
 | `x` | audit | `admin.audit.export` | CSV with the current filters |
 
 **No action runs on one key.** `d`, `r`, `e`, `u` only find a control the page marked and either open the page's own confirm dialog or ask in the inline confirm first (`y` confirms, `n` and `Esc` cancel, focus trapped; a dangerous prompt opens on Cancel and one that needs the typed name ignores `y` and `Enter` until the exact text is typed). Hint mode on such a control goes through the same confirm.
+
+**Page keys (LUMI-361, 2026-12-21).** Tabs are the pages of one entry of the rail.
+
+- **`[` / `]`** wrap around, skip the pages the rail hides (a feature the server lacks), and count from the lit tab on a detail page. In an area with one page they do nothing but say so.
+- **`a` and `m` belong to the page, not to the row.** They look only at controls outside table rows, wherever the row cursor is, `data-own-keys` rows included. No row action may be named `a` or `m`; if a page marks one, the page key wins and the row control is ignored. Without a control on the page the key shows the usual notice.
+- **Neither changes anything by itself:** `a` opens a form or a create page, `m` opens a list whose items keep their own confirm.
+- **Collisions checked** against every admin row of this section and §4.14: the four keys had no row, and no page marks a control `a` or `m`. `g m` (groups) keeps winning inside the `g` chord. `g a` stays reserved for AI; until it has a row, an unknown second key acts on its own (§3), so `g a` runs `a`, as `g r` already runs `r`.
+- `Space o` (organization switcher) is not allocated yet; it comes with the several-organizations wave.
 
 ### 4.7 The settings screen (SPEC-SETTINGS §7, wave S2, 2026-12-06)
 
