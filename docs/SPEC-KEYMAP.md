@@ -45,7 +45,7 @@ Machine-readable copies in `lumi-spec`:
 | `folderstyle` | Fs | the folder style picker opened with `s` on an explorer folder (SPEC-CORES-TIPOS §7; keys `h l j k Enter Esc x i`; amended by SPEC-CORES-TIPOS §12 A6; all clients) |
 | `hover` | H | the hover card |
 | `palette` | Pal | the command palette |
-| `picker` | Pk | a list picker over a view (the view, cycle and grouping pickers of SPEC-NAVEGACAO-PROJETOS; `state.query`, `state.row: group`) |
+| `picker` | Pk | a list picker over a view (the view, cycle and grouping pickers of SPEC-NAVEGACAO-PROJETOS, and the account switcher, §4.15; `state.query`, `state.row: group` \| `account`) |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
 
 A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues view, `panel: true` while the floating panel is open, `jumps: true` while the vim jumplist has an older/newer entry in the buffer, `selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused, `tab` in the project view, `project: true` on a project board: a project's backlog or sprint, `dock` = `left` \| `right` \| `bottom` where the open issue panel is docked, bottom being the narrow-screen sheet: SPEC-NAVEGACAO-PROJETOS §3.2).
@@ -68,6 +68,7 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 | `Space e` | explorer | (exists as `<leader>e`) |
 | `Space ;` | lumi's command line | `:` is vim only (owner 2026-12-01) |
 | `Space z` | zen mode toggle | DESIGN-LANGUAGE §9 |
+| `Space u` | switch account (`accounts.switch`): the account switcher, cursor on the previously used account | §4.15, LUMI-363; a one-letter leaf, with the palette rule of §4.15 |
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
 | `Space n n` / `n c` / `n k` / `n s` / `n d` / `n t` | new note / canvas / board / sprint / daily / from a template | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h`; `n t` = **Nova nota a partir de modelo** (`template.new`: picker with preview + name; `note.create {path, template}`, the folder rule names the file; SPEC-TEMPLATES §6.2, 2026-12-03) |
 | `Space n p` / `n m` / `n e` / `n i` | new project / milestone / epic / issue | SPEC-PROJECTS §4 (owner 2026-12-03); `n s` (new sprint) lands with them. Each opens a small create prompt (Enter confirms, Tab between fields) |
@@ -124,6 +125,7 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `<C-D-1>` | R X | `books.goto` n=1 | ir ao livro | web, apple |  |
 | `g` `s` | R P N BR BE CR CE X | `sync.details` | sincronização e atividade | all | Q7 |
 | `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
+| `Space` `u` | R P N V X BR BE CR CE Hm Pj Pj2 | `accounts.switch` | trocar de conta | all | `change: LUMI-363`, `changes_for: [apple, tui]` · 2026-12-21 · §4.15 |
 | `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
 | `Space` `g` `h` | R P X BR BE CR CE N | `home.open` | início | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
 | `Space` `P` `p` | R P X BR BE CR CE N Hm | `project.open` view=home | projeto | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
@@ -889,6 +891,25 @@ Five section jumps for the panel pages of the enterprise waves, same contexts an
 | `g p` | same | `admin.goto` section = `policies` | `politicas` | reserved since §4.6 |
 
 Collisions checked against §4.6 (`g d u s b i f t l`, reserved `g a h r`) and the row keys (`d r e u y x`): none. The apps never see these contexts. Row actions on the new pages reuse §4.6 (`d` remove or revoke with the inline confirm, `y` copy the id, `Enter` open); privilege actions always go through the step-up confirm (SPEC-ADMIN §7.3), never a single key.
+
+### 4.15 Account switcher (LUMI-363, 2026-12-21)
+
+`Space u` opens the account switcher: the signed-in accounts grouped by server, with the cursor on the previously used account, so `Space u Enter` goes back and forth between two accounts. It is a list picker (context `picker`), not a context of its own.
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `Space u` | R P N V X BR BE CR CE Hm Pj Pj2 | `accounts.switch` | trocar de conta | all | `change: LUMI-363`, `changes_for: [apple, tui]` |
+| `x` | Pk `query: false`, `row: account` | `accounts.signout` | sair da conta | all | same |
+| `x` | Pk `query: true` | none (`null`: text) | | all | same |
+
+- **`x` only asks.** `accounts.signout` opens the confirmation, with the cursor on Cancelar; no key signs out in one step.
+- **`x` needs `row: account`.** `row: account` is true only while the cursor of the account switcher is on an account. On its "Adicionar conta" row, and in the view, cycle and grouping pickers, `x` keeps having no command. Every other `picker` key is unchanged.
+- **One-letter leaf in the palette.** While a lone `Space` still opens the palette (§3, transition), a one-letter query is a search. `u` is the exception: it runs `accounts.switch` when it is the first key typed into an empty palette that the leader opened. A palette opened by ⌘K, by a click or by `Space Space` keeps `u` as search text, and so does a query that already has text.
+- **Not pinned:** `settings` and `calendar` have no `Space u` row. In `reading` the leader stays suspended (E13).
+
+Collisions checked: `Space u` had no row, no case and no entry in §3.1, and no client uses it as a leader key; `u` alone keeps its meanings (undo, half page, `books.link` on Início). `picker` had no `x` row. `g a` was not reused: it is the TUI's transitional accounts key (§6) and `cycle.active` in `projects2`. `s` on Início stays `accounts.open` (Configurações).
+
+New command ids: `accounts.switch`, `accounts.signout`. New state value: `row: account`.
 
 ## 5. Deliberate exceptions
 
