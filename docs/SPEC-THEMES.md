@@ -262,11 +262,11 @@ The first of `background`, `text`, black, white with 4.5:1 on the fill. Black or
 
 - Lines are `key: value`, indentation is ignored, quotes are optional, unknown keys are ignored without a message.
 - Keys: `name` (required), `is_dark`, `fill_background`, `primary`, `secondary`, `accent`, `muted`, `background`, `selected_bg`, `overlay_bg`, `text`, `text_dim`, `border`, `separator`, `error`, `success`, `warning`, `info`, `logo_colors` (a list).
-- **The id is `name`, exactly as written** ("Meu Tema"), because that is what settings already store. `[a-z0-9-]` does not apply.
+- **The id is `name`, exactly as written** ("Meu Tema"), because that is what settings already store. `[a-z0-9-]` and the 40 character limit do not apply to it; a longer name is only cut when shown. The characters §3.2 forbids in a `name` do: such a file is refused with `bad_name`, never cleaned, because the id goes into the settings file and a cleaned one would not be the text that settings stored.
 - Colours may also be `#rgb` or an ANSI number 0 to 255 (the xterm palette), which the terminal draws today. Any other value counts as absent, with a warning.
 - `is_dark` gives `appearance`; without it, `background` decides, and without that the theme is light, as today.
 - Absent `background`, `text` or `primary` come from `tokyo-day` (light) or `tokyo-night` (dark). The other absent slots are derived. An absent `logo_colors` cycles primary, secondary, accent, as today.
-- A legacy file is refused only for `too_large`, `not_text`, `unreadable` or a missing `name`. Unreadable text is corrected as far as it goes.
+- A legacy file is refused only for `too_large`, `not_text`, `unreadable`, a missing `name` or `bad_name`. Unreadable text is corrected as far as it goes.
 - **On the terminal, colours written in a legacy file are drawn as written,** without §5 corrections, so an existing file looks the same after the update. `contrast` is still reported. Other clients, where these files were never drawn, correct as usual.
 
 lumi never converts the file by itself. `lumi theme export <id>` prints it in the new format.
@@ -288,7 +288,9 @@ lumi never converts the file by itself. `lumi theme export <id>` prints it in th
 
 - Any theme id found in a store counts as a choice: `settings.yaml`, the terminal's `config.yaml` (`dark_theme`, `light_theme`), the web's `lumi.v2.theme`, the account settings. It counts even when it equals the old default (`tokyo-night`, `tokyo-day`, `catppuccin-latte`) and even when lumi itself wrote it there, because the two cases cannot be told apart. No migration rewrites it.
 - So only a new install, a new browser or a store without the key gets the new pair.
-- A choice MUST be written even when it equals the default, so that a later change of default cannot move it. The terminal's `config/store.go` skips a value equal to the registry default when the key is absent; the two theme rows are the exception.
+- **A theme row is written only by an explicit act on that row:** choosing a theme for it (from the picker, the settings or a command), choosing a pair, which acts on both rows, or resetting it. Never as a side effect: saving another setting, starting, falling back (§8.2), previewing or mirroring to an older store MUST NOT add an absent row. The Mac and the terminal share `settings.yaml`, so a default written there by one would become a choice for both.
+- An explicit choice is written even when it equals the default, so that a later change of default cannot move it. A client therefore records *that* the person chose, instead of comparing the value with the default (the terminal's `config/store.go` compares, and would skip it).
+- A reset removes the row from every store the client reads. The person is then someone who never chose.
 - A client takes the new registry defaults **in the same change** as the catalogue. Before that it has no `lumi-noite` to draw.
 
 ### 8.1 Ids and precedence

@@ -155,7 +155,7 @@ The registry's `legacy` field carries this table as data. Representative rows (t
 | Registry id | TUI `config.yaml` | Apple `apple.yaml` | Web storage (`lumi.v2.editor`, ...) |
 |---|---|---|---|
 | `appearance.theme-mode` | `theme_mode` | `theme_mode` | `lumi.v2.theme` |
-| `appearance.theme-dark` / `-light` (defaults `lumi-noite` / `lumi-dia`; a stored id always stays and is written even when it equals the default, SPEC-THEMES §8.0) | `dark_theme` / `light_theme` | (none) | `lumi.v2.theme` |
+| `appearance.theme-dark` / `-light` (defaults `lumi-noite` / `lumi-dia`; a stored id always stays; a row is written only by an explicit choice, even when it equals the default, and removed by a reset, SPEC-THEMES §8.0) | `dark_theme` / `light_theme` | (none) | `lumi.v2.theme` |
 | `appearance.reduce-motion` | `reduce_motion` | `reduce_motion` | `reduceMotion` |
 | `appearance.motion` | (none) | `motion_level` | `motion` |
 | `appearance.density` | (none) | `density` | `density` |
