@@ -659,7 +659,9 @@ Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail p
 | `<CR>` | all | `admin.row.open` | opens the cursor row's link |
 | `<Esc>` | all | `admin.back` | clears the filter, then goes to the parent list, then drops the cursor |
 | `h` / `l` | all | `admin.rail.focus` / `admin.content.focus` | |
+| `b` | all | `admin.rail.toggle` | opens or collapses the menu at the side, like its own button; the choice is kept. Where that button is not on screen (a phone) it does nothing but say so |
 | `Space Space`, `Space ;` | all | `palette.open`, `cmdline.open` | |
+| `Space o` | all | `admin.org.switch` | opens the organization switcher. Only when the server has two or more organizations (state `several_orgs`); with one the key does nothing. It changes nothing on the server. `change: ENT`, `changes_for: [admin]` · 2026-12-22 |
 | `f` / `F` | all | `hints.start` | `f` clicks, `F` only focuses |
 | `?` / `,` | all | `help.open` / `settings.open` | `,` focuses the theme/language pickers |
 | `g d u s b i f t l` | all | `admin.goto` section = overview, users, sessions, vaults, invites, federations, tokens, audit | owner decision 9 of SPEC-ADMIN; `g a`, `g h`, `g p`, `g r` are reserved for AI, health, policies and LGPD (waves A3-A5); `g o`, `g m`, `g x`, `g v` are the enterprise pages (§4.14) |
