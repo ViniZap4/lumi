@@ -291,7 +291,7 @@ lumi never converts the file by itself. `lumi theme export <id>` prints it in th
 - **A theme row is written only by an explicit act on that row:** choosing a theme for it (from the picker, the settings or a command), choosing a pair, which acts on both rows, or resetting it. Never as a side effect: saving another setting, starting, falling back (§8.2), previewing or mirroring to an older store MUST NOT add an absent row. The Mac and the terminal share `settings.yaml`, so a default written there by one would become a choice for both.
 - An explicit choice is written even when it equals the default, so that a later change of default cannot move it. A client therefore records *that* the person chose, instead of comparing the value with the default (the terminal's `config/store.go` compares, and would skip it).
 - A reset removes the row from every store the client reads. The person is then someone who never chose.
-- A client takes the new registry defaults **in the same change** as the catalogue. Before that it has no `lumi-noite` to draw.
+- The new defaults arrive with **registry version 5**, which lands only when the web, the Mac and the terminal all ship the catalogue: they share the registry, and a client without the catalogue has no `lumi-noite` to draw. Until then every client keeps the defaults of version 4, a client that already has the catalogue included, so that someone who never chose sees the same pair everywhere.
 
 ### 8.1 Ids and precedence
 
