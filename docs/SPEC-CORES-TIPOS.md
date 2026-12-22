@@ -33,21 +33,21 @@ Status: **normative**, 2026-12-08. Epic LUMI-181 (children LUMI-182, 183, 184, 1
 
 The vocabulary is the task-status one that already ships (SPEC-PROJECTS §2: web `STATUS_TONE_VAR`, Mac `TaskStatusLook`, TUI `theme.Tone`) plus a strong variant, the six palette slots and `ink`. A stored tone MUST match `^(ink|muted)$|^(primary|secondary|accent|success|warning|danger|info)(-strong)?$|^[1-6]$` (so `ink-strong` and `muted-strong` are invalid). Everything else, **hex included**, is not a tone.
 
-| tone | means | theme slot (today) | web var | TUI 16-colour | `NO_COLOR` |
+| tone | means | theme slot | web var | TUI 16-colour | `NO_COLOR` |
 |---|---|---|---|---|---|
 | `ink` | untoned: the row's text colour | text | `--ink-1` / inherit | default fg | none |
-| `muted` | quiet, secondary | textDim | `--ink-3` | bright black (8) | dim |
+| `muted` | quiet, secondary | text-dim | `--ink-3` | bright black (8) | dim |
 | `primary` | the theme's lamp | primary | `--color-primary` | blue (4) | none |
 | `secondary` | | secondary | `--color-secondary` | magenta (5) | none |
 | `accent` | | accent | `--color-accent` | cyan (6) | none |
-| `success` | done, shipped | success (SPEC-THEMES; see note) | `--ok` | green (2) | none |
+| `success` | done, shipped | success | `--ok` | green (2) | none |
 | `warning` | | warning | `--color-warning` | yellow (3) | none |
 | `danger` | failure, bug | error | `--color-error` | red (1) | none |
 | `info` | dates, cycles | info | `--color-info` | bright blue (12) | none |
 | `<t>-strong` | same hue, more chroma and lightness gap (SPEC-THEMES derivation) | derived | `--tone-<t>-strong` | bright variant (9–14) + bold | **bold** |
 | `1`–`6` | the theme's logo palette slots (already used by labels and project `color`) | logoColors[n-1] | `--palette-n` | ANSI 1–6 in order | none |
 
-- **Resolution is the theme's job.** A client resolves a tone with one function per platform (web `toneVar(tone)`, Mac `Tone.color(in:)`, TUI `theme.Tone`) over the active theme; nothing else maps tones to colours. Until SPEC-THEMES ships, `<t>-strong` resolves to `<t>` drawn with the strong treatment of §9 (filled chip or bold), and `success` resolves the way each client does today (see §12, contradiction C3, which W1 of the themes brief fixes by making `success` an explicit theme slot).
+- **Resolution is the theme's job.** A client resolves a tone with one function per platform (web `toneVar(tone)`, Mac `Tone.color(in:)`, TUI `theme.Tone`) over the active theme; nothing else maps tones to colours. The colours come from [`SPEC-THEMES.md`](./SPEC-THEMES.md) §6: `success` is always the theme's `success` slot, `muted` is its `text-dim`, and `<t>-strong` is the derived deeper fill. A client that has not landed SPEC-THEMES T1 yet draws `<t>-strong` as `<t>` with the strong treatment of §9 (filled chip or bold).
 - **Reading an invalid tone** (hex, unknown name, empty) in any registry or `explorer.folders`: ignore it and use the default of that entry; never error, never rewrite the file. **Writing** one is refused (`invalid_args` / `422 validation`), except that `issue_types[].tone` hex values already stored keep reading as the default (§5).
 - `-soft` (the 16 % wash) is a **fill** recipe of SPEC-THEMES, not a stored tone.
 
@@ -281,7 +281,7 @@ Resolution reuses the shared link resolver (`spec/vectors/links`: wikilinks by s
 ## 9. Accessibility and contrast
 
 - **Never colour alone.** Every kind and every issue type has a distinct icon **shape** (the folder variants and the unknown issue type aside, which are decoration and carry text labels); each icon has the kind or type name as its accessible label. With `appearance.kind-tones` off or `NO_COLOR`, nothing is lost but colour.
-- **Floors** (checked per theme by the SPEC-THEMES validator, vectors there): a tone used as an icon ≥ 3:1 against `surface-0`, `surface-1` and the selected-row background; as text ≥ 4.5:1; a `-strong` filled chip's on-tone ink ≥ 4.5:1 against the fill. When a theme misses a floor for a tone, the client pulls that tone toward ink until it passes (web `ensureContrast`, Mac `OKLab`, TUI nearest ANSI), at runtime and without rewriting the theme.
+- **Floors** (checked per theme by the SPEC-THEMES validator, vectors there): a tone used as an icon ≥ 3:1 against `surface-0`, `surface-1` and the selected-row background; as text ≥ 4.5:1; a `-strong` filled chip's on-tone ink ≥ 4.5:1 against the fill. When a theme misses a floor for a tone, the client pulls that tone toward ink until it passes (SPEC-THEMES §5.1, the same function on every client; a 16-colour TUI takes the nearest ANSI), at runtime and without rewriting the theme. A `-strong` fill has no floor of its own; drawn as an icon, it is pulled to 3:1.
 - **Hue budget.** Kind icons ≤ 14 px are exempt from DESIGN-LANGUAGE §2.3's "≤ 2 hues per 600 × 400 region" (like site icons); prose text, titles and chrome stay within it. A link text is never toned by kind.
 - **Reduce Motion:** irrelevant. No motion is added; the picker previews instantly.
 
@@ -317,7 +317,7 @@ The issue type tone needs no row (part of `books.issue-types`).
 Contradictions found (fixed by the amendments above or by the client waves):
 - **C1** `docs/SPEC-NAVEGACAO.md:259` says only issue types and `project.overview` are toned; this spec tones every kind but `note`.
 - **C2** `spec/go/ops/projects.go:806` (`reColor`, used by `validRegEntry` for `issue_types[].tone` and `issue_statuses[].tone`, and by the epic/project `color` validators) accepts hex and any lowercase token; the brief and SPEC-PROJECTS-V2 §4.3 say tones are never hex. SPEC-PROJECTS §2.1's task-status `tone` grammar (`[a-z0-9-]{1,32}`) is looser than §2 too (A8).
-- **C3** `success` resolves differently: web `web-client/src/styles/tokens.css:74` (`--color-success` with a hard-coded hex fallback), TUI `tui-client/theme/status.go:56` and Mac `TaskStatusLook.swift:50` (`success` = primary). SPEC-THEMES W1 makes `success` an explicit slot; until then vectors pin tone **names** only.
+- **C3** `success` resolves differently: web `web-client/src/styles/tokens.css:74` (`--color-success` with a hard-coded hex fallback), TUI `tui-client/theme/status.go:56` and Mac `TaskStatusLook.swift:50` (`success` = primary). **Settled** by SPEC-THEMES §4.2 and §6.1: `success` is an explicit slot, fixed in each client by its T1.
 - **C4** `web-client/src/lib/icons.ts:76` detects the overview by `overview: true`, SPEC-PROJECTS-V2 (`:113`) writes `scope: all`; `icons.ts:83` hard-codes `Modelos/` and checks it after frontmatter (§3 rule 4 puts templates first and uses `templates.folder`).
 - **C5** Attachment extensions: SPEC-LFM `:121` (images add `bmp heif tiff`; video `m4v ogv`) vs `spec/vectors/icons/icons.json` (`mkv`, no `bmp/heif/tiff/m4v/ogv`). Recommended: icons.json becomes the union; until then §3 follows icons.json.
 - **C6** SPEC-LFM `:134` uses a dotted underline as the **ambiguous** warning while web `app.css:631` draws every internal link dotted; §8.2 keeps LFM's meaning, so the web's resting internal underline should become solid (or the ambiguous one gains the tooltip-only signal).

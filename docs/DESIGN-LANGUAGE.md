@@ -58,9 +58,9 @@ Test for any new piece of motion: *which real signal does it show, and does it f
 
 ### 2.1 Inputs
 
-Each theme in the shared catalogue (`themes.ts` = `tui-client/theme/builtin.go` = `LumiTheme.swift`) provides 15 colours: primary, secondary, accent, muted, background, selectedBg, overlayBg, text, textDim, border, separator, error, warning, info, plus the logo colours. Components never use these raw.
+Each theme provides 15 colours (background, overlay, selected, text, text-dim, muted, border, separator, primary, secondary, accent, success, warning, error, info) plus six logo colours. [`SPEC-THEMES.md`](./SPEC-THEMES.md) §4 defines them, for lumi's themes and for a person's theme file alike. Components never use these raw.
 
-**Catalogue (Phase 3, §5b).** All 12 themes stay, including the identity themes. Two first-party themes are added as the default: **lumi-noite** (warm graphite paper, about `#121214`, one desaturated blue lamp) and **lumi-dia** (warm off-white paper, ink near `#1d1d1f`, the same lamp). The default theme setting becomes **"Seguir o sistema"**, which pairs noite and dia. The picker groups themes as *lumi · clássicos · identidade*. Typeface: system faces only for 3.0.
+**Catalogue.** `spec/themes/catalog.json` is the only source: 73 themes in the families *lumi · acessibilidade · orgulho · clássicos* (SPEC-THEMES §8.0). The default pair is **Lumi Noite** (warm graphite paper, one desaturated blue lamp) and **Lumi Dia** (warm off-white paper, the same lamp), under **"Seguir o sistema"**; a theme someone already chose stays. Typeface: system faces only for 3.0.
 
 ### 2.2 Derived ramps (oklch)
 
@@ -76,7 +76,7 @@ All ramps are `color-mix(in oklch, …)` of the inputs, so every theme, light or
 | `--ink-1` | text | body, titles |
 | `--ink-2` | text 78% | secondary text |
 | `--ink-3` | text 58% (66% light) | metadata and labels a person must read |
-| `--ink-4` | text 36% | decoration only: the margin line at rest, separators, counts |
+| `--ink-4` | text 36%, then pulled to 2.2:1 (SPEC-THEMES §5.2) | decoration only: the margin line at rest, separators, counts |
 | `--accent` | primary | the lamp, carets, links |
 | `--accent-ink` | primary 82% + text | accent text |
 | `--accent-wash` / `-soft` / `-line` / `-glow` | primary at 9 / 16 / 45 / 34 % alpha | lamp wash, selected fills, rings, light |
@@ -93,7 +93,7 @@ Chrome uses **no hue** except the mode pill, the lamp and status exceptions (err
 
 Same tokens in both. Light themes (`[data-theme='light']`): shadows use an ink-tinted colour (`rgb(40 48 80)`) at about 45 % of the dark strength, glass is denser (78–90 % over overlayBg), surfaces derive from overlayBg.
 
-**Contrast floors** (checked by `contrast.test.ts` for all 14 themes): 4.5:1 for body text (`ink-1`, `ink-2`); 3:1 for UI text and icons (`ink-3`); `ink-4` ≥ 2.2:1 and is **never** the only carrier of meaning. The margin line at rest sits at `ink-4`, so every exception it shows (§8.5) is also carried by text or tone.
+**Contrast floors** (checked for every built-in theme; the method is SPEC-THEMES §5): 4.5:1 for body text (`ink-1`, `ink-2`); 3:1 for UI text and icons (`ink-3`); `ink-4` ≥ 2.2:1 and is **never** the only carrier of meaning. The margin line at rest sits at `ink-4`, so every exception it shows (§8.5) is also carried by text or tone.
 
 ### 2.5 Prose palette: calm (default) and rica
 
@@ -617,7 +617,7 @@ Where a row overlaps §6.10, §6.10 wins. Token numbers are §6.1's.
 | Esconder interface ao escrever | ligado · desligado | ligado |
 | Modo zen | ligado · desligado (per device) | desligado |
 | Mostrar detalhes (margin line) | ligado · desligado | desligado |
-| Tema | Seguir o sistema · (14 themes) | Seguir o sistema |
+| Tema | Seguir o sistema · (the catalogue, and themes by file) | Seguir o sistema |
 | Tato (Mac only) | ligado · desligado | ligado |
 | Vidro (Mac only, macOS 26) | ligado · desligado | ligado |
 | Movimento | completo · suave · reduzido | completo |
