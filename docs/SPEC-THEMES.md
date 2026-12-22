@@ -106,6 +106,7 @@ The syntax is a **subset of YAML** that a small line reader can parse, because t
 | `options` | no | `fill-background: true` or `false`, terminal only: paint `background` over the whole screen | `false` |
 
 - `name` and `author` MUST NOT contain control characters, line separators, zero-width spaces or bidirectional controls. U+200D and U+FE0F are allowed: flag emoji need them.
+- **A name has at least one visible character.** These draw nothing and do not count (code points, hexadecimal; a fixed list, because Unicode tables differ by version): `09-0D 20 85 A0 AD 34F 61C 115F-1160 1680 17B4-17B5 180B-180F 2000-200F 2028-202F 205F-206F 2800 3000 3164 FE00-FE0F FEFF FFA0 FFF0-FFFB 1BCA0-1BCA3 1D159 1D173-1D17A E0000-E0FFF`. A `name` made only of them is `bad_name`; such an `author` is skipped with `bad_value`. Next to a visible character the ones that are not forbidden above may stay.
 - A colour is `#rrggbb`, any letter case, read as sRGB and stored in lowercase. Nothing else is a colour: no names, `rgb()`, three digits, alpha or `var()`.
 - An **unknown key** is skipped with a warning, so a file from a later `1` still works. A duplicate key is an error.
 - `options.hr` is reserved for LUMI-193. This version skips it with the same warning.
@@ -262,14 +263,15 @@ The first of `background`, `text`, black, white with 4.5:1 on the fill. Black or
 
 - Lines are `key: value`, indentation is ignored, quotes are optional, unknown keys are ignored without a message.
 - Keys: `name` (required), `is_dark`, `fill_background`, `primary`, `secondary`, `accent`, `muted`, `background`, `selected_bg`, `overlay_bg`, `text`, `text_dim`, `border`, `separator`, `error`, `success`, `warning`, `info`, `logo_colors` (a list).
-- **The id is `name`, exactly as written** ("Meu Tema"), because that is what settings already store. `[a-z0-9-]` and the 40 character limit do not apply to it; a longer name is only cut when shown. The characters §3.2 forbids in a `name` do: such a file is refused with `bad_name`, never cleaned, because the id goes into the settings file and a cleaned one would not be the text that settings stored.
+- **The id is `name`, exactly as written** ("Meu Tema"), because that is what settings already store. `[a-z0-9-]` and the 40 character limit do not apply to it; a longer name is only cut when shown, and what is left (its first 39 characters) must have a visible one. The characters §3.2 forbids in a `name` do: such a file is refused with `bad_name`, never cleaned, because the id goes into the settings file and a cleaned one would not be the text that settings stored.
 - Colours may also be `#rgb` or an ANSI number 0 to 255 (the xterm palette), which the terminal draws today. Any other value counts as absent, with a warning.
 - `is_dark` gives `appearance`; without it, `background` decides, and without that the theme is light, as today.
 - Absent `background`, `text` or `primary` come from `tokyo-day` (light) or `tokyo-night` (dark). The other absent slots are derived. An absent `logo_colors` cycles primary, secondary, accent, as today.
-- A legacy file is refused only for `too_large`, `not_text`, `unreadable`, a missing `name` or `bad_name`. Unreadable text is corrected as far as it goes.
-- **On the terminal, colours written in a legacy file are drawn as written,** without §5 corrections, so an existing file looks the same after the update. `contrast` is still reported. Other clients, where these files were never drawn, correct as usual.
+- A legacy file is refused only for `too_large`, `not_text`, `unreadable`, a missing `name` or `bad_name`.
+- **Unreadable text is always corrected to 4.5:1, never refused.** When the text cannot reach it on its own side (white on `#fefefe`), it is pulled from the colour written toward the other pole, black for white and white for black, and the theme takes that polarity for everything derived after it. One of the two always reaches 4.5:1. The correction is always reported as `contrast`. `appearance` keeps what `is_dark` says.
+- **On the terminal, colours written in a legacy file are drawn as written,** without §5 corrections, so an existing file looks the same after the update. `contrast` is still reported, and `lumi theme check` shows it. Its written colours can be ANSI numbers, whose real colour the terminal does not know, so correcting them there would be a guess. Other clients, where these files were never drawn, correct as usual.
 
-lumi never converts the file by itself. `lumi theme export <id>` prints it in the new format.
+lumi never converts the file by itself. `lumi theme export <id>` prints it in the new format. What it prints MUST load: when the new format would refuse the written text (`text_unreadable`), the export has the corrected one.
 
 ## 8. The built-in catalogue, and loading
 
@@ -298,6 +300,7 @@ lumi never converts the file by itself. `lumi theme export <id>` prints it in th
 - `appearance.theme-dark` / `-light` store an id. One namespace: a file in the person's folder wins over a built-in with the same id, so a built-in that lumi adds later never takes the place of a file someone already uses. The picker marks it with `replaces`.
 - Two files with the same id: the last one in byte order of the file name wins, as today; the others get `shadowed`.
 - **Adding or importing never replaces anything by itself.** When the id exists, the client saves the new theme as `<id>-2`, `-3`, …; replacing is an explicit choice. A theme from outside therefore cannot take over `dracula`.
+- **Adding never activates.** An id that a setting names counts as busy even when no theme on this device has it (§8.2), so a file that carries the missing id gets a free one and the screen does not change. A client MAY ask "is this that theme?" and keep the id when the person says yes; that is the same explicit choice as replacing. The ids to check are those of both theme settings, in every scope and store the client reads. A file the person puts in the folder of §8.3 by hand is outside this rule: nothing is added by lumi there, and the theme comes back as §8.2 says.
 
 ### 8.2 A missing or broken theme
 
@@ -352,7 +355,7 @@ The readers are in `spec/go/themes/import.go`. They were checked on 2026-12-21 a
 - **A line starting with `lumi-theme:` is looked for before anything else:** that file is already a lumi theme and goes to the reader of §3, not to an importer, because its `colors:` block would otherwise pass for an older Alacritty file.
 - Then, in this order: `<` first (iTerm), `{` or a comment first (VS Code), a `base00:` key (base16, base24), `[colors…]` or `colors.` in TOML and `colors:` in YAML (Alacritty). Anything else is `import_unsupported`.
 - Colours: `#rgb`, `#rrggbb`, `0xrrggbb` and, for base16, `rrggbb`. Alpha (`#rgba`, `#rrggbbaa`, iTerm's Alpha Component) is composited over the theme's background; the background's own alpha is dropped.
-- Name: from the source, else the file name. Forbidden characters are removed and the result is cut at 40 (leaving room for " Dark" or " Light" when one file gives two themes). The id is its slug, `theme` when that is empty.
+- Name: from the source, else the file name. Forbidden characters are removed and the result is cut at 40; when no visible character is left (§3.2) it counts as missing: the file name is used, then `Theme`. The cut leaves room for " Dark" or " Light" when one file gives two themes. The id is its slug, `theme` when that is empty.
 - A theme with no usable accent colour gets `primary` = `text`, so it is still a valid file.
 
 | code | English | pt-BR | when |
@@ -433,8 +436,9 @@ Theme files come from strangers. The defence is the shape of the format: nothing
 | Huge or deep input | 8 KiB and 1 MiB caps checked before parsing; at most 32 levels of nesting in JSON, TOML and XML |
 | Writing outside the folder (`id: ../../x`) | the file name comes only from a validated or slugged id |
 | Pipes, devices, slow files | §8.3: regular files only, bounded read |
-| Taking the place of a theme in use | §8.1: adding never replaces |
-| Unreadable or deceptive colours (text the same as the page) | §5: refused or corrected; error, warning and success always hold 3:1 |
+| Taking the place of a theme in use, or of one a setting is missing | §8.1: adding never replaces and never activates |
+| A theme nobody can see in the list (a name of invisible characters) | §3.2: refused; on import the file name is used |
+| Unreadable or deceptive colours (text the same as the page) | §5: refused or corrected; in an older file always corrected to 4.5:1 and reported (§7), except that the terminal draws those as written; error, warning and success always hold 3:1 |
 | A tampered `localStorage` entry | values are checked again when read |
 
 **Privacy.** The name of the theme someone uses can say something about them, identity themes above all. Theme ids, names and file contents MUST NOT be written to logs, audit events, error reports or the admin panel. A client that logs a problem logs the code only.
