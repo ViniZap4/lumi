@@ -232,6 +232,9 @@ services:
       retries: 3
     logging: *logging
     restart: unless-stopped
+    # O servidor se dá 30 s para terminar o que está fazendo; o padrão do
+    # Docker mataria o processo em 10 s.
+    stop_grace_period: 40s
 
   # ------------------------------------------------------------------ web ---
   # Nó lumi.<tailnet>.ts.net: HTTPS 443 -> 127.0.0.1:80 (nginx).

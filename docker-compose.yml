@@ -60,6 +60,8 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+    # The server allows itself 30 s to finish; Docker kills at 10 s by default.
+    stop_grace_period: 40s
 
   web:
     build:
