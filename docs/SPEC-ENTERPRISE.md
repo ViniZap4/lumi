@@ -1498,7 +1498,7 @@ A server holds any number of organizations. This section is the delta over §3�
 
 "Outside" means: of an organization the caller does not belong to. Only server admins see all.
 
-1. **Same answer as nothing.** For anyone but a server admin, an outside organization, group, member or book answers exactly like one that does not exist (§8.6): `404 not_found`, or `422 unknown_group` where a body names it. No count, name, slug conflict or timing tells them apart. The check runs before any other check.
+1. **Same answer as nothing.** For anyone but a server admin, an outside organization, group, member or book answers exactly like one that does not exist (§8.6): `404 not_found`, or `422 unknown_group` where a body names it. No count, name or timing tells them apart; the one exception is a book slug conflict (R19). The check runs before any other check.
 2. **Directory.** `/api/org/members`, `/api/groups`, group members, mention and assignee suggestions, and every user picker return people and groups of the caller's organization only. Suggestions inside a book come from the people of that book.
 3. **Subjects.** A `group` or `org` book takes `group` and `org` subjects (grants, folder rows, owning group) of its own organization only. A `standard` book takes those of its owner's organization only. The database refuses anything else.
 4. **People in books.** Direct members of a `group` or `org` book must belong to its organization, guests included. A non-member is `422 unknown_user` for a server admin (§2.11 of SPEC-ADMIN, after the account lookup), and the ordinary "no such person" answer elsewhere. `standard` books may be shared directly with anyone: that is the owner's own choice and shows only that book.
@@ -1597,7 +1597,7 @@ Number: the next free one after `0030`.
 | M-T13 | A singular route silently acts on the first organization | `org_ambiguous`; no `LIMIT 1` or unfiltered read of `organizations` | `TestMultiOrg_SingularRoutesAmbiguous`; the lint `TestMultiOrg_NoUnscopedOrgQueries` over the SQL |
 | M-T14 | A server with one organization changes behaviour | §22.6 | `TestCompat_OneOrgGolden` (every org, group, grant, matrix and invite route, before and after), `TestCompat_NoOrgGolden`, `TestMultiOrg_MigrationUpDown` |
 
-**Residual risks.** **R16** Usernames are unique on the server, so open registration still tells that a name is taken, as today. **R17** `GET /api/auth/sso/providers` is public and lists every enabled provider's display name: choose names accordingly until M3 adds `listed: false` with a direct link. **R18** A server admin sees and may act in every organization; organizations that must not share an operator need separate servers and federation.
+**Residual risks.** **R16** Usernames are unique on the server, so open registration still tells that a name is taken, as today. **R17** `GET /api/auth/sso/providers` is public and lists every enabled provider's display name: choose names accordingly until M3 adds `listed: false` with a direct link. **R18** A server admin sees and may act in every organization; organizations that must not share an operator need separate servers and federation. **R19** Book slugs are unique on the server, because the slug names the book's directory: `slug_taken` tells that some book uses it. The answer carries the code only, never the book, its organization or its owner.
 
 ### 22.9 One person in several organizations (M2)
 

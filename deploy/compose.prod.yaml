@@ -255,6 +255,8 @@ services:
         # Embutido no bundle no build: a web chama a API pelo nome HTTPS da
         # tailnet (e wss:// para o WebSocket, derivado deste valor).
         VITE_LUMI_SERVER_URL: https://lumi-api.${TAILNET_DOMAIN:?defina TAILNET_DOMAIN}
+        # Servidor fixo: a web só fala com o endereço acima e não oferece outro.
+        VITE_LUMI_SERVER_LOCKED: "true"
     image: lumi-web:local
     network_mode: service:ts-web
     security_opt: [no-new-privileges:true]

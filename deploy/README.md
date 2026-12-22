@@ -392,7 +392,7 @@ services:
   web:
     build:
       context: ../web-client
-      args: {VITE_LUMI_SERVER_URL: "https://lumi-api.empresa.example"}
+      args: {VITE_LUMI_SERVER_URL: "https://lumi-api.empresa.example", VITE_LUMI_SERVER_LOCKED: "true"}
     image: lumi-web:local
     networks: [lumi]
     restart: unless-stopped
@@ -466,6 +466,8 @@ lumi-admin.empresa.example {
 - **Nunca publique a porta 8081 (API de administração) nem o `LUMI_METRICS_ADDR`.** Sem
   TLS e sem proxy, só a rede do compose os alcança.
 - A web é construída com `VITE_LUMI_SERVER_URL`: mudou o nome da API, reconstrua a imagem.
+- `VITE_LUMI_SERVER_LOCKED=true` fixa esse servidor: a web não mostra o endereço, não deixa adicionar outro e não fala
+  com nenhum outro servidor lumi. Sem ela (padrão `false`), o endereço é só uma sugestão na tela de entrada.
 - O CSP da web está em `index.html` e em `web-client/nginx.conf` e já permite `https:` e
   `wss:` para a API; não precisa de ajuste por organização.
 
@@ -612,6 +614,10 @@ Mantenha cópias fora do host que guarda os dados e teste a leitura delas. Os du
 dados pessoais: cifre-os em repouso e aplique a mesma retenção que a política de LGPD da
 empresa (o apagamento de um usuário **não** apaga o que já está em backup; decida e
 documente o prazo).
+
+**Antes de restaurar a produção:** avise as pessoas para abrirem o lumi com conexão e esperarem
+"atualizado", ou exportarem o que ainda não foi enviado. Um aparelho com texto pendente numa nota
+que não existe no backup recebe "não encontrada" e apaga a cópia local dela.
 
 **Ensaio de restauração** (a cada trimestre e depois de toda mudança de versão
 principal), num projeto separado, sem tocar na produção:

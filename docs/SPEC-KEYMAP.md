@@ -48,7 +48,7 @@ Machine-readable copies in `lumi-spec`:
 | `picker` | Pk | a list picker over a view (the view, cycle and grouping pickers of SPEC-NAVEGACAO-PROJETOS, and the account switcher, §4.15; `state.query`, `state.row: group` \| `account`) |
 | `ai.proposal` | AI | an AI proposal streaming or waiting for accept (wave 3) |
 
-A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues view, `panel: true` while the floating panel is open, `jumps: true` while the vim jumplist has an older/newer entry in the buffer, `selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused, `tab` in the project view, `project: true` on a project board: a project's backlog or sprint, `dock` = `left` \| `right` \| `bottom` where the open issue panel is docked, bottom being the narrow-screen sheet: SPEC-NAVEGACAO-PROJETOS §3.2).
+A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues view, `panel: true` while the floating panel is open, `jumps: true` while the vim jumplist has an older/newer entry in the buffer, `selection: true|false` on canvas, `whichkey: false` when the popup is turned off, `table: true` inside a GFM table, `task: true` with the cursor on a task line or a task marker focused, `tab` in the project view, `book: true` in a book's page of the settings screen (§4.7), `project: true` on a project board: a project's backlog or sprint, `dock` = `left` \| `right` \| `bottom` where the open issue panel is docked, bottom being the narrow-screen sheet: SPEC-NAVEGACAO-PROJETOS §3.2).
 
 ## 3. Leader, which-key, chords
 
@@ -69,6 +69,7 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 | `Space ;` | lumi's command line | `:` is vim only (owner 2026-12-01) |
 | `Space z` | zen mode toggle | DESIGN-LANGUAGE §9 |
 | `Space u` | switch account (`accounts.switch`): the account switcher, cursor on the previously used account | §4.15, LUMI-363; a one-letter leaf, with the palette rule of §4.15 |
+| `Space b` | settings of the open book (`books.settings`) | §4.16, LUMI-362; a one-letter leaf, same palette rule |
 | `Space f f` / `f g` / `f b` / `f t` | find note / grep / book / tag | palette scopes |
 | `Space n n` / `n c` / `n k` / `n s` / `n d` / `n t` | new note / canvas / board / sprint / daily / from a template | sprint in wave 2; `n d` = `daily.open` today (SPEC-DATES §3.3), same as `Space d h`; `n t` = **Nova nota a partir de modelo** (`template.new`: picker with preview + name; `note.create {path, template}`, the folder rule names the file; SPEC-TEMPLATES §6.2, 2026-12-03) |
 | `Space n p` / `n m` / `n e` / `n i` | new project / milestone / epic / issue | SPEC-PROJECTS §4 (owner 2026-12-03); `n s` (new sprint) lands with them. Each opens a small create prompt (Enter confirms, Tab between fields) |
@@ -126,6 +127,7 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `g` `s` | R P N BR BE CR CE X | `sync.details` | sincronização e atividade | all | Q7 |
 | `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
 | `Space` `u` | R P N V X BR BE CR CE Hm Pj Pj2 | `accounts.switch` | trocar de conta | all | `change: LUMI-363`, `changes_for: [apple, tui]` · 2026-12-21 · §4.15 |
+| `Space` `b` | R P N V X BR BE CR CE Pj Pj2 Cal | `books.settings` | configurações do livro | all | `change: LUMI-362`, `changes_for: [apple, tui]` · 2026-12-21 · §4.16 |
 | `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
 | `Space` `g` `h` | R P X BR BE CR CE N | `home.open` | início | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
 | `Space` `P` `p` | R P X BR BE CR CE N Hm | `project.open` view=home | projeto | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
@@ -661,20 +663,22 @@ Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail p
 | `f` / `F` | all | `hints.start` | `f` clicks, `F` only focuses |
 | `?` / `,` | all | `help.open` / `settings.open` | `,` focuses the theme/language pickers |
 | `g d u s b i f t l` | all | `admin.goto` section = overview, users, sessions, vaults, invites, federations, tokens, audit | owner decision 9 of SPEC-ADMIN; `g a`, `g h`, `g p`, `g r` are reserved for AI, health, policies and LGPD (waves A3-A5); `g o`, `g m`, `g x`, `g v` are the enterprise pages (§4.14) |
-| `d` | all | `admin.row.delete` | disable, delete or revoke the cursor row, else the page's main action |
-| `r` / `e` / `u` | all | `admin.row.reset` / `admin.row.enable` / `admin.row.unlock` | what `r` does depends on the control: on a person in a book, a book of a person, a group's grant or a member of the organization it **changes the role** (or gives one); on a federation it resyncs; on a person's page with no row action it resets the password |
-| `[` / `]` | all | `admin.tab.prev` / `admin.tab.next` | previous / next tab of the current area; `change: LUMI-361`, `changes_for: [admin]`; rules below |
-| `a` | all | `admin.page.add` | the page's add button; same marker |
-| `m` | all | `admin.page.more` | the page's "Mais" list; same marker |
+| `d` | all | `admin.row.delete` | disable, delete or revoke the cursor row; the page's main action only when no row has the cursor |
+| `r` / `e` / `u` | all | `admin.row.reset` / `admin.row.enable` / `admin.row.unlock` | what `r` does depends on the control: on a person in a book, a book of a person, a group's grant or a member of the organization it **changes the role** (or gives one); on a federation it resyncs; on a person's page with no cursor row it resets the password |
+| `[` / `]` | all | `admin.tab.prev` / `admin.tab.next` | previous / next tab of the current area; rules below |
+| `a` | all | `admin.page.add` | the page's add button |
+| `m` | all | `admin.page.more` | the page's "Mais" list |
 | `y` | all | `admin.row.copy` | copies the row id (or the id in a detail page's path) |
 | `x` | audit | `admin.audit.export` | CSV with the current filters |
+
+**A row key never falls through to the page (LUMI-361).** With the cursor on a row, `d`, `r`, `e` and `u` act on that row or do nothing but say so; they reach a page control only when no row has the cursor, or when that control is marked `data-safe` (it changes nothing destructive). Lists open with the cursor on the first row, detail pages open without one. When the cursor row disappears, the cursor moves only to a neighbour of the same kind (a person to a person, never to a group's grant); with none, there is no cursor and `d`, `r`, `e` and `u` do nothing until the person moves (`j`/`k`, `gg`/`G`), so a repeated key never reaches something else.
 
 **No action runs on one key.** `d`, `r`, `e`, `u` only find a control the page marked and either open the page's own confirm dialog or ask in the inline confirm first (`y` confirms, `n` and `Esc` cancel, focus trapped; a dangerous prompt opens on Cancel and one that needs the typed name ignores `y` and `Enter` until the exact text is typed). Hint mode on such a control goes through the same confirm.
 
 **Page keys (LUMI-361, 2026-12-21).** Tabs are the pages of one entry of the rail.
 
 - **`[` / `]`** wrap around, skip the pages the rail hides (a feature the server lacks), and count from the lit tab on a detail page. In an area with one page they do nothing but say so.
-- **`a` and `m` belong to the page, not to the row.** They look only at controls outside table rows, wherever the row cursor is, `data-own-keys` rows included. No row action may be named `a` or `m`; if a page marks one, the page key wins and the row control is ignored. Without a control on the page the key shows the usual notice.
+- **`a` and `m` belong to the page, not to the row.** They look only at controls outside table rows, wherever the row cursor is. No row action may be named `a` or `m`; if a page marks one, the page key wins and the row control is ignored. Without a control on the page the key shows the usual notice.
 - **Neither changes anything by itself:** `a` opens a form or a create page, `m` opens a list whose items keep their own confirm.
 - **Collisions checked** against every admin row of this section and §4.14: the four keys had no row, and no page marks a control `a` or `m`. `g m` (groups) keeps winning inside the `g` chord. `g a` stays reserved for AI; until it has a row, an unknown second key acts on its own (§3), so `g a` runs `a`, as `g r` already runs `r`.
 - `Space o` (organization switcher) is not allocated yet; it comes with the several-organizations wave.
@@ -697,10 +701,21 @@ Context `settings` (group `settings`, all three clients; cases carry `change: "p
 | `u` / `<C-r>` | all | `settings.undo` / `settings.redo` | session-long stack of changes, cleared on close; an import is one unit |
 | `R` | all | `settings.reset` | the focused option to its default; on a section header, the section (inline confirm that names the count; actions and lists are not reset) |
 | `<Tab>` / `<S-Tab>` | all | `settings.scope` n=1 / n=-1 | cycles the scope the focused value is written to and shown from (device, account, book), over the scopes the row allows |
+| `[` / `]` | `book: true` | `settings.tab.prev` / `settings.tab.next` | previous / next tab of the book, wrapping; `change: LUMI-362`, `changes_for: [apple, tui]` |
+| `1` - `9` | `book: true` | `settings.tab` {n} | the tab with that number, at once; same marker |
+| `<Tab>` / `<S-Tab>` | `book: true` | none (`null`: moves the focus) | a book's pages are forms and have no scope to cycle; same marker |
 | `<Esc>` | all | `settings.back` | closes the stepper or the confirm, then clears the search, then leaves the screen |
 | `Space Space`, `Space ;`, `?` | all | `palette.open`, `cmdline.open`, `help.open` | as everywhere |
 
 `R` is `explorer.refresh` only in the explorer; `u` is undo here and in the editor's lumi keys. `d`, `a`, `y`, `p`, `q` and `i` are unbound: the screen never deletes, and a reset always asks first. The legend for the focused row is generated from these rows: `l alterar · u desfazer · R padrão · / buscar · Tab escopo`.
+
+**Inside a book's settings (LUMI-362, 2026-12-21).** A client that shows a book's settings in this screen (web first, SPEC-SETTINGS §2) uses the three rows above. `book: true` means that the focus is in the book's page, its tab strip included; on the list at the left it is false.
+
+- **A digit is a tab, not a count.** With `book: true` counts do not exist: `3j` opens the third tab and moves one row. On the list and in every other section counts work as before.
+- A digit past the last tab does nothing. A tenth tab has no digit; `]` reaches it.
+- `h` goes back to the list, from the tab strip too. The arrow keys on a focused tab keep the tab pattern of the browser (previous / next tab).
+- `Space [` and `Space ]` stay `nav.back` / `nav.forward`.
+- `q` closed the old book settings window; it stays unbound here (`Esc` leaves).
 
 ### 4.8 Assisted reading (SPEC-LEITURA §6, wave R0, 2026-12-06)
 
@@ -921,6 +936,21 @@ Collisions checked against §4.6 (`g d u s b i f t l`, reserved `g a h r`) and t
 Collisions checked: `Space u` had no row, no case and no entry in §3.1, and no client uses it as a leader key; `u` alone keeps its meanings (undo, half page, `books.link` on Início). `picker` had no `x` row. `g a` was not reused: it is the TUI's transitional accounts key (§6) and `cycle.active` in `projects2`. `s` on Início stays `accounts.open` (Configurações).
 
 New command ids: `accounts.switch`, `accounts.signout`. New state value: `row: account`.
+
+### 4.16 Settings of the open book (LUMI-362, 2026-12-21)
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `Space b` | R P N V X BR BE CR CE Pj Pj2 Cal | `books.settings` | configurações do livro | all | `change: LUMI-362`, `changes_for: [apple, tui]` |
+
+- It opens the settings screen on the page of the focused pane's book, with the focus in the page, on the tab used last for that book, else the first. `,` opens the same screen (SPEC-SETTINGS §2). `Esc` returns to where it was pressed.
+- It never needs a permission: without `vault.manage` the values are read-only.
+- **One-letter leaf:** the palette rule of §4.15 applies to `b` as to `u`. `u` and `b` are the only two; a new one needs a row here.
+- **No row:** Início and `books.overview` (no book is open; `p` there is `books.people`), `settings` (already open), `panel` and `comments` (the focused zone owns its keys). In `reading` the leader stays suspended (E13).
+
+Collisions checked: `Space b` had no row, no case and no entry in §3.1, and no client uses it as a leader key (SPEC-LIVROS-SERVIDORES lists it only as an alternative that was not adopted). `b` alone keeps its meanings (page up, word back). `[`, `]` and the digits had no meaning in `settings` other than counts and `Space [` / `Space ]`. Tabs in the panel's admin (§4.6) use the same `[` / `]`.
+
+New command ids: `books.settings`, `settings.tab`, `settings.tab.prev`, `settings.tab.next`. New state key: `book`.
 
 ## 5. Deliberate exceptions
 

@@ -66,6 +66,8 @@ services:
       context: ./web-client
       args:
         VITE_LUMI_SERVER_URL: ${LUMI_SERVER_URL:-http://localhost:8080}
+        # "true": the web only works with LUMI_SERVER_URL and never offers another server.
+        VITE_LUMI_SERVER_LOCKED: ${LUMI_SERVER_LOCKED:-false}
     depends_on:
       - server
     ports:

@@ -28,7 +28,7 @@ The same concept has three names and three encodings (`vim_enabled` / `vim` / a 
 
 ## 2. Taxonomy
 
-Sections, in this order. A client MUST show all ten that apply to it, in this order, with the registry's labels. A section with no setting on a platform is hidden, never reordered.
+Sections, in this order. A client MUST show all ten that apply to it, in this order, with the registry's labels. A section with no setting on a platform is hidden, never reordered. The web groups them as §2.1 says.
 
 | # | id | pt-BR | en | Holds (non-exhaustive) |
 |---|---|---|---|---|
@@ -44,6 +44,23 @@ Sections, in this order. A client MUST show all ten that apply to it, in this or
 | 10 | `about` | Sobre | About | version, licenses, spec versions, diagnostics |
 
 Sections 6 and 7 mostly host *actions and lists* (add an account, mint an `lpk_` token, a calendar feed `lpc_`), not scalar values. They are registry rows of type `action` or `list` (§3.1) so that search, deep links and the palette cover them too.
+
+### 2.1 Grouping on the web (amended 2026-12-21, LUMI-362)
+
+The web shows one screen for this device, the accounts and the books. The list on the left has three groups, in this order:
+
+| Group | Entries |
+|---|---|
+| Este aparelho / This device | the sections of §2 except `accounts` and `books`, in taxonomy order, with the registry's labels |
+| Contas / Accounts | section `accounts`, then one entry per account on this device (the current one is marked, an expired one offers sign-in) |
+| Livros / Books | section `books`, then one entry per book; a book's page is its settings, with its tabs |
+
+- **Only the web's presentation changes.** The registry, the ten section ids, the row ids, the scopes and the stored data are the same. `accounts` comes before `books` in this list only. Apple and the TUI keep the ten sections of §2 until they adopt the grouping.
+- **No row disappears.** The first entry of Contas and of Livros is the section itself and holds its registry rows. `:settings livros`, `:settings contas`, `#/settings/<id>` and every row id resolve as in §7.8, to that entry.
+- **Landing.** `,` with a book open lands on that book; with none, on the first section. `Space b` always means the open book (SPEC-KEYMAP §4.16).
+- **Another book.** A client whose stores hold one active book makes the chosen book active before it shows its settings. That MUST NOT drop unsent text (the same check as the account switch), and `Esc` returns to the note, and the book, one came from.
+- **Search.** §7.1 stays normative for registry rows, in taxonomy order. Accounts and the tab names of each book come after them, matched by name only: searching never fetches a book's data.
+- **Permissions.** A role that cannot change a book's settings sees the values as text, with one sentence saying why. The server decides, as before.
 
 ## 3. The registry
 
@@ -222,7 +239,7 @@ Byte-identical rules (the Apple and TUI writers MUST produce the same bytes for 
 8. **Deep links.** `:settings` opens the screen; `:settings <id>` (or a unique id suffix) opens it with that row focused and highlighted; `:settings ia` opens a section. `lumi://settings` and `lumi://settings/<id>` follow the `lumi://open` rules of SPEC-PARTE2 (strictly validated, never creates accounts or books; an unknown id opens the screen and shows "unknown setting"). The web hash is `#/settings/<id>`. **Resolution rule (normative; vectors `deeplink.cases.json`).** The argument is folded (above) and resolved in this order: (1) an exact row id on this platform opens that row; (2) a section id or its pt-BR or en label opens the section (a section with no row on the platform opens the root with the notice); (3) a suffix after a dot that matches exactly one row (`vim` is `editor.vim`) opens that row; (4) otherwise the screen opens with the notice "unknown setting", on the section named by the argument's prefix when it is a visible section id (`editor.nope`), else at the root. Characters outside letters, digits, space, `.` and `-` after one percent-decoding, an argument over 64 characters, a second path segment, or a `lumi://` URL with a query, a fragment or a host other than `settings` are invalid: nothing opens and no notice shows. A link never changes a value.
    The CLAUDE-documented hint "IA não configurada · :settings ia" resolves to the `ai` section.
 9. **Palette.** Every non-action row appears as "Ajustes: <label>" (en "Settings: <label>") with its current value, and Enter toggles or cycles it in place (no screen change); an enum or number opens the screen on that row. Actions appear as their own command ("Criar token de agente"). AI rows are hidden when AI is unconfigured (SPEC-KEYMAP rule: no upsell, no disabled entries).
-10. **Keys.** `,` and `settings.open` already exist (SPEC-KEYMAP §3 rows `,`; ⌘, on the Mac app only). This spec adds no global key. Inside the settings screen the keys above are screen-local and listed in a new `settings` context in `spec/vectors/keymap/bindings.json` (`/`, `j`, `k`, `h`, `l`, `Enter`, `u`, `Ctrl-r`, `R`, `Tab`/`Shift-Tab`, `gg`, `G`, `Ctrl-d/u`, `n`, `N`, `Esc`, `?`, and `H`/`L`/`-`/`+` inside the number stepper). They landed on 2026-12-06 as SPEC-KEYMAP §4.7 with the `settings` context vectors; there are no section-jump keys (`h` and `j`/`k` on the section list are enough). `:` stays vim-only; the deep link is the ex alias `:settings` that SPEC-KEYMAP §3 already lists.
+10. **Keys.** `,` and `settings.open` already exist (SPEC-KEYMAP §3 rows `,`; ⌘, on the Mac app only). This spec adds no global key; `Space b` (the open book's settings) came later, with SPEC-KEYMAP §4.16. Inside the settings screen the keys above are screen-local and listed in a new `settings` context in `spec/vectors/keymap/bindings.json` (`/`, `j`, `k`, `h`, `l`, `Enter`, `u`, `Ctrl-r`, `R`, `Tab`/`Shift-Tab`, `gg`, `G`, `Ctrl-d/u`, `n`, `N`, `Esc`, `?`, and `H`/`L`/`-`/`+` inside the number stepper). They landed on 2026-12-06 as SPEC-KEYMAP §4.7 with the `settings` context vectors; there are no section-jump keys (`h` and `j`/`k` on the section list are enough); in a book's page on the web `[` `]` and `1`-`9` change tab (SPEC-KEYMAP §4.7). `:` stays vim-only; the deep link is the ex alias `:settings` that SPEC-KEYMAP §3 already lists.
 11. **First run.** A one-time profile step before the home: (a) "Do you use vim?" yes / no (sets `keyboard.profile` and `editor.vim`; SPEC-KEYMAP's first-run profile), (b) theme (a small preview strip, light/dark/auto), (c) language (default Automático). Three questions, each skippable with `Esc`; the answers are device scope and offered for account scope when signed in. It re-opens from Ajustes → Geral → "Rever perfil inicial".
 12. **Wording.** Labels are nouns or short phrases, help is a full sentence, both from the registry. No client may rename a setting locally.
 13. **Accessibility.** Every control has a text label; the source badge and the non-default dot are not colour-only; the screen is fully usable with VoiceOver and the TUI's no-colour mode.
