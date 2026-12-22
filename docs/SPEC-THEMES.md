@@ -349,7 +349,8 @@ The readers are in `spec/go/themes/import.go`. They were checked on 2026-12-21 a
 ### 9.1 Common rules
 
 - At most **1 MiB** per source (VS Code themes are large).
-- Recognised by: `<` first (iTerm), `{` or a comment first (VS Code), a `base00:` key (base16, base24), `[colors…]` or `colors.` in TOML and `colors:` in YAML (Alacritty). Anything else is `import_unsupported`.
+- **A line starting with `lumi-theme:` is looked for before anything else:** that file is already a lumi theme and goes to the reader of §3, not to an importer, because its `colors:` block would otherwise pass for an older Alacritty file.
+- Then, in this order: `<` first (iTerm), `{` or a comment first (VS Code), a `base00:` key (base16, base24), `[colors…]` or `colors.` in TOML and `colors:` in YAML (Alacritty). Anything else is `import_unsupported`.
 - Colours: `#rgb`, `#rrggbb`, `0xrrggbb` and, for base16, `rrggbb`. Alpha (`#rgba`, `#rrggbbaa`, iTerm's Alpha Component) is composited over the theme's background; the background's own alpha is dropped.
 - Name: from the source, else the file name. Forbidden characters are removed and the result is cut at 40 (leaving room for " Dark" or " Light" when one file gives two themes). The id is its slug, `theme` when that is empty.
 - A theme with no usable accent colour gets `primary` = `text`, so it is still a valid file.
@@ -448,6 +449,7 @@ Theme files come from strangers. The defence is the shape of the format: nothing
 | `resolve.cases.json` | text → slots, logo, `ink-4`, tones and warnings: three-colour files, both polarities, `extends`, a grey primary, surfaces that give way, Solarized's text at 4.13:1 |
 | `legacy.cases.json` | §7: missing `is_dark`, ANSI numbers, `#rgb`, unquoted colours, repeated logo |
 | `choose.cases.json` | the person's files, a setting and its value → the theme used, and each file's state (§8.0 to §8.2); free ids |
+| `detect.cases.json` | §9.1: which reader a file goes to, the `lumi-theme:` line first |
 | `import.cases.json` | §9: one sample per format and shape, written for lumi, plus hostile and damaged ones |
 | `builtin.json` | `ink-4` and the tones of every built-in; the rest of each theme is the catalogue |
 | `messages.json` | codes with both texts, compared with each client's catalogue |
