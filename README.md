@@ -22,6 +22,8 @@ Contracts and specs (all in [`docs/`](./docs)): [`CRDT-CLIENT-PROTOCOL`](./docs/
 
 **Latest release: [v0.4.12](https://github.com/ViniZap4/lumi/releases/tag/v0.4.12)** · [all releases](https://github.com/ViniZap4/lumi/releases)
 
+**Test version of 0.5.0: [v0.5.0-rc3](https://github.com/ViniZap4/lumi/releases/tag/v0.5.0-rc3)** (pre-release, with its known limits in the notes). The table below is the stable version.
+
 | Platform | File |
 |----------|------|
 | macOS app (Apple Silicon + Intel, macOS 26+) | [`Lumi_v0.4.12_macos_universal.dmg`](https://github.com/ViniZap4/lumi/releases/download/v0.4.12/Lumi_v0.4.12_macos_universal.dmg) |
