@@ -242,15 +242,36 @@ The server relays it opaquely (§1) and never persists it (§6).
 ```json
 {
   "user":   { "name": "Ana", "color": "#7aa2f7", "colorLight": "#7aa2f733",
-              "username": "ana", "client": "apple" },
+              "self": "3f9a0c51d2e87b46", "client": "apple" },
   "cursor": { "anchor": <RelativePosition>, "head": <RelativePosition> },
   "mode":   "normal"
 }
 ```
 
 - **`user`**: display name, the colour from the shared `pickColor(username)`
-  palette, and the selection tint `colorLight` (colour + `33`). `username` and
-  `client` are optional.
+  palette, and the selection tint `colorLight` (colour + `33`). `self` and
+  `client` are optional. A client must not publish the username or the
+  account id here: a username can be an e-mail address, and everybody in the
+  note reads this state. The one exception: an account without a display name
+  of its own (empty, or equal to the username) publishes the username as
+  `name`, and only the part before the first `@` if it has one. A client ignores a `username` it receives from an
+  older one; without a `name` it shows its own words for a person with no name
+  (never the username).
+- **What a peer publishes is untrusted**: the server relays it unread. Before
+  drawing it, a client accepts `color` and `colorLight` only as `#rrggbb` or
+  `#rrggbbaa`, else its default. `name` must be a string: control characters
+  and line breaks become a space, invisible and bidirectional ones and lone
+  surrogates are removed, and it is cut at 80 UTF-16 units without splitting
+  a surrogate pair; an empty result is a name that is missing. It draws at
+  most 50 carets, and 20 name tags and discs.
+- **`user.self`** (optional): lets the windows and devices of one account know
+  each other in this note. It is the first 16 lowercase hex digits of SHA-256
+  over the UTF-8 text `lumi-presence/1`, the account's user id on this server,
+  the vault id and the note id, joined by one NUL (`0x00`) each. It does not
+  reveal the id, and differs in every note. For `u1`, `v1`, `n1` it is
+  `3d0d566327df0052`. A client that can't compute it leaves it out. It is a
+  hint, not a proof: anybody in the note can copy it. It may only choose the
+  label of a caret (below), never a permission, an authorship or a filter.
 - **`cursor`**: the focused editor's selection as Yjs relative positions of
   the note's `Y.Text` (`content`), in y-codemirror's form. The JSON is
   `JSON.stringify(Y.createRelativePositionFromTypeIndex(ytext, index))` with
@@ -283,8 +304,16 @@ Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
 - The tag shows while the peer moves, types or changes mode, and hides
   1.5 s after. A timer drives this, not a CSS animation, so it also hides
   under Reduce Motion. Hovering the caret shows it again.
-- The tag hangs below the caret on the first visible line. It hides while
-  app chrome covers the caret or the tag.
+- The tag floats over the text and is no part of it: it never changes a
+  line's layout, makes the pane scroll or gets cut at the pane's edge. It sits
+  above the caret. It hangs below on the first visible line, and when above it
+  would cover the line the local user is typing on or another tag. It hides
+  when neither side is free, when the caret is scrolled away or not drawn (in
+  a fold, a table), and while app chrome covers the caret or the tag.
+- A peer with the local `user.self` is the person's own other window: its
+  caret is at 70 % and its tag shows only on hover, as "Você, em outro lugar"
+  / "You, somewhere else". Without `self` on both sides it is drawn as any
+  other peer.
 - Carets sit above the editor's text and decorations, but below the local
   cursor, gutters, tooltips and every app overlay.
 - A caret still for 12 s dims to 45 %. Carets glide on the glide spring

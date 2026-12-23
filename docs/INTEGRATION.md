@@ -198,7 +198,7 @@ Access and privacy:
 - Never rename a restricted folder note by note.
 - Never show an admin or a group the content of a personal book: admins see its metadata only.
 - Never put secrets, tokens, codes or `state` in logs, URLs after a callback, or the Referer.
-- Never fetch third-party URLs on the person's behalf from the client: no link unfurling, no title lookups, no status badges. The one allowed exception is site icons, and they go through the server's `GET /api/favicons/:host` proxy so the client never contacts the third-party site (SPEC-LFM and SPEC-PROJECTS state this; `server/docs/FAVICONS.md`).
+- Never fetch third-party URLs on the person's behalf from the client: no link unfurling, no title lookups, no status badges. The one allowed exception is site icons, asked for only after the person has followed a link to that exact host on this device (never because a note is drawn), and they go through the server's `GET /api/favicons/:host` proxy so the client never contacts the third-party site (SPEC-LFM and SPEC-PROJECTS state this; `server/docs/FAVICONS.md`).
 - Never write `[[wikilinks]]` unless the book's `link_format` setting says so; lumi reads them from other tools but writes standard markdown links (SPEC-OPS `link_style`).
 - Never let an agent credential approve its own destructive write, or an `lpa_` token stand in for a person.
 - Never use the admin API from an end-user client.

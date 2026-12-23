@@ -351,7 +351,7 @@ The readers are in `spec/go/themes/import.go`. They were checked on 2026-12-21 a
 
 ### 9.1 Common rules
 
-- At most **1 MiB** per source (VS Code themes are large).
+- At most **1 MiB** per source (VS Code themes are large). In a YAML or TOML source a key, and the full dotted path of a key, has at most **256 bytes** in UTF-8, read by lumi or not; a longer one is `import_invalid`, refused before the path is built. Keys lumi does not read are passed over, and one that repeats does not refuse the file (an ordinary Alacritty file has many `[[keyboard.bindings]]`); a repeated key that lumi reads is `import_invalid`.
 - **A line starting with `lumi-theme:` is looked for before anything else:** that file is already a lumi theme and goes to the reader of §3, not to an importer, because its `colors:` block would otherwise pass for an older Alacritty file.
 - Then, in this order: `<` first (iTerm), `{` or a comment first (VS Code), a `base00:` key (base16, base24), `[colors…]` or `colors.` in TOML and `colors:` in YAML (Alacritty). Anything else is `import_unsupported`.
 - Colours: `#rgb`, `#rrggbb`, `0xrrggbb` and, for base16, `rrggbb`. Alpha (`#rgba`, `#rrggbbaa`, iTerm's Alpha Component) is composited over the theme's background; the background's own alpha is dropped.

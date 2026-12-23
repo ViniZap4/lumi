@@ -527,7 +527,7 @@ GET    /api/vaults/:vault/invites           → list           (capability: memb
 DELETE /api/vaults/:vault/invites/:token    → revoke
 
 GET    /api/vaults/:vault/notes             → list (paginated)
-POST   /api/vaults/:vault/notes             → create
+POST   /api/vaults/:vault/notes             → create         (note.create; at the root only: see "Creating a note in a folder")
 GET    /api/vaults/:vault/notes/:id         → metadata
 GET    /api/vaults/:vault/notes/:id/content → rendered markdown text
 GET    /api/vaults/:vault/notes/:id/snapshot→ { text, vector_clock }   (TUI)
@@ -578,6 +578,12 @@ POST   /api/auth/mfa/verify, /api/auth/step-up; MFA enrolment routes   (§13)
 WSS    /api/vaults/:vault/notes/:id/sync    → Yjs sync + awareness for note
 WSS    /api/vaults/:vault/events            → vault-level event stream (member changes, etc.)
 ```
+
+**Creating a note in a folder.** `POST /api/vaults/:vault/notes` creates at the root and takes no path. A client that creates a note, a board or a canvas in a folder MUST use the op `note.create` of `POST …/ops` (docs/SPEC-OPS.md), with the final `path`:
+
+- For a copy or any other note whose content is already decided, it sends `rules: false`, so that the book's folder rules (docs/SPEC-TEMPLATES.md §3) change nothing.
+- On `conflict` the path is taken: it tries the next name (`Plano-2.md`, `Plano-3.md`, …). On `folder_denied` it stops and says so.
+- It MUST NOT fall back to `POST …/notes` and a move when the folder is restricted or it does not know whether it is: until the move, the note is at the root, open to the whole book (docs/SPEC-ENTERPRISE.md §8).
 
 All authenticated requests use `X-Lumi-Token: <session>` header (or `Authorization: Bearer`). AI agents use `Authorization: Bearer lpk_…` plus `Lumi-Agent-Run`, and reach only the routes of `docs/SPEC-AI.md` §3.4. WebSocket upgrades require the same header during the handshake (origin allowlist enforced).
 

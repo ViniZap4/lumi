@@ -683,7 +683,7 @@ Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail p
 - **`a` and `m` belong to the page, not to the row.** They look only at controls outside table rows, wherever the row cursor is. No row action may be named `a` or `m`; if a page marks one, the page key wins and the row control is ignored. Without a control on the page the key shows the usual notice.
 - **Neither changes anything by itself:** `a` opens a form or a create page, `m` opens a list whose items keep their own confirm.
 - **Collisions checked** against every admin row of this section and §4.14: the four keys had no row, and no page marks a control `a` or `m`. `g m` (groups) keeps winning inside the `g` chord. `g a` stays reserved for AI; until it has a row, an unknown second key acts on its own (§3), so `g a` runs `a`, as `g r` already runs `r`.
-- `Space o` (organization switcher) is not allocated yet; it comes with the several-organizations wave.
+- **`Space o`** had no row in the panel. Outside it `Space o` is not a leaf (`Space P o` is another sequence).
 
 ### 4.7 The settings screen (SPEC-SETTINGS §7, wave S2, 2026-12-06)
 

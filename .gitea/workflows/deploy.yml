@@ -174,6 +174,9 @@ jobs:
           # Backup antes da migração, se já existe um banco rodando.
           if [ -n "$(docker compose ps -q --status running postgres)" ]; then
             docker compose --profile ops run --rm -T backup
+            # Counts only, read only: what the next version will find. Never stops a deploy.
+            docker compose exec -T postgres sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+              < deploy/contagens.sql || echo "::warning::as contagens não rodaram"
           fi
           if ! docker compose up -d --remove-orphans; then
             echo "::error::docker compose up falhou"
