@@ -97,6 +97,10 @@ Every row is normative: the mitigation is a MUST and the named test MUST exist i
 | T34 | **Privilege escalation through the exchange**: the session mints durable credentials, changes how the person authenticates, approves devices, confirms AI writes, passes freshness gates, or declares a trusted client kind. | Default-deny route allow-list with a lint. `root_authenticated_at` NULL, never `428`, `403 exchange_forbidden`. `client = exchange` cannot be declared. No device links, no `lpk_`/`lpc_`, no MFA, password or identity routes, no step-up, no AI confirmations, no export or erasure. Lumi factor ⇒ proven IdP MFA. Server admins refused. | `TestExchange_RouteAllowlistLint`, `TestExchange_RulesInStepWithSpec`, `TestExchange_DeniedRoutesMatrix` (every row of §9.12.5), `TestExchange_NeverFresh`, `TestExchange_CannotApproveDevice`, `TestExchange_CannotIssueDeviceLink`, `TestExchange_CannotMintAgentToken`, `TestExchange_CannotConfirmAIWrite`, `TestExchange_ClientKindNotDeclarable`, `TestExchange_LumiFactorNeedsIdPMFA`, `TestExchange_PolicyRequiredNoEnrolmentSession`, `TestExchange_ServerAdminRefused`, `TestExchange_SessionDoesNotSlide`, `TestExchange_SessionCapPerUser` (E9) |
 | T35 | **Phishing through a configurable `verification_uri`**: a look-alike approval page harvests sign-ins or tricks approvals. | Env-only (host operator), validated at boot: https (http only for localhost), origin ∈ `LUMI_ALLOWED_ORIGINS`, no userinfo or query; an invalid value refuses boot. Not settable through the admin API or org policy. The approval page and Mac sheet keep §11.4 (explicit click, facts, warning; on the Mac focus starts on Recusar and Aprovar is never the default action). `lumi://device` never auto-approves and never adds accounts. | `TestDeviceFlow_VerificationURIValidation` (table), `TestDeviceFlow_VerificationURINotSettableByAdmin`, `TestDeviceFlow_InvalidURIRefusesBoot`, Apple `DeviceApprovalTests` (strict parse, no auto-approve) (E9) |
 | T36 | **Resource exhaustion through the exchange endpoint** (JWKS refresh amplification, replay-store growth, locking a backend out with garbage). | Unauthenticated limits per IP; the per-client failure budget counts only assertions whose signature verified. Per-client and per-person limits. JWKS refresh ≤ 1/min per provider. Replay rows swept and bounded by rate × lifetime. Body caps 32/16/8 KiB. | `TestExchange_UnknownKidRefreshBounded`, `TestExchange_UnauthenticatedRateLimit`, `TestExchange_GarbageFromManyIPsDoesNotLockOutClients`, `TestExchange_BodyCaps` (E9) |
+| T37 | **A stranger gets an account through a domain rule**: a look-alike domain, an address the person typed, a guest in an allowed Entra tenant, or a personal Google account that carries a company address. | Only the evidence of §10.7.1 counts, compared exactly in ASCII with no sub-domains; anything doubtful is "no domain", and no rule matches. Guests are read from `idp`, `acct` and `#EXT#`; Google needs `hd` equal to the domain. The username domain is evidence for rules only: it never links and never fills `users.email`. | `TestSSO_RulesVectors` (all of `sso/rules.json`), `TestSSO_UsernameDomainNeverFillsEmail` |
+| T38 | **An admin links the wrong person, or links an identity of their own to someone's account** to read their books. | A link made from a request is pending, as in §7.4: it signs in nobody until the user confirms it from their own session. Candidates come from a verified email only. Server admins are never a target. `link` needs a panel session and step-up, and is audited with both ids. | `TestSSORequest_LinkNeedsUserConfirm`, `TestSSORequest_NoCandidatesFromUnverifiedEmail`, `TestSSORequest_LinkServerAdminRefused`, `TestSSORequest_LinkNeedsPanelSession` |
+| T39 | **The request list is abused**: flooded, used to learn who has an account, used to carry hostile text into the panel, or used to undo a block. | At most 500 pending rows per provider, one per identity, behind the limits of §9.3. The answer depends only on the identity's own row and the rules, never on other accounts. Texts are cut and cleaned (§10.7.3). A block beats every rule and is never deleted by age. | `TestSSORequest_QueueCap`, `TestSSORequest_NoAccountOracle`, `TestSSORequest_TextsCleaned`, `TestSSORequest_BlockBeatsCreateRule`, `TestSSORequest_BlockOutlivesRetention` |
+| T40 | **Races**: two admins decide at once, or an admin decides while the person signs in or the provider is turned off. | Each decision locks the row and re-checks state, provider and target in one transaction (§10.7.4); `(issuer, subject)` stays unique. | `TestSSORequest_ConcurrentDecisions`, `TestSSORequest_DecisionVersusSignIn` |
 
 Threats between organizations on one server: §22.8 (M-T1–M-T14, residual risks R16–R18).
 
@@ -111,6 +115,7 @@ Threats between organizations on one server: §22.8 (M-T1–M-T14, residual risk
 - **R7 A compromised peer** holds whatever home sent it (unchanged from `SPEC-ESPELHO-SELADO` §A16).
 - **R8 A server admin can take over an account** (set its password, reset its MFA, pre-link an identity once the user confirms, or simply read the database as operator, R1). The API paths are audited, end the user's sessions and notify the user (§7.4), so a takeover is detectable, not impossible.
 - **R10 A compromised exchange client acts as the people who use it**, within §9.12.5's allow-list, until its key is removed, plus at most the session TTL. It reaches only people who sign in to that backend while it is compromised, because it needs their fresh provider tokens.
+- **R26 A verified address proves a mailbox, not a job.** A GitHub or generic IdP address stays verified after the person leaves the company. A `create` rule on such a provider admits whoever still holds the address there. Restrict the provider too (`allowed_orgs`), or use `ask`.
 - **R11 Intent through a backend**: lumi cannot tell what the person asked the backend to do, only that the provider vouched for them recently (§9.12.7 analysis).
 - **R12 Rotation route timing and store errors** (E6, §14.4). A rotation notice for a known peer takes measurably longer than one for an unknown URL, and only a known peer can see a `500` when the trust store fails; status and body never differ.
 - **R13 Delete-only edits on a hidden note** (E6, §14.5). A follower parks only edits that add items; a local edit that only deleted text in a note home then hides is lost.
@@ -479,11 +484,12 @@ Note ids are book-unique and derived from titles (`allocateNoteID`). A hidden no
 
 ### 9.1 Providers
 
-- `identity_providers(id, slug, display_name, kind, issuer, discovery_url, client_id, client_secret_enc, secret_key_id, scopes, config, enabled, created_by, created_at, updated_at)`; `kind ∈ {oidc, github, saml}` (`saml` reserved, §18). `config` (JSONB) holds: `vendor` (`generic|entra|google|keycloak|authentik`; Entra rules of §9.6 and §10.5 apply only to `entra`), `allowed_email_domains`, `email_linking` (bool, default false), `jit` (bool, default false), `jit_unrestricted` (bool, default false), `allow_admin_login` (bool, default false, §9.10), `default_org_role` (`member`|`guest`), `groups_claim` (default `groups`), `allowed_tenants` (Entra), `hosted_domain` (Google `hd`), `allowed_orgs` (GitHub), `trust_idp_mfa` (default false; an admin sets it per `oidc` provider; forced false for `github`), `username_claim` (default `preferred_username`, used only for derivation), `exchange_audiences` and `stable_subject` (token exchange, §9.12.2; read only while `LUMI_TOKEN_EXCHANGE=on`).
+- `identity_providers(id, slug, display_name, kind, issuer, discovery_url, client_id, client_secret_enc, secret_key_id, scopes, config, enabled, created_by, created_at, updated_at)`; `kind ∈ {oidc, github, saml}` (`saml` reserved, §18). `config` (JSONB) holds: `vendor` (`generic|entra|google|keycloak|authentik`; Entra rules of §9.6 and §10.5 apply only to `entra`), `allowed_email_domains`, `email_linking` (bool, default false), `jit` (bool, default false), `jit_unrestricted` (bool, default false), `allow_admin_login` (bool, default false, §9.10), `default_org_role` (`member`|`guest`), `groups_claim` (default `groups`), `allowed_tenants` (Entra), `hosted_domain` (Google `hd`), `allowed_orgs` (GitHub), `trust_idp_mfa` (default false; an admin sets it per `oidc` provider; forced false for `github`), `username_claim` (default `preferred_username`, used only for derivation), `exchange_audiences` and `stable_subject` (token exchange, §9.12.2; read only while `LUMI_TOKEN_EXCHANGE=on`), `access_requests` (bool, default true, also for providers saved before it existed) and the domain rules (§10.7.2).
+- **Domain rules** (§10.7) replace `jit` and `allowed_email_domains` for creating accounts, so a provider with rules needs no JIT restriction for them. `email_linking` keeps its own `allowed_email_domains`.
 - **JIT needs a restriction**: saving a provider with `jit: true` is refused (`422 jit_needs_restriction`) unless a restriction **that the login enforces for that provider** is set (`allowed_tenants` only for vendor `entra`, `hosted_domain` only for vendor `google`, `allowed_orgs` only for kind `github`, `allowed_email_domains` for all), or `jit_unrestricted: true` is set with step-up (meant for single-tenant Entra and self-hosted IdPs whose every account belongs to the company). Vectors `sso/config.json` and `sso/linking.json`, `go/sso.ValidateConfig`.
 - **Stored providers** that these rules or §9.6 would refuse keep loading and keep signing in linked identities; JIT creates no account through them, and the next save is refused until they are fixed. A save that only turns such a provider off is always accepted.
 - A provider belongs to one organization (`org_id`, §22.2 rule 11), or to none on a server without organizations. JIT, mappings and email offers stay inside it.
-- Configured only through the admin API (`/admin/v1/providers`, §15) by server admins; no env variables per provider. `GET /api/auth/sso/providers` is public and returns a JSON array `[{id, slug, display_name, kind}]` of enabled providers only.
+- Configured only through the admin API (`/admin/v1/providers`, §15) by server admins; no env variables per provider. `GET /api/auth/sso/providers` is public and returns a JSON array `[{id, slug, display_name, kind, icon}]` of enabled providers only. `icon` is `microsoft`, `google`, `github` or `generic`, from `kind` and `vendor`; it is a name, never a URL, and clients draw it from their own files.
 
 ### 9.2 Flows
 
@@ -564,7 +570,8 @@ The panel may offer SSO with its own registered redirect URI (`https://<panel ho
 |---|---|---|
 | 400 | `return_to_invalid`, `sso_state_invalid` | §9.3 |
 | 401 | `sso_token_invalid` (`details.reason` = a §9.5 reason, vectors `sso/idtoken.json`) | validation failure |
-| 403 | `sso_not_provisioned` | no linked account, JIT off or domain not allowed |
+| 403 | `sso_not_provisioned` | no linked account and nothing recorded: requests off, a rule that blocks, a blocked person, a link waiting for confirmation, or a full queue (§10.7) |
+| 403 | `sso_request_pending` (as `#sso_error=` on the callback) | an access request was recorded, or already waits (§10.7.3) |
 | 403 | `tenant_not_allowed`, `hd_mismatch`, `org_not_allowed` | §9.4, §9.6 |
 | 403 | `account_disabled` is never sent: disabled accounts get `sso_not_provisioned` | no account-state oracle |
 | — | `sso_cancelled` (fragment `#sso_error=` only) | the person cancelled at the IdP |
@@ -855,10 +862,16 @@ Given a validated identity `(issuer, sub)` from provider `p`:
 1. `external_identities` has `(issuer, sub)` (and the link is confirmed, §7.4) → that user. Disabled → `sso_not_provisioned` (§9.11). The password lockout (`locked_until`) does **not** block SSO or the device flow: it protects the password, which SSO does not use. Done.
 2. A link flow is running (`link_user_id` in the state) → link to that user unless `(issuer, sub)` is linked elsewhere (`409 identity_in_use`) or that user already has an identity of `p` (`409 identity_in_use`). Audit `auth.sso.link`.
 3. **Email offer**: when `p.email_linking` is true, the email is verified (§10.5), its domain (the part after the last `@`, lower-cased, exact match, no sub-domains) is in `p.allowed_email_domains`, exactly one active local account has that email (`users.email`, case-insensitive), and that account has no identity of `p` yet → answer `#sso_error=link_confirm_required&sso_pending=<t>` with a short-lived ticket (`sso_link_tickets`, single use, 10 min, bound to `(p, issuer, sub)`, the candidate and the start's challenge). The app asks for that account's **password** (and second factor when it has one) and calls `POST /api/auth/sso/link/confirm {pending, username, password, verifier, mfa?}`. Success links and signs in; failure counts toward the account's lockout. The offer never reveals the username; the person must type it with the password.
-4. **JIT** when `p.jit` is true and every restriction passes (when `allowed_email_domains` is set, a verified email in it; `tid`, `hd`, GitHub org) → create the account (§10.3). Audit `auth.sso.provision`. JIT never attaches to an existing account, even one with the same email.
-5. Otherwise `403 sso_not_provisioned`.
+4. **No account yet** (vectors `sso/rules.json`). An identity that an admin blocked is refused before anything else (`403 sso_not_provisioned`). Then:
+   - **`p` has no domain rules** → **JIT** when `p.jit` is true and every restriction passes (when `allowed_email_domains` is set, a verified email in it; `tid`, `hd`, GitHub org) → create the account (§10.3). Otherwise the outcome is `ask`.
+   - **`p` has domain rules** → the first rule whose domain equals the person's domain (§10.7.1) decides; when none does, `unmatched` decides. `create` makes the account as in §10.3 and adds it to the rule's groups; `ask` and `block` make none. `jit` and `allowed_email_domains` are not read here.
 
-Never: link or match by username, `preferred_username`, `upn`, `name`, unverified email, or an email outside the allow-list; never match an exchange subject by anything but §9.12.4. A server admin MAY pre-link an existing account with `POST /admin/v1/users/{id}/identities {provider_id, subject}` (step-up, audited); the link stays pending until the user confirms it (§7.4). It is the migration path for Entra accounts without verified emails.
+   Audit `auth.sso.provision` on a create, with the rule's domain when a rule decided. Neither JIT nor a rule ever attaches to an existing account, even one with the same email. Public sign-up may be closed: this step does not read `registration`.
+5. **Not let in.** `ask` records an access request and answers `403 sso_request_pending` (§10.7.3), when `p.access_requests` is true and the queue has room. Everything else is `403 sso_not_provisioned`.
+
+Steps 4 and 5 run for an ordinary sign-in only. A link flow (step 2), the panel's own login (§9.10), the token exchange (§9.12), an identity linked elsewhere, a disabled account, a pending link and a refusal by `tid`, `hd` or GitHub org never create an account and never record a request.
+
+Never: link or match an account by username, `preferred_username`, `upn`, `name`, unverified email, or an email outside the allow-list; never match an exchange subject by anything but §9.12.4. A server admin MAY pre-link an existing account with `POST /admin/v1/users/{id}/identities {provider_id, subject}` (step-up, audited); the link stays pending until the user confirms it (§7.4). It is the migration path for Entra accounts without verified emails.
 
 ### 10.2 Link and unlink (signed in)
 
@@ -884,12 +897,80 @@ Never: link or match by username, `preferred_username`, `upn`, `name`, unverifie
 
 ### 10.5 What counts as a verified email
 
-`email_verified` is the JSON boolean `true` (a string `"true"` is not), or, for Entra, `xms_edov: true`; for GitHub, the primary email with `verified: true`. Anything else is unverified.
+`email_verified` is the JSON boolean `true` (a string `"true"` is not), or, for Entra, `xms_edov: true`; for GitHub, the primary email with `verified: true`. Anything else is unverified. The domain rules ask for more than this from Google (§10.7.1).
 
 ### 10.6 Local passwords
 
 - Local password login stays. JIT accounts have no usable password; they can set one from account settings after a fresh SSO sign-in (≤ 5 min) when `password_login = enabled` (not built: cut from E2; an admin or `lumi-server user set-password` sets it meanwhile).
 - `users.email` is new (nullable, unique case-insensitively among active accounts); only a verified IdP email or an admin sets it in v1 (no self-service email verification yet).
+
+### 10.7 Domain rules and access requests (vectors `sso/rules.json`)
+
+A person who signs in at the IdP and has no account here is either let in by a rule or shown to an admin, who decides. It works the same with public sign-up open or closed.
+
+#### 10.7.1 The person's domain
+
+It is read from the validated token (§9.5) and is either one ASCII host name or nothing. With no domain, no rule matches.
+
+1. **A verified email** (§10.5): its domain. On vendor `google` it counts only when the token's `hd` equals it, or when it is `gmail.com`: a personal Google account can hold a company address and keeps it after the person leaves.
+2. **Without a verified email, on vendor `entra` only**: the domain of `preferred_username`, when **all** of these hold:
+   - `tid` is in a non-empty `allowed_tenants`;
+   - `idp` is absent or equal to `iss`;
+   - `acct` is absent or `0`;
+   - neither `preferred_username` nor `upn` contains `#EXT#`, in any case.
+
+   The others are guests: their `preferred_username` is usually the address they have at home. A claim of an unexpected type counts as a guest. This domain is evidence for rules only. It never links, never offers a link, never fills `users.email`, and is always shown as not verified.
+3. Anything else: no domain.
+
+**Comparison.** The address has exactly one `@` with something before it. The domain has at least two labels of letters, digits and hyphens, and no final dot. Only the letters A–Z are lower-cased: Unicode lower-casing turns other characters into ASCII ones (the Kelvin sign becomes `k`). A domain with other characters counts only when converting it to punycode and back gives the same text; then its punycode form is compared. The comparison is exact: `mail.example.com` is not `example.com`. The API and the panel show the ASCII form (`xn--…`), so a look-alike is visible.
+
+#### 10.7.2 Rules
+
+`rules: {unmatched, items: [{id, domain, action, group_ids}]}` on the provider, in order.
+
+- `action`: `create`, `ask` or `block`. `unmatched`: `ask` (default) or `block`; it is never `create`. With no `items` the provider has no rules, whatever `unmatched` says.
+- `group_ids` only with `create`. The new account joins them as `member` with `manual = true`, so group mapping (§10.4) does not remove it. A deleted group leaves the rules. With several organizations the groups are of the provider's organization (§22.2 rule 11).
+- An existing account is never touched by a rule: rules add nobody to a group later, and removing a rule removes nobody.
+- A save replaces the whole list and refuses (`422`): `rule_domain_invalid` (not a domain of §10.7.1; no wildcards), `rule_domain_duplicate` (compared in ASCII), `rule_action_invalid`, `rule_groups_need_create`, `too_many_rules` (more than 200). An unknown group is refused as in a mapping. The domain is stored in ASCII; the panel may accept letters with accents and shows both forms before saving.
+- The panel warns, and does not refuse, when a rule cannot match as configured (vendor `entra` without `allowed_tenants` and without the `xms_edov` claim) or when `create` names a public mail service (`gmail.com`): anyone can have an address there.
+- A save needs what any change of the provider needs, step-up included. It leaves requests as they are; the person's next try follows the new rules.
+
+#### 10.7.3 Requests
+
+`sso_access_requests(id, provider_id, issuer, subject, stable_subject, email, email_verified, username_domain, name, suggested_username, state, attempts, first_seen_at, last_seen_at, decided_by, decided_at)`; unique `(issuer, subject)`; `state` is `pending`, `linking` (a link waits for the user, §10.7.4) or `blocked`.
+
+- **One row per identity.** A new try updates its data, `attempts` and `last_seen_at`. A try through another provider with the same issuer moves the row to it, unless it is `blocked` or `linking`.
+- **Limit**: 500 `pending` rows per provider. Beyond it a new identity is audited, gets no row and is answered `sso_not_provisioned`: nobody is told that a request waits when none does. Known identities still update theirs.
+- **Data**: what the table lists and nothing else; no token, no groups (the next sign-in maps them). `stable_subject` is kept only when §9.12.4 would record it. `suggested_username` is that of §10.3, computed without reserving it.
+- **Texts from the IdP are data.** Control, format and bidirectional characters are removed and the length is cut (name 200 characters, email 254 bytes) before storing. They are shown as text, never as a link.
+- **Answers.** A recorded or waiting request: `sso_request_pending`. A blocked person, a `linking` one, requests off, a full queue: `sso_not_provisioned`. No answer says that an account with that email exists.
+- **Settled rows.** Any path that links the identity or creates its account deletes the row in the same transaction, unless it is `blocked`: a block survives a link, an unlink and a refused pre-link.
+
+#### 10.7.4 Decisions
+
+All are admin API calls with step-up (§15.2), audited, each in one transaction that locks the row and checks again that the provider is enabled and that the state still allows the decision (`409 request_not_pending` otherwise). `block`, `unblock` and forget do not need the provider enabled.
+
+| Decision | From | Effect |
+|---|---|---|
+| approve `{username?, group_ids?}` | `pending` | Creates the account as in §10.3 with the identity linked and confirmed. `users.email` is set only from a verified email. The username is validated as any other; without one the suggestion is computed again. The account is never `server_admin`. The person signs in the usual way next time, and every check of §9.6 runs then. |
+| link `{user_id}` | `pending` | Creates a **pending** identity on that active account, exactly as an admin pre-link (§7.4): the user confirms it from their own session, it expires after 7 days, their sessions end and they see the notice. The row becomes `linking`. |
+| block | `pending` | `blocked`. It beats every rule, `create` included, and JIT. |
+| unblock | `blocked` | `pending` again. |
+| forget | `pending`, `blocked` | Deletes the row, and with it the block. A new try starts from zero. |
+
+- **Why a link waits.** The sign-in proved who holds the identity, not that this person owns the account. Without the user's confirmation an admin could link an identity of their own to someone's account and read their personal books (T4), or link the wrong person by mistake. A user with no way to sign in first gets a new password (§7.4).
+- **After a link.** Confirmed → the row is deleted. Expired, refused, unlinked or the account gone → `pending` again.
+- **Refused links**: `409 identity_in_use` when the account already has an identity of this provider, or the identity is linked or pre-linked elsewhere; `409 server_admin_links_itself` for a server admin, who links from their own session (§10.2).
+- **Who.** `link`, and `approve` with `group_ids`, need an `lps_` panel session (`403 session_required` for `lpa_`), as adding a group member does (§15.1). A scoped token never gains from a request what it could not do by creating a user.
+- **Candidates**: up to 3 active accounts whose `users.email` equals the request's **verified** email, compared as in §10.1 step 3. With an unverified email the list is empty: otherwise anyone could type a director's address and be offered as that director. It is a hint for the admin and no other answer carries it.
+
+#### 10.7.5 Retention and privacy
+
+- `pending` rows are deleted 30 days after the last try. Deleting the provider deletes its rows.
+- `blocked` rows lose `email`, `username_domain`, `name` and `suggested_username` 12 months after the last try. `issuer` and `subject` stay, because deleting them would undo the block; the panel then shows the row by the subject's last 4 characters. Only unblock, forget or deleting the provider ends it.
+- These deletions always run; `LUMI_AUDIT_PRUNE` does not control them.
+- Purpose and legal basis: controlling access to the server, at the request of the person who tried to enter. The person gets the operator's privacy notice on the sign-in page. A request to erase or correct from someone without an account is answered by an admin with forget or block.
+- `sub` is never shown in full (last 4 characters), in the API, the panel, the audit or logs. Audit rows carry ids and the provider's slug, never the email or the name.
 
 ---
 
@@ -1325,22 +1406,23 @@ Clients need no change for E10a: received files arrive as ordinary puts in `/cha
 | Books | `GET/PUT/DELETE /vaults/{id}/grants[/{grant}]`, `GET/PUT/DELETE /vaults/{id}/folders[/{rule}]`, `POST /vaults/{id}/self-add`, `PATCH /vaults/{id}` (`kind`, `read_only`); people: `PUT/DELETE /vaults/{id}/members/{user}`, `GET /users/{id}/books` (SPEC-ADMIN §2.11, also without an organization) |
 | Access | `GET /access/matrix?user=|group=|vault=` → rows `{user, vault, level, via, ceilings}` (no content, no paths) |
 | Providers | `GET/POST /providers`, `GET/PATCH/DELETE /providers/{id}`, `POST /providers/{id}/test` (dry run: discovery, JWKS, a login in a popup through the BFF, shows the claims it would map, creates nothing), `GET/PUT/DELETE /providers/{id}/mappings[/{m}]`, `POST /users/{id}/identities`, `DELETE /users/{id}/identities/{iid}`; exchange clients (§9.12.2, `404` unless `LUMI_TOKEN_EXCHANGE=on`): `GET/POST /providers/{id}/exchange-clients`, `GET/PATCH/DELETE /providers/{id}/exchange-clients/{cid}`, `POST /providers/{id}/exchange-clients/{cid}/keys`, `DELETE …/keys/{kid}` |
+| Access requests | `GET /sso/requests?state=pending|blocked&provider_id=&q=&cursor=&limit=` → `{items: [{id, provider: {id, slug, display_name, icon}, email, email_verified, domain, name, suggested_username, subject_hint, attempts, first_seen_at, last_seen_at, state, candidates: [{id, username, display_name}]}], next_cursor, pending_total}`; `POST /sso/requests/{id}/approve` → `{user: {id, username}}`, `…/link`, `…/block`, `…/unblock`; `DELETE /sso/requests/{id}` (§10.7). A provider gains `access_requests` and `rules`, replaced as a whole by `PATCH` |
 | MFA | `POST /users/{id}/mfa/reset` |
 | Federation | `GET/POST /trusted-servers`, `PATCH/DELETE /trusted-servers/{id}`, `POST /trusted-servers/{id}/repin` |
 | Policies | `server_settings` rows (SPEC-ADMIN §3.9): `registration` (`open|invite-only`), `password_login`, `mfa`, `sso_session_ttl` (1 h–30 d, default 7 d), `audit_retention_days` (30–3650; stored in `organizations.audit_retention_days`, `GET/PUT /admin/v1/policies/audit_retention_days`, `409 org_required` without an organization), `org.default_role`, `allowed_email_domains` (informational, used by providers that opt in) |
 
-- Changes that can give the actor access need a person: `PUT/DELETE /groups/{id}/members/{user}`, `PUT /vaults/{id}/grants`, `PUT/DELETE /vaults/{id}/members/{user}` and `POST /vaults/{id}/self-add` require an `lps_` panel session; an `lpa_` token gets `403 session_required`, so a self-join or a grant to one's own group is always attributed, audited and announced (§4.3, T5).
+- Changes that can give the actor access need a person: `PUT/DELETE /groups/{id}/members/{user}`, `PUT /vaults/{id}/grants`, `PUT/DELETE /vaults/{id}/members/{user}`, `POST /vaults/{id}/self-add`, `POST /sso/requests/{id}/link` and `POST /sso/requests/{id}/approve` with `group_ids` require an `lps_` panel session; an `lpa_` token gets `403 session_required`, so a self-join or a grant to one's own group is always attributed, audited and announced (§4.3, T5).
 - The organization can also be set up and inspected from the host with `lumi-server org create` and `lumi-server org show` (§3.1).
 
 ### 15.2 Step-up required
 
-Opening signup (`registration = open`), org create/delete, org owner/admin role changes, adding or removing a person of an organization (§22.4), adding a person to a book or widening or touching a sensitive direct role (SPEC-ADMIN §2.11), group delete and re-parent, any grant of a role containing `*`, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`, any change to an IdP-managed group's grants with such roles, folder rule create/delete, self-add, provider create/update/delete/enable/disable, changes to a provider's `exchange_audiences` or `stable_subject`, exchange-client create/update/delete/enable/disable and key add/remove, mapping changes, identity pre-link/unlink, MFA reset, password reset (§7.4), granting or removing `server_admin`, a change of a book's owning group, granting group `owner` in a group that owns books, removing a group member when that moves book ownership, `password_login`/`mfa` policy changes, trust approve/revoke/repin.
+Opening signup (`registration = open`), org create/delete, org owner/admin role changes, adding or removing a person of an organization (§22.4), adding a person to a book or widening or touching a sensitive direct role (SPEC-ADMIN §2.11), group delete and re-parent, any grant of a role containing `*`, `members.*`, `roles.*`, `vault.*`, `folder.manage` or `book.kind`, any change to an IdP-managed group's grants with such roles, folder rule create/delete, self-add, provider create/update/delete/enable/disable, changes to a provider's `exchange_audiences` or `stable_subject`, exchange-client create/update/delete/enable/disable and key add/remove, mapping changes, identity pre-link/unlink, every decision on an access request (§10.7.4), MFA reset, password reset (§7.4), granting or removing `server_admin`, a change of a book's owning group, granting group `owner` in a group that owns books, removing a group member when that moves book ownership, `password_login`/`mfa` policy changes, trust approve/revoke/repin.
 
 Three of these need a person, not a token (`403 session_required` for `lpa_`): granting `server_admin`, resetting the password of a server admin, and changing a book's owning group. Otherwise a token could make itself a person: promote an account it created, sign in as it and step up with the password it chose.
 
 ### 15.3 Panel pages (E3)
 
-`organizacao`, `grupos` (tree with re-parent, members, grants, IdP badge), `acesso` (users × books matrix with the reason chain, filter, CSV), `provedores` (CRUD, mapping table, "Testar login"; secrets shown only as "definido"), `politicas` (password login, MFA, session TTLs, retention, default role). Keys in SPEC-KEYMAP §4.14. As built in E3, the provider create/edit and policies pages stay hidden until their admin routes exist.
+`organizacao`, `grupos` (tree with re-parent, members, grants, IdP badge), `acesso` (users × books matrix with the reason chain, filter, CSV), `provedores` (CRUD, mapping table, "Quem pode entrar" with the domain rules, "Testar login"; secrets shown only as "definido"), `pedidos` (access requests, with the pending count in the menu), `politicas` (password login, MFA, session TTLs, retention, default role). Keys in SPEC-KEYMAP §4.14. As built in E3, the provider create/edit and policies pages stay hidden until their admin routes exist.
 
 ---
 
@@ -1348,7 +1430,7 @@ Three of these need a person, not a token (`403 session_required` for `lpa_`): g
 
 ### 16.1 Audit actions (new)
 
-`org.create|update|delete`, `org.member_role`, `org.member_add|member_remove` (§22.4), `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `federation.file_rejected`, `federation.file_quota`, `federation.files_set` (E10, §14.8.9), `cli.*` (break-glass), and the token-exchange actions of §9.12.10 (`auth.exchange.*`, `exchange_client.*`). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
+`org.create|update|delete`, `org.member_role`, `org.member_add|member_remove` (§22.4), `org.self_add`, `group.create|update|delete|reparent|self_join`, `group.member_add|member_remove|member_role`, `group.idp_sync` (counts only), `grant.create|update|delete`, `vault.kind_change`, `vault.read_only`, `vault.owner_auto_transfer`, `folder.rule.create|update|delete`, `auth.sso.login|login_failed|provision|link|unlink`, `auth.device.code|approve|deny|token`, `auth.mfa.enrol|remove|verify_failed|reset`, `admin.user.identity_prelink|password_set` (with the user notice of §7.4), `auth.step_up`, `policy.set` (old and new value), `idp.create|update|delete|test`, `idp.mapping.create|delete`, `sso.request.record` (a new row, or a try with the queue full), `sso.request.approve|link|block|unblock|delete` (`link` with the request and the user ids), `secrets.rotate`, `federation.trust.approve|update|revoke|repin|expire`, `federation.file_rejected`, `federation.file_quota`, `federation.files_set` (E10, §14.8.9), `cli.*` (break-glass), and the token-exchange actions of §9.12.10 (`auth.exchange.*`, `exchange_client.*`). Payloads hold ids, names, provider slugs, counts and reasons; never codes, tokens, secrets, claims beyond the subject's last 4 characters, note titles or paths.
 
 ### 16.2 Retention, exports, access history (E7)
 
@@ -1364,6 +1446,7 @@ With several organizations each row follows the organization it is about; rows o
 - Export (`GET /api/users/me/export`, SPEC-ADMIN §2.9) adds: linked identities (provider, issuer, linked dates; no tokens), group memberships with sources, org role, MFA factor metadata (kind, name, created, last used; never secrets), access history rows about the user, consents, and the exchange clients that used the account (slug, display name, last use) with the provider of the identity's stable subject (§9.12.4).
 - Erasure deletes `external_identities` (with their `stable_subject`), MFA factors, recovery codes, group memberships, org membership, pending device codes and SSO states of the user; personal books follow the existing sole-owner rules.
 - First SSO sign-in records a consent row (`user_consents`, `kind = sso`, provider slug, ToS/privacy versions) and shows the operator's notice; data minimisation: the server stores `issuer`, `sub`, the verified email and display name, never the raw ID token or group claims (only the resulting memberships).
+- Access requests of people without an account: §10.7.5. Linking or creating the account deletes the request, so an export has nothing to add.
 - Org admins never see per-note data of anyone; the access matrix shows levels and sources only.
 
 ---
@@ -1383,7 +1466,8 @@ Numbers are assigned at merge by order (`scripts/check-migrations.sh`): `0020_en
 | `token_exchange` | E9 | `exchange_clients` (inline public `jwks`, never a secret), `exchange_replay` (SHA-256 keys only), `external_identities.stable_subject` (+ partial unique index on `(provider_id, stable_subject)`), `sessions.exchange_client_id` (`client = 'exchange'` iff set; deleting the client deletes its sessions). |
 | `enterprise_federation` | E6 | `trusted_servers` (incl. `pending_key`, `pending_key_at`, `retired_keys`); grant and ACL `remote_*` subjects become usable; `replicated_control_state.held_folders`; `federation_parked_notes`; `vault_federations.sever_hidden_at`; an index on `vault_federations (lower(rtrim(peer_url, '/')))`. |
 | `federation_files` | E10a | `federation_file_links`, `note_attachment_refs`, `vault_federations.files` (default true), `trusted_servers.file_quota_mb` (§14.8.10). |
-| `multi_org` (`0031`, next free after `0030`) | M1 | `org_id` on `org_members`, `groups`, `group_members`, `book_grants`, `folder_acl`, `identity_providers`, `trusted_servers`; `vaults.owner_org_id`; slugs unique per organization; triggers that refuse a cross-organization reference (§22.6). |
+| `sso_access_requests` (`0031`) | hot wave, 2026-12-22 | `sso_access_requests`, the domain rules with their groups, `access_requests` on providers (§10.7). Additive. Migrations that are not published yet move up one number. |
+| `multi_org` (`0032`, not in the server yet) | M1 | `org_id` on `org_members`, `groups`, `group_members`, `book_grants`, `folder_acl`, `identity_providers`, `trusted_servers`; `vaults.owner_org_id`; slugs unique per organization; triggers that refuse a cross-organization reference (§22.6). |
 
 Env added by M1: `LUMI_MULTI_ORG` (`on`|`off`, default off, §22.5). Env added by E2–E7: `LUMI_SECRET_KEY[_FILE]`, `LUMI_SECRET_KEY_PREVIOUS` (one keyring for SSO and MFA, `internal/secretbox`), `LUMI_SSO_ALLOWED_CIDRS`, `LUMI_TRUSTED_PROXIES`, `LUMI_WEB_BASE_URL`, `LUMI_MFA_POLICY`, `LUMI_AUDIT_PRUNE`. Env added by E9: `LUMI_TOKEN_EXCHANGE` (`on`|`off`, default off; `on` needs `LUMI_PUBLIC_BASE_URL`), `LUMI_DEVICE_VERIFICATION_URI` (§11.6). Both are checked at boot, and an invalid value refuses to start.
 
@@ -1435,6 +1519,7 @@ Dependency: E0 → E1 → (E3, E5, E6, E7, E8-access); E8's `4410`/`reason` hand
 | E8 | partial 2026-12-14: web, Apple, TUI have `4410` + `reason`, the access seal, group books, SSO buttons, the TUI device flow; 2026-12-15 (v0.4.7, v0.4.8): MFA in settings, restricted-folder lock and "sem acesso", folder rename through the server route; not done: panes following a re-key on the web, identities in settings |
 | E9 | done 2026-12-17, **off by default** (`LUMI_TOKEN_EXCHANGE`): migration `0027_token_exchange`, `POST /api/auth/exchange` and the exchange-client admin routes (§9.12), `LUMI_DEVICE_VERIFICATION_URI` (§11.6), the Mac approval sheet with the palette command `device-approve` and `lumi://device` (§11.7); vectors `sso/exchange.json`. Not done: `verification_uri_app`, the TUI host line and the `/api/info` verification origin (§11.6–§11.7), exchange sessions in the clients' session lists (§9.12.5 transparency), the changeset's `exchange_client_id` (SPEC-OPS §10.5). E9b (§9.12.7) reserved. |
 | E10 (attachments in federation, LUMI-348) | spec written 2026-12-18 (§14.8); owner decisions D1–D3 settled 2026-12-18 (§14.8.13); `spec/vectors/fedfiles` and `spec/go/fedfiles` landed; **E10a built 2026-12-18** (relay protocol 4, migration `0030_federation_files`; three Opus review rounds, the last clean). E10b (uploads from the follower) not built; E10c reserved |
+| Domain rules, access requests, provider icons (§10.7) | spec written 2026-12-22, vectors `sso/rules.json`, Go `go/sso.Admit`; server and web in progress |
 | M1–M4 (several organizations) | spec written 2026-12-21 (§22), vectors `access/tenancy.json`; not built |
 | People and roles in books by a server admin | spec written 2026-12-21 (SPEC-ADMIN §2.11); not built |
 

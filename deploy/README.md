@@ -263,6 +263,26 @@ docker run --rm -v lumi-prod_vaults:/vaults -v lumi-prod_backups:/backups:ro alp
 ```
 Depois rode o deploy da versão desejada.
 
+**Voltar para antes dos pedidos de acesso (migração 0031, 22/12/2026).** O serviço `migrate`
+da versão antiga não conhece a 0031 e para com erro; o servidor antigo então não sobe. Se o
+problema for só da web, publique um commit novo com o ponteiro antigo de `web-client` e deixe
+o servidor como está. Para voltar o servidor sem perder dados novos, antes do rollback:
+
+1. No painel, desligue a criação automática de contas (JIT) dos provedores, se houver alguém
+   bloqueado ou algum provedor com regras por domínio: a volta apaga as regras, os pedidos e
+   os **bloqueios**, e o JIT volta a decidir sozinho.
+2. No servidor, com as variáveis exportadas como acima e ainda na versão nova. Só siga para o
+   `down 1` se o `version` responder `31`, e rode o `down 1` uma vez só:
+
+```sh
+docker compose -f deploy/compose.prod.yaml stop vigia server
+docker compose -f deploy/compose.prod.yaml run --rm --no-deps migrate \
+  'exec migrate -path /migrations -database "$LUMI_DATABASE_URL" version'
+docker compose -f deploy/compose.prod.yaml run --rm --no-deps migrate \
+  'exec migrate -path /migrations -database "$LUMI_DATABASE_URL" down 1'
+```
+3. Rode o deploy da versão antiga.
+
 ## Como verificar
 
 - No log do job: `tailscale serve status` dos três nós e a tabela `docker compose ps`
