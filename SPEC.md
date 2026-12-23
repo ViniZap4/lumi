@@ -90,6 +90,56 @@ roles:
 
 For a local-only vault, the `server`, `members`, and `roles` sections are absent or trivial.
 
+### Note files
+
+**Normative** (2026-12-22) for the server, the spec planners and every client: how a `.md` file is read and written. Not all of them follow it yet; the vectors (`spec/vectors/notefile`, `spec/vectors/links`, `spec/vectors/search`) come next. Canvases are not covered (CRDT-CLIENT-PROTOCOL §13), except by NF14 and NF15. The rendering of the body is `docs/SPEC-LFM.md`.
+
+A note file is, in this order: an optional byte order mark (BOM, U+FEFF), an optional **header** (YAML between two fences), and the **body**. The file is UTF-8; one that is not is not edited.
+
+**Reading**
+
+- **NF1 Lines.** A line ends with `\n` or `\r\n`. A lone `\r` ends no line. Offsets count the bytes that are there: a header with `\r\n` moves no byte of itself into the body, nor of the body into itself.
+- **NF2 BOM.** One BOM at the start of the file belongs to neither the header nor the body. It does not hide a header. It is never sent to a server as part of a body, and never enters the CRDT. Edits are planned on the text without it.
+- **NF3 Fences.** The header opens when the first line is `---`, with nothing after it but spaces or tabs. It closes at the next line that is `---`, again with nothing after it but spaces or tabs. The first such line closes, also inside what looks like a YAML text; `...` does not. The cut looks at lines only and never depends on a YAML parser, so every program cuts a file in the same place. Blanks **before** the dashes make no fence, and an empty line before the opening one means there is no header. A header may be empty.
+  - **A new cut is not an edit.** A program that adopts these rules may hold a text it made with an older cut: a sync base, a draft, a replica. It compares the file, cut the older way, with that text first. A difference that only the cut makes is never sent, and never written to a file; the program takes the new cut as its base and goes on.
+- **NF4 No closing fence.** Then there is no header: all of it is body. This is never an error, on import either.
+- **NF5 Separator.** One empty line right after the closing fence belongs to the header, not to the body. Only one: a second is the body's first line. A line with blanks in it is not empty.
+- **NF6 Unreadable header.** A block that is closed but is not a YAML mapping (bad YAML, a list, a key twice) is still the header, never body text. The note opens, with the id and title it would have without a header. Its bytes stay, and a change to one of its keys is refused. An import answers `invalid_frontmatter`.
+- **NF7 Id.** The id is the **text of the scalar as written**, without its quotes and the blanks around it: `007` is `007`, not 7, and `010` is not 8. The same holds for what YAML would call a float, a date or a boolean (`009`, `1e3`, `2026-02-16`, `true`). An `id` that is there but empty, `null`, a list, a map or not in the form of an id names no note: an import answers `invalid_id` instead of choosing one.
+  - lumi writes an id that YAML could read as something else in quotes (`id: "007"`).
+  - A server that read `007` as `7` keeps that note. A client whose record says `7` and whose file says `007` compares the two by value before it calls them two notes. An exact match always wins. A match by value counts only when exactly one file fits; with several it ties none of them.
+- **NF8 A file without an id** gets one from its book-relative **path** without `.md`: lower case (one character for one, the simple Unicode mapping, by no language's rules: `İ` is `i`), every run of characters outside `a-z0-9` becomes one `-`, no `-` at the ends, at most 80 characters (then again no `-` at the end), `untitled` when nothing is left. `Pasta/Minha nota-ação.md` is `pasta-minha-nota-a-o`. Canvases follow CRDT-CLIENT-PROTOCOL §13.
+  - On a client this id is a guess. The server's answer replaces it. It is not written in the file, and does not by itself tie a file to a note on a server. Two files may have the same one, so a client never uses it alone to tell two open notes apart.
+- **NF9 Title and tags.** The title is the header's `title`, its text as written, when it is a scalar and not blank (`title: 123` is `123`), without the blanks around it. `title: null`, `~` or nothing is no title. Else it is the file name without its extension, unchanged: no capitals, no `-` turned into a blank. A heading in the body is never the title. `tags` is a list. A scalar is a list cut at the commas: `casa nova, b` is two tags. Each tag loses the blanks around it and one leading `#`; empty ones are left out.
+
+**Writing**
+
+- **NF10 What was not changed keeps its bytes.** No program may, on a save, a sync, a move or a mirror write:
+  - rewrite a header it did not change, or more of it than the lines of the keys it changed: comments, key order, quotes, blank lines, unknown keys, the fences as they are written and the separator stay;
+  - trim the body, at the start or at the end: the indentation of the first line and the blanks after the last word are text;
+  - change line endings. A new line in the header ends like the header's first line; one in the body like most of the body's lines (on a tie, like its first). A body with no line ending takes the header's, and a file with none takes `\n`. An editor that knows only `\n` gives back the endings of the lines that were not touched;
+  - drop or add the BOM;
+  - add or remove a line ending at the end of the file.
+- **NF11 New files and headers.** A file lumi creates has no BOM, ends its lines with `\n`, its body with exactly one, and has a bare `---` as both fences. The separator (NF5) follows the header, also in a note without a body: that file ends with `---` and one empty line. lumi never writes blanks after a fence.
+- **NF12 What is written reads back the same.** Reading the file again gives the same header and body, with one exception: a body that starts with U+FEFF, in a file with no BOM and no header, loses that character, because it would become the file's BOM. So a body set on a file without a header, when it would itself be read as one, gets one empty line before it. A body that starts with an empty line gets the separator (NF5) if the file has none. A closing fence that ends the file gets a line ending before a body.
+- **NF13 Stamps and ids** (decided 2026-12-22). A key or a header is added only by what asks for it:
+  - **A save adds nothing.** A live edit, a `PATCH` of the body or an op on the body changes `updated_at` when the header has it. It never adds `updated_at`, an `id` or a header to a file that has none.
+  - **A change of tags, title or another property adds only what was asked.** In a file without a header it makes one with that key alone; in a file without an `id` or `updated_at` it adds neither.
+  - **An `id` is written** in these cases only:
+    - a program creates the file: the new note has its `id`;
+    - an import has to change the file's text anyway: the server writes the `id` with that change. Any other import keeps the text byte for byte, so a file without an `id` stays without one, also when `keep_both` puts it at another path;
+    - **always when a note goes into a restricted folder and gets an opaque id** (SPEC-ENTERPRISE §8.7): moved in, imported there, or covered by a new or widened rule. A file without a header gets one with the `id` alone. This is for security: without the `id` in the file, an old copy could not be told from another note.
+  - **Given up on purpose:** a plain file without an `id` that is copied elsewhere and imported again is a new note. Nothing ties it to the first.
+  - Canvases have no header and are not covered.
+  - *Known differences (2026-12-22), to be removed:*
+    - The terminal (`RenderFrontmatter`) and the Mac (`LinkServerText.render`) add the `id` themselves when they write the server's version of a note whose header has none. In a file that has no header yet, the terminal also adds the title and dates from the note list when the server's header has no title; a new file gets a whole header from it even when the server's note has none.
+    - The server adds `id` and `updated_at`, and so a header, when it writes a live edit or a changed body to the file. It also adds a missing `id` when it writes a header change that came from another server (federation).
+
+**Links and search**
+
+- **NF14 A link that climbs out of the book names nothing.** This is any link, embed or wikilink whose path has at some point more `..` than folders to leave: `../x.md` in a note at the root, and `../../livro/x.md` even when `livro` is this book's own folder. Before the path is read, a Markdown link loses its backslash escapes; then every kind is percent-decoded, and a `\` that is left counts as `/`. It is not cut at the root, not searched by name, never followed, and offers no note to create. No move or conversion rewrites it. A `../` that stays inside the book is an ordinary link and opens.
+- **NF15 Search** compares in lower case after decomposition (NFD) without the marks U+0300–U+036F: `acao` finds `Ação`, however its accents are stored. Other marks stay. Every word of the query must be in the note, in any order; words between `"…"` stand side by side. Title, tags, path and body are searched, the header's YAML is not. The terminal's search bar MAY tell capitals apart when the query has one.
+
 ### Vault lifecycle commands (TUI + CLI surface)
 
 - `lumi vault create <dir>` — initialise a local-only vault at `<dir>`
@@ -556,7 +606,7 @@ GET    /api/vaults/:vault/files?prefix=dir/ → [FileInfo]                     (
 DELETE /api/vaults/:vault/files/*path       → 204                            (note.delete)
 
 POST   /api/vaults/:vault/import            → batch import of local files, dry-run + idempotent (note.create; note.edit per entry for overwrite; session only; docs/SPEC-LIVROS-SERVIDORES.md §2.4, server/docs/IMPORT.md)
-GET    /api/info                            → {name, version, protocol, public_key, registration, max_file_mb}  (public)
+GET    /api/info                            → {name, version, protocol, public_key, registration, max_file_mb, folder_rename_links?, sso_find?}  (public; `folder_rename_links: true`: `folders/rename` rewrites links, docs/SPEC-OPS.md §7.8; `sso_find: true`: `POST /api/auth/sso/find` answers, comes with several organizations, docs/SPEC-ENTERPRISE.md §22.11)
 
 GET    /api/vaults/:vault/audit             → audit log     (capability: audit.read)
 
@@ -566,9 +616,11 @@ DELETE /api/vaults/:vault/grants/:id        →                  (members.manage
 GET    /api/vaults/:vault/folders           → restricted folders the caller can see (§8.9)
 PUT    /api/vaults/:vault/folders           → create/change a rule (folder.manage + write level on the prefix)
 DELETE /api/vaults/:vault/folders/:id       →                  (folder.manage + write level on the rule's prefix; a rule the caller cannot see is 404)
+POST   /api/vaults/:vault/federations/:id/resume → resume a link paused because the book changed organization (vault.federate; a followed book: its owner only; session only; §22.7; comes with several organizations)
 GET    /api/org, /api/org/members, /api/org/books; PATCH /api/org/members/:user; POST /api/org/books/:vault/self-add   (org roles, §3.3, §7.3)
 GET    /api/groups, /api/me/groups; POST /api/groups; GET/PATCH/DELETE /api/groups/:group; members and parent routes   (§4.4)
 GET    /api/auth/sso/providers              → enabled providers, public (§9.1)
+POST   /api/auth/sso/find                   → {providers: [{id, display_name}]} for {domain} or {code}, public (§22.11; comes with several organizations, 404 without them)
 GET    /api/auth/sso/:id/start, /callback   → OIDC/GitHub sign-in, ends in POST /api/auth/device-links/redeem (§9.3)
 POST   /api/auth/sso/link/confirm           → password-confirmed email link (§10.1)
 GET    /api/users/me/identities; DELETE /api/users/me/identities/:id   (§10.2)

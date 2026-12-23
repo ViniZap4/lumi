@@ -1,6 +1,6 @@
 # Keymap contract (SPEC-KEYMAP)
 
-Status: **normative**, 2026-11-26 (Phase 3, WP 1.2 spec part). Applies to web, Apple (macOS first) and TUI. It replaces the scattered key lists of SPEC-PARTE2 §2–§6 as the single allocation table: SPEC-PARTE2 keeps the behaviour of each surface and points here for keys.
+Status: **normative**, 2026-11-26 (Phase 3, WP 1.2 spec part). Applies to web, Apple (macOS first), the TUI and the desktop app for Linux and Windows (§4.17). It replaces the scattered key lists of SPEC-PARTE2 §2–§6 as the single allocation table: SPEC-PARTE2 keeps the behaviour of each surface and points here for keys.
 
 Inputs: `docs/phase3/PHASE3-PROPOSAL.md` Q7 (accepted: Space leader with `Space Space` = palette, `f` = hint mode everywhere, `Ctrl-f` page down, board `x` = toggle plus `gt` everywhere, `ga{motion}` = AI operator, TUI accounts `ga` → `gb`, canvas `dd`/`x`, `hjkl` spatial focus with a selection, first-run profile, one-release transition) and C17 (`gs`, `gw`, `gc`, board `m*`); research `02-ux-vim-psychology.md` §2.2, §3.A–E.
 
@@ -9,7 +9,7 @@ Machine-readable copies in `lumi-spec`:
 - `spec/vectors/keymap/keymap.cases.json`: conformance cases `context + key sequence → expected command`.
 - `spec/vectors/vim/vim.cases.json`: what the vim engines do to a buffer (§8).
 
-**Rule.** A PR that changes a key changes `bindings.json`, `keymap.cases.json` and this file together; CI on all three clients fails until each passes. A key means the same thing in every context where it exists, or it is listed in §5 as a deliberate exception.
+**Rule.** A PR that changes a key changes `bindings.json`, `keymap.cases.json` and this file together; CI on every client fails until each passes. A key means the same thing in every context where it exists, or it is listed in §5 as a deliberate exception.
 
 ---
 
@@ -30,6 +30,7 @@ Machine-readable copies in `lumi-spec`:
 | `explorer` | X | the floating explorer at the files level |
 | ~~`books`~~ | ~~Bk~~ | removed 2026-12-10 (LUMI-144): the book switcher dropdown is gone, books are switched on Início (`home`); its cases left the vectors |
 | `editor.normal` / `editor.visual` | N / V | the vim editor (Source, Live); only **lumi-owned** keys are listed here, the rest is the vim engine (§8) |
+| `editor.insert` | I | the text editor while it takes text: Insert mode, or a modeless editor. Only chords can have a row here; every other key is text (desktop, §4.17) |
 | `board.read` / `board.edit` | BR / BE | a Kanban note in Reading / Edit |
 | `canvas.read` / `canvas.edit` | CR / CE | a canvas in Reading / Edit |
 | `home` | Hm | Início, the launch view (SPEC-PARTE2 §2.1) |
@@ -57,7 +58,13 @@ A case may add a `state` (`display` = `list` \| `board` \| `tree` in the Issues 
 - **Transition (one release):** a lone `Space` that gets no second key within 1000 ms still opens the palette, with the notice *"Space Space abre comandos"* (for `Space` only, this overrides the popup's no-timeout rule below); the old `\` leader keeps working as a second leader unless a vimrc sets one. Both go away in the following release.
 - **Which-key popup:** after a prefix (`Space`, `g`, `z`, `<C-w>`, `[`, `]`, `ga`, canvas `a`, `d` where it is a prefix), if no key arrives within **400 ms**, a grouped popup shows the continuations: at most 4 groups of at most 8 items, every item clickable, generated from `bindings.json`. Experts typing within 400 ms never see it.
 - **Chord timeout:** while the popup is open the chord never times out; `Esc` closes the popup and drops the prefix. With the popup turned off (setting "Mostrar teclas pendentes": desligado) a prefix expires after **800 ms**.
-- **Unknown second key:** the prefix is dropped and the key is handled on its own (`g j` = `j`). After the leader, an unknown key does nothing.
+- **Unknown second key** (amended 2026-12-22): it does nothing. The sequence is dropped, count included, and the key is used up: `g j` does not move, `d x` on a board neither deletes nor advances, `g 4 j` goes nowhere. The next key starts afresh. The same holds after the leader. It used to run alone outside the leader; the clients that still do that are in `changes_for` of the `CHORD` cases, or gate `km.projects2.g4j` and `.g_3cCR3e_`. In the editor a sequence that lumi does not know goes to vim whole (`g` `j` is vim's).
+- **A key with no row in the panel does nothing** (2026-12-22): it moves nothing and never reaches the board or the page behind. The board's own keys (`h l H L v`, `1`-`6`, `[c`, `]c`, `g a`) are refused instead, with the shake and the notice (§4.11), because a person who presses them expected the board.
+- **Held keys** (2026-12-22, every client). The automatic repeat of a held key runs **only the commands of `held.repeats` in `bindings.json`**: they move the cursor or the view and change nothing. It is an allow list. A command that is not there does not repeat, and neither does one added later, until somebody writes it there.
+  - A repeat never begins a sequence and never adds to a count. It completes a sequence only when what the sequence runs is on the list (`] c`, `g g`). So a held `d` never becomes `d d`. What was unfinished stays as it was.
+  - A repeat that may not run is used up in silence. A held `Enter` or `Space` never presses a button, confirms a question or sends a comment, and a key held while the place changes does nothing in the new one.
+  - **Inside vim** motions, `x`, `X` and Insert mode repeat. A repeat never completes an operator (`d d`, `g U U`) and never runs `p`, `P`, `.`, `u`, `<C-r>` or a macro. In a text field every key repeats as usual.
+  - **Who breaks it today** (`change: HELD`, `held.changes_for`): web, Apple, TUI and the admin panel. The web and the panel look at the repeat only in a few places (the palette, a password form), and the Mac's shell and vim never do; its boards ignore every repeat, motions included, which is allowed. A terminal reports a repeat only with the extended keyboard protocol; where it cannot, the TUI keeps the behaviour and asks before it deletes a file.
 - **Counts:** digits before a command (`5j`, `2L`, `3l`); `0` alone is not a count; counts cap at 9999. Counts now apply on boards and canvases too (items grammar).
 
 ### 3.1 Leader tree (defaults, user-overridable)
@@ -99,7 +106,7 @@ AI entries never show when AI is unconfigured (no upsell, no disabled items); `g
 
 ## 4. Allocation table
 
-Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 A6) are the markers of those packages, like **HOME3**; **Q7** = the keyboard package changes this (at least one client changes; `changes_for` in the data says which); **parity** = one client catches up with behaviour the others already have; empty = current behaviour on every listed client. "clients: all" means web, apple and tui.
+Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 A6) are the markers of those packages, like **HOME3**; **Q7** = the keyboard package changes this (at least one client changes; `changes_for` in the data says which); **parity** = one client catches up with behaviour the others already have; empty = current behaviour on every listed client. "clients: all" means web, apple, tui and desktop; where a row names web, it means desktop too, except for `D-` chords (§4.17). Where a table shows one direction or one number, `bindings.json` has a row for each.
 
 ### Global layer
 
@@ -108,7 +115,7 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `Space` `Space` | R P X BR BE CR CE | `palette.open` | comandos | all | Q7 |
 | `Space` `Space` | N V | `palette.open` | comandos | all | Q7 |
 | `<D-k>` | R P X BR BE CR CE N | `palette.open` | comandos | web, apple |  |
-| `Space` `;` | R P X BR BE CR CE N V | `cmdline.open` | linha de comando | all | Q7 · owner 2026-12-01 (`:` is vim only) |
+| `Space` `;` | R P X BR BE CR CE N V Hm | `cmdline.open` | linha de comando | all | Q7 · owner 2026-12-01 (`:` is vim only) |
 | `?` | R P X BR BE CR CE | `help.open` | ajuda | all |  |
 | `,` | R P X BR CR | `settings.open` | ajustes | all |  |
 | `-` | R P BR BE CR CE | `explorer.open` | explorar | all |  |
@@ -118,18 +125,20 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `g` `b` | X | `books.open` | livros (Início; LUMI-144) | all |  |
 | `p` | BkO | `books.people` | pessoas e acesso | web apple | `change: L2`, `changes_for: [tui]` · 2026-12-06 · opens the book's settings on Pessoas (Apple L2 landed 2026-12-06) |
 | `m` | BkO | `menu.open` | menu de contexto | apple | 2026-12-06 · the per-book action menu (SPEC-LIVROS-SERVIDORES §7) |
+| `j` / `k` | BkO | `cursor.down` / `cursor.up` | descer / subir | web apple | |
+| `<CR>` / `<Esc>` | BkO | `explorer.enter` / `explorer.back` | abrir / voltar | web apple | |
 | `.` | BkO | `menu.open` | menu de contexto | apple | 2026-12-06 · same as `m` |
 | `[` | R X | `books.prev` | livro anterior | all |  |
 | `]` | R X | `books.next` | próximo livro | all |  |
 | `g` `1` | X | `books.goto` n=1 | ir ao livro | all |  |
-| `g` `9` | X | `books.goto` n=9 | ir ao livro | all |  |
+| `g` `2` … `g` `9` | X | `books.goto` n=2 … 9 | ir ao livro | all |  |
 | `<C-D-1>` | R X | `books.goto` n=1 | ir ao livro | web, apple |  |
 | `g` `s` | R P N BR BE CR CE X | `sync.details` | sincronização e atividade | all | Q7 |
 | `Space` `z` | R P N BR BE CR CE X | `zen.toggle` | modo zen | all | Q7 |
 | `Space` `u` | R P N V X BR BE CR CE Hm Pj Pj2 | `accounts.switch` | trocar de conta | all | `change: LUMI-363`, `changes_for: [apple, tui]` · 2026-12-21 · §4.15 |
 | `Space` `b` | R P N V X BR BE CR CE Pj Pj2 Cal | `books.settings` | configurações do livro | all | `change: LUMI-362`, `changes_for: [apple, tui]` · 2026-12-21 · §4.16 |
 | `<C-D-z>` | R P X BR BE CR CE | `zen.toggle` | modo zen | apple | Q7 |
-| `Space` `g` `h` | R P X BR BE CR CE N | `home.open` | início | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
+| `Space` `g` `h` | R P X BR BE CR CE N Hm | `home.open` | início | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
 | `Space` `P` `p` | R P X BR BE CR CE N Hm | `project.open` view=home | projeto | all | parity (apple) · TUI 2026-12-03 · owner 2026-12-03 |
 | `Space` `P` `b` | R P X BR BE CR CE N Hm | `project.open` view=backlog | backlog | all | parity (apple) · TUI 2026-12-03 |
 | `Space` `P` `l` | R P X BR BE CR CE N Hm | `project.open` view=backlog plan=true | planejar sprint | all | parity (apple) · TUI 2026-12-03 |
@@ -161,7 +170,7 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `j` | R P | `scroll.line` n=1 | rolar linha | all |  |
 | `k` | R P | `scroll.line` n=-1 | rolar linha | all |  |
 | `3` `j` | R P | `scroll.line` n=3 | rolar linha | all |  |
-| `<Down>` | R P | `scroll.line` n=1 | rolar linha | all |  |
+| `<Down>` / `<Up>` | R P | `scroll.line` n=1 / n=-1 | rolar linha | all |  |
 | `g` `g` | R P | `cursor.top` | início | all |  |
 | `G` | R P | `cursor.bottom` | fim | all |  |
 | `<C-d>` | R P | `scroll.half` n=1 | meia página | all |  |
@@ -172,6 +181,7 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `<C-b>` | R P | `scroll.page` n=-1 | página | all | Q7 |
 | `<PageDown>` | R P | `scroll.page` n=1 | página | all |  |
 | `<PageUp>` | R P | `scroll.page` n=-1 | página | all |  |
+| `b` | R P | `scroll.page` n=-1 | página | web, apple | the TUI keeps vim's `b` (E3) |
 | `K` | R P | `hover.open` | prévia do link | all |  |
 | `g` `f` | R P | `link.follow` split=none | seguir link | all |  |
 | `g` `a` | R P (state selection) | `ai.operator` motion=selection | IA no trecho | all | Q7 · the selected rendered text; the client places it in the note source when it occurs there exactly once, else the proposal stays read-only (copy, no apply). Mac 2026-12-03 |
@@ -204,6 +214,7 @@ Status column: **QV** (SPEC-QUADRO-VIVO §12) and **CT** (SPEC-CORES-TIPOS §12 
 | `5` `j` | X | `cursor.down` n=5 | descer | all |  |
 | `1` `2` `k` | X | `cursor.up` n=12 | subir | all |  |
 | `<Down>` | X | `cursor.down` n=1 | descer | all |  |
+| `<Up>` | X | `cursor.up` n=1 | subir | all |  |
 | `<C-n>` | X | `cursor.down` n=1 | descer | web, apple |  |
 | `<C-p>` | X | `cursor.up` n=1 | subir | web, apple |  |
 | `g` `g` | X | `cursor.top` | início | all |  |
@@ -278,7 +289,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `m` | Hm | `menu.open` | menu do item (letras executam) | all | keyboard pass 2026-12-03 (TUI landed) |
 | `<S-F10>` | Hm | `menu.open` | menu do item | web apple | keyboard pass 2026-12-03 |
 | ~~`g` `S`~~ | Hm | — | removed by HOME3 (SPEC-PARTE2 §2.1) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
-| `t` | Hm | `agenda.open` | agenda (tarefas de hoje) | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
+| `t` | Hm | `agenda.open` | agenda (tarefas de hoje) | all | `change: HOME3`, `changes_for: [apple]` · 2026-12-06 |
 | `a` | Hm | `books.create` | novo livro | all | `change: HOME3`, `changes_for: [web, apple, tui]` · 2026-12-06 |
 | `[` / `]` | Hm | `books.prev` / `books.next` | livro anterior / próximo | all | keyboard pass 2026-12-03 (TUI landed) |
 | `/` | Hm | `explorer.filter` | filtrar (livros e notas recentes; HOME3) | all | parity |
@@ -290,7 +301,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `u` | Hm | `books.link` | ligar livro de um servidor | all | `change: LUMI-144`, `changes_for: [web, apple, tui]` · 2026-12-10 |
 | `s` | Hm | `accounts.open` | contas e servidores (Configurações) | all | `change: LUMI-144`, `changes_for: [web, apple, tui]` · 2026-12-10 |
 | `J` / `K` | Hm | `books.move` dir=down / up | mover livro (dentro da conta) | all | `change: LUMI-144`, `changes_for: [web, apple]` · 2026-12-10: the reorder of the removed switcher moves to Início rows (TUI landed) · 2026-12-11 LUMI-292: one rule, Início lists the manual order and `J`/`K` move within it, never `last_opened_at` (SPEC-PARTE2 §2.1, `spec/vectors/home`) |
-| `g` `1` | Hm | `books.goto` n=1 | ir ao livro | all | parity |
+| `g` `1` … `g` `9` | Hm | `books.goto` n=1 … 9 | ir ao livro | all | parity |
 | `r` | Hm | `explorer.refresh` | atualizar | all | parity |
 | `Space` `Space` | Hm | `palette.open` | comandos | all | parity |
 | `Space` `d` `h` / `d` `a` | Hm | `daily.today` / `agenda.open` | nota de hoje / agenda (livro padrão) | all | parity |
@@ -313,6 +324,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `<C-w>` `p` | R P N BR BE CR CE | `pane.prev` | painel anterior | all |  |
 | `<C-w>` `h` | R P N BR BE CR CE | `pane.focus` dir=left | ir ao painel | all |  |
 | `<C-w>` `l` | R P N BR BE CR CE | `pane.focus` dir=right | ir ao painel | all |  |
+| `<C-w>` `j` / `k` | R P N BR BE CR CE | `pane.focus` dir=down / up | ir ao painel | all |  |
 | `<C-h>` | R P N BR BE CR CE | `pane.focus` dir=left | ir ao painel | all |  |
 | `<C-j>` | R P N BR BE CR CE | `pane.focus` dir=down | ir ao painel | all |  |
 | `<C-k>` | R P N BR BE CR CE | `pane.focus` dir=up | ir ao painel | all |  |
@@ -329,6 +341,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `g` `f` | N | `link.follow` split=none | seguir link | all |  |
 | `g` `t` | N | `task.toggle` | marcar tarefa | all | Q7 |
 | `g` `a` `i` `w` | N | `ai.operator` motion=iw | IA no trecho | all | Q7 |
+| `g` `a` `i` + `W` / `s` / `p` | N | `ai.operator` motion=iW / is / ip | IA no trecho | all | Q7 |
 | `g` `a` `a` | N | `ai.operator` motion=line | IA no trecho | all | Q7 |
 | `g` `a` | V | `ai.operator` motion=selection | IA no trecho | all | Q7 |
 | `g` `A` | N | `ai.ask` | perguntar à IA | all | Q7 |
@@ -374,6 +387,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `H` | BR | `board.card.move` dir=left | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
 | `L` | BR | `board.card.move` dir=right | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
 | `J` | BR | `board.card.move` dir=down | mover cartão | all | parity: apple, tui (TUI landed 2026-12-04) |
+| `u` / `<C-r>` | BR | `history.undo` / `history.redo` | desfazer / refazer | all | `u`: QV · E8 |
 | `<S-Left>` `<S-Right>` `<S-Down>` `<S-Up>` | BR BE | `board.card.move` dir=… | mover cartão | all | parity: apple, tui (`K` is `hover.open` in BR unless a writable card is focused, then it moves up, E17; amended by SPEC-QUADRO-VIVO §12) |
 | `h` | BE | `cursor.left` | coluna à esquerda | all |  |
 | `l` | BE | `cursor.right` | coluna à direita | all |  |
@@ -403,7 +417,7 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `z` `a` | BR BE | `board.lane.fold` | dobrar coluna | tui | TUI 2026-12-04: the focused lane folds to a narrow strip (view only, nothing is written) |
 | `u` | BE | `history.undo` | desfazer | all |  |
 | `<C-r>` | BE | `history.redo` | refazer | all | parity: tui (landed 2026-12-04) |
-| `.` | BE | `history.repeat` | repetir (a última mudança — `H`/`L`/`J`/`K`, `x`/`g t`, `d d`, `<`/`>` — no cartão sob o cursor) | web | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
+| `.` | BE | `history.repeat` | repetir (a última mudança — `H`/`L`/`J`/`K`, `x`/`g t`, `d d`, `<`/`>` — no cartão sob o cursor) | all | `change: Q7`, `changes_for: [apple, tui]` · 2026-12-03 |
 | `<Esc>` | BE | `mode.reading` | voltar à leitura | all |  |
 | `g` `w` | BE | `board.swimlanes` | raias | all | Q7 |
 | `m` `d` | BE | `board.card.meta` key=due | metadados do cartão | all | Q7 |
@@ -424,16 +438,21 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `0` | CR CE | `canvas.fit` | enquadrar | all | TUI 2026-12-04 (drawn canvas) |
 | `z` `f` | CR CE | `canvas.fit` | enquadrar | all | TUI 2026-12-04 (drawn canvas) |
 | `<Left>` | CR CE | `canvas.pan` dir=left | mover a vista | all | TUI 2026-12-04 (drawn canvas) |
+| `<Down>` / `<Up>` / `<Right>` | CR CE | `canvas.pan` dir=down / up / right (with a selection too) | mover a vista | all |  |
 | `h` | CR CE | `canvas.pan` dir=left (selection: false) | mover a vista | all | TUI 2026-12-04 (drawn canvas) |
+| `j` / `k` | CR CE | `canvas.pan` dir=down / up (selection: false) | mover a vista | all |  |
 | `l` | CR CE | `canvas.pan` dir=right (selection: false) | mover a vista | all | TUI 2026-12-04 (drawn canvas) |
 | `h` | CR CE | `canvas.focus` dir=left (selection: true) | ir ao nó | all | Q7 · TUI landed 2026-12-04 (`changes_for: [web, apple]`) |
 | `j` | CR CE | `canvas.focus` dir=down (selection: true) | ir ao nó | all | Q7 · TUI landed 2026-12-04 (`changes_for: [web, apple]`) |
+| `k` / `l` | CR CE | `canvas.focus` dir=up / right (selection: true) | ir ao nó | all | Q7 · `changes_for: [web, apple]` |
 | `K` | CR | `hover.open` | prévia do link | all | Q7 |
 | `z` `z` | CR | `canvas.center` (selection: true) | centralizar nó | tui | TUI 2026-12-04 |
 | `g` `O` | CR | `canvas.outline` | contorno | tui | TUI 2026-12-04: the drawing ↔ the outline (groups → nodes, edges); panes too small to draw in show the outline |
 | `i` | CR | `note.edit` | editar | web, apple |  |
 | `H` | CE | `canvas.nudge` dir=left (selection: true) | empurrar nó | web, apple |  |
+| `J` / `K` / `L` | CE | `canvas.nudge` dir=down / up / right (selection: true) | empurrar nó | web, apple |  |
 | `<S-Left>` | CE | `canvas.nudge` dir=left (selection: true) | empurrar nó | web, apple |  |
+| `<S-Down>` / `<S-Up>` / `<S-Right>` | CE | `canvas.nudge` dir=down / up / right (selection: true) | empurrar nó | web, apple |  |
 | `a` `t` | CE | `canvas.node.add` kind=text | novo nó | web, apple | Q7 |
 | `a` `f` | CE | `canvas.node.add` kind=file | novo nó | web, apple | Q7 |
 | `a` `l` | CE | `canvas.node.add` kind=link | novo nó | web, apple | Q7 |
@@ -442,11 +461,11 @@ Keyboard pass (owner 2026-12-03, "controle só com o keyboard"; web and Apple; t
 | `x` | CE | `canvas.node.cut` (selection: true) | recortar nó | web, apple | Q7 |
 | `<Del>` | CE | `canvas.node.delete` (selection: true) | apagar nó | web, apple |  |
 | `<BS>` | CE | `canvas.node.delete` (selection: true) | apagar nó | web, apple |  |
-| `c` `3` | CE | `canvas.node.color` color=3 (selection: true) | cor do nó | web, apple |  |
+| `c` `1` … `c` `6` | CE | `canvas.node.color` color=1 … 6 (selection: true) | cor do nó | web, apple |  |
 | `<CR>` | CE | `canvas.node.activate` (selection: true) | editar / abrir nó | web, apple |  |
 | `u` | CE | `history.undo` | desfazer | web, apple |  |
 | `<C-r>` | CE | `history.redo` | refazer | web, apple |  |
-| `.` | CE | `history.repeat` | repetir (empurrar, apagar, cor) na seleção | web | `change: Q7`, `changes_for: [apple]` · 2026-12-03 |
+| `.` | CE | `history.repeat` | repetir (empurrar, apagar, cor) na seleção | web, apple | `change: Q7`, `changes_for: [apple]` · 2026-12-03 |
 | `<Esc>` | CE | `mode.escape` | cancelar | web, apple |  |
 
 ### Hover card, palette, AI proposal
@@ -462,6 +481,7 @@ Hover card lifecycle (LUMI-179, 2026-12-10): the `H` keys below are the card's o
 | `<Esc>` | H | `hover.close` | fechar prévia | all |  |
 | `<C-n>` | Pal | `palette.next` | próximo | all |  |
 | `<C-p>` | Pal | `palette.prev` | anterior | all |  |
+| `<Up>` | Pal | `palette.prev` | anterior | all |  |
 | `<Down>` | Pal | `palette.next` | próximo | all |  |
 | `<CR>` | Pal | `palette.run` | executar | all |  |
 | `<Esc>` | Pal | `palette.close` | fechar | all |  |
@@ -488,6 +508,16 @@ Hover card lifecycle (LUMI-179, 2026-12-10): the `H` keys below are the card's o
 | `<Esc>` | close the menu | — |
 
 Accepting (`<CR>`, `a`) or a hunk (`s`) is ONE minimal ranged edit list in one transaction (local origin `ai:mac`), one undo step; when the note moved under the proposal the client re-locates the original text once (unique match) or refuses, never guesses. Normal-mode `ga` objects on the Mac: `gaa` (line), `gaiw`, `gaiW`, `gais`, `gaip`; `ga` followed by anything else is dropped. Vim's own `ga` (print the character code) is not offered.
+
+### Folder style picker
+
+Context `folderstyle` (SPEC-CORES-TIPOS §7, §12 A6; group `explorer`, all clients, `change: CT`).
+
+| keys | contexts | command | label | clients | status |
+|---|---|---|---|---|---|
+| `h` / `l` / `j` / `k` | Fs | `cursor.left` / `.right` / `.down` / `.up` | mover | all | `changes_for: [apple]` |
+| `<CR>` / `<Esc>` | Fs | `folder.style.apply` / `folder.style.cancel` | aplicar / cancelar | all | |
+| `x` / `i` | Fs | `folder.style.clear` / `folder.style.inherit` | sem estilo / herdar da pasta acima | all | |
 
 ### 4.1 Ex commands and palette entries added
 
@@ -682,7 +712,7 @@ Contexts `admin.list`, `admin.detail` and `admin.audit` (a list page, a detail p
 - **`[` / `]`** wrap around, skip the pages the rail hides (a feature the server lacks), and count from the lit tab on a detail page. In an area with one page they do nothing but say so.
 - **`a` and `m` belong to the page, not to the row.** They look only at controls outside table rows, wherever the row cursor is. No row action may be named `a` or `m`; if a page marks one, the page key wins and the row control is ignored. Without a control on the page the key shows the usual notice.
 - **Neither changes anything by itself:** `a` opens a form or a create page, `m` opens a list whose items keep their own confirm.
-- **Collisions checked** against every admin row of this section and §4.14: the four keys had no row, and no page marks a control `a` or `m`. `g m` (groups) keeps winning inside the `g` chord. `g a` stays reserved for AI; until it has a row, an unknown second key acts on its own (§3), so `g a` runs `a`, as `g r` already runs `r`.
+- **Collisions checked** against every admin row of this section and §4.14: the four keys had no row, and no page marks a control `a` or `m`. `g m` (groups) keeps winning inside the `g` chord. `g a` stays reserved for AI; until it has a row it does nothing (§3), and neither does `g r`.
 - **`Space o`** had no row in the panel. Outside it `Space o` is not a leaf (`Space P o` is another sequence).
 
 ### 4.7 The settings screen (SPEC-SETTINGS §7, wave S2, 2026-12-06)
@@ -840,7 +870,8 @@ Every row and case is `change: PNAV` with all three clients in `changes_for` unt
 | `Space v s` | Pj2 | `project.note` (the project note's source; also `:nota` / `:note`); `:regras` / `:rules` = `project.rules`, `:adotar` / `:adopt` = `project.adopt` (command line and palette only) | nota do projeto (fonte) | N1 |
 | `<Esc>` | Pj2 `selection: false, panel: false` | `noop` (consumed silently; never leaves the project) | | N1 |
 | `<Tab>` | Pj2 `tab: reports` | `refuse` ("sem issue aqui") | | N1 |
-| any key without a row | Pn | `refuse` (the focused zone owns its keys: `h l H L v`, digits, `]c`, `g a` never reach the board) | | N1 |
+| `h l H L v`, `1`-`6`, `[c`, `]c`, `g a` | Pn | `refuse` (the board's keys: they never reach it) | tecla do quadro | N1 |
+| any other key without a row | Pn | nothing (`null`), and it never reaches the board either (§3) | | |
 | `<C-w> h` / `l` | Pn `zoom: true` | `refuse` (full screen: no window beside it) | | N2 |
 | `<C-w> h/j/k/l` | N `in_panel: true` + `dock` | toward the board's side `panel.focus`, else `pane.focus` (SPEC-QUADRO-VIVO §11 amended) | voltar ao quadro | N2 |
 | `j k G q h l` / `<C-n> <C-p> <C-j> <C-k>` `↓ ↑` / `<CR>` / `<Esc>` | Pk (`picker`; `query`, `row: group`) | move, end, close, fold only with an empty query (text otherwise) / always move / run, or fold on a quarter header / `picker.clear` with a query, else `palette.close` | | N1 (`v` picker), N3 (cycle picker; gating on all three, 2026-12-18), N5 (grouping) |
@@ -954,6 +985,29 @@ Collisions checked: `Space b` had no row, no case and no entry in §3.1, and no 
 
 New command ids: `books.settings`, `settings.tab`, `settings.tab.prev`, `settings.tab.next`. New state key: `book`.
 
+### 4.17 The desktop app (Linux and Windows, 2026-12-22)
+
+`desktop` is a client like the others. It has every row that the web has, except the `D-` chords and the transitional `R` of `projects2`. It also has Apple's `m` / `.` in `books.overview`. `window.new` and `window.open.note` open a real window. It has no old users, so it shows no transition notice (§6) and skips what is `transitional`.
+
+| keys | contexts | command | label | stands for |
+|---|---|---|---|---|
+| `<C-S-p>` | R P X N V I BR BE CR CE Hm Pj Pj2 Cal Se BkO Pn Cm Rd | `palette.open` | comandos | `⌘K`; `Ctrl-k` is the pane above |
+| `<C-S-n>` | R P X N I BR BE CR CE Hm Pj2 | `window.new` | nova janela | `⌘⇧N` |
+| `<C-S-o>` | the same | `file.open` | abrir arquivo | `⌘O`; `Ctrl-o` is back |
+| `<A-1>` … `<A-9>` | R X | `books.goto` n=1 … 9 | ir ao livro | `⌃⌘1` … `⌃⌘9` |
+| `<C-S-h>` | I | `hints.start` | dicas | the web's, in Insert too |
+
+- `⌃⌘Z` has no counterpart: `Space z` is zen.
+- **Collisions checked:** none of these had a row on another client except `<C-S-h>`, with the same meaning. No row of any table uses Ctrl and Alt together, and none may (AltGr, below).
+
+**Reading the keyboard.** What the person sees on the key cap is what counts.
+
+- **Dead keys.** Outside text a dead key acts at once as its own character and does not join the next letter: on a Brazilian ABNT2 keyboard `´`, `` ` ``, `~`, `^` and `¨` are dead. `'` and `"` are dead only on US-International. In text, and while vim waits for a character (`r`, `f`, `t`), composing is left to the system, so `r` `´` `a` writes `á`.
+- **AltGr.** Windows reports AltGr as Ctrl and Alt. When Ctrl and Alt together wrote a character that the plain key does not write, it is that character and not a chord: on ABNT2, AltGr+Q is `/` and AltGr+W is `?`, and both work as the lumi keys they are.
+- **Chords** use the letter of the active layout. On a layout without Latin letters they use the key's position on a US keyboard.
+- **Caps Lock** changes a letter (`j` to `J`), never a chord.
+- **Input methods.** While an input method composes, every key is its own.
+
 ## 5. Deliberate exceptions
 
 | id | exception | why |
@@ -966,7 +1020,7 @@ New command ids: `books.settings`, `settings.tab`, `settings.tab.prev`, `setting
 | E6 | `[` and `]` cycle books in the reader and explorer, but are motion prefixes in the preview and editor (`]]`, `]t`, `]l`, `]c`). | Books cycling predates the motions and is single-key where no motion exists. |
 | E7 | Board `x` toggles done (Obsidian habit); canvas `x` cuts the node. `gt` toggles everywhere. | Q7. |
 | E8 | `d`/`u` are half-page scrolls in reading contexts (less-style), operators/undo elsewhere; **amended** (SPEC-QUADRO-VIVO §12): board Reading (`BR`) writes cards, so `u` / `<C-r>` are undo / redo there. | Reading contexts have no text to operate on; board Reading does, and needs undo. |
-| E9 | ⌘ chords (`⌘K`, `⌃⌘1–9`, `⌃⌘Z`) exist on web and Mac only. | Terminals have no ⌘. |
+| E9 | ⌘ chords (`⌘K`, `⌃⌘1–9`, `⌃⌘Z`) exist on web and Mac only. The desktop app has `<C-S-p>`, `<C-S-n>`, `<C-S-o>` and `<A-1>` … `<A-9>` instead (§4.17). | Terminals have no ⌘, and neither do Linux and Windows. `Ctrl-k`, `Ctrl-n` and `Ctrl-o` already have a meaning. |
 | E10 | On web outside macOS, `Ctrl-f`/`Ctrl-b` are taken in reading contexts and the explorer only; browser find stays on the browser menu / F3, and in the editor `Ctrl-f` is vim's. | Q7 `Ctrl-f` page down. |
 | E11 | In the project view (`project`) `:` opens lumi's command line (`cmdline.open`), as `Space ;` does. | The view has no vim buffer, and the owner asked for `:` ex commands there (projects v2, 2026-12-03); elsewhere outside the editor `:` stays unbound. |
 | E12 | In the project view (`project`, and `projects2` since 2026-12-11) `1`–`6` pick the tab or view at once; a count starts with `7`–`9` and later digits continue it (`7j`, `71j`, `7]c`, `91c`). After `g`, digits are a cycle number and never pick a view (`g42⏎`). | Tab keys (owner, projects v2); counts keep working for long lists; no delayed key anywhere (D4, SPEC-NAVEGACAO-PROJETOS §6.3). |
@@ -1010,6 +1064,26 @@ Asked once on first run (skippable; skipping means **Vim**), on web and Mac; the
 
 The profile is a per-device preference, changeable in Ajustes → Teclado.
 
+### 7.1 The person's own key file
+
+`~/.config/lumi/keys`, on the machine only: it is not synced, and no book can bring one. A client that supports it (desktop first) follows this format; one that does not ignores the file. UTF-8, at most 64 KiB (a larger file is not read at all), one change per line:
+
+```
+# a comment; so is a line that starts with "
+leader ,
+map reader,preview <leader>x zen.toggle
+map * <A-j> cursor.down n=5
+unmap reader q
+```
+
+- **`leader <key>`** sets the leader: one printable key that is not a digit and that no sequence begins with. It applies to the whole file, wherever the line is.
+- **`map <contexts> <keys> <command> [argument=value …]`** gives the keys that command. The contexts are ids of §2 separated by commas, or `*`: every one except `editor.insert`, `palette` and `prop.editor`. Keys are written as in §1, without blanks between them; `<leader>` stands for the leader. The command is an id of `bindings.json`, with arguments that its rows use.
+- **`unmap <contexts> <keys>`** takes the keys away.
+- **Order.** A later line wins. A `map` also removes, in its contexts, the rows its keys begin and the rows that begin them, so that no key waits.
+- **A bad line costs only itself.** The client lists, by line: an unknown context, key or command, a wrong argument, a printable key in a context that takes text, an `unmap` of nothing, a line that replaces an earlier one, and which keys a `map` hides.
+- **Nobody locks themselves out:** `<C-S-p>` (desktop) always opens the palette and cannot be mapped.
+- **Nothing in the file is run.** It names commands of the table and no program, path or text to type. Each command keeps its confirmation and its permission, and the rule on held keys (§3).
+
 ## 8. Conformance vectors
 
 ### 8.1 `keymap.cases.json`
@@ -1020,9 +1094,9 @@ The profile is a per-device preference, changeable in Ajustes → Teclado.
   "change": "Q7", "changes_for": ["web", "apple", "tui"] }
 ```
 
-- `expect.command` is a command id from `bindings.json`'s command list, `"refuse"` (consumed: the focused zone shakes and shows a margin notice), `"noop"` (consumed silently), `"pending"` (the sequence is an unfinished prefix; `expect.pending` is what the legend shows, e.g. `"3g"`), or `null` (not bound: the key passes through to the browser, app or vim engine).
+- `expect.command` is a command id from `bindings.json`'s command list, `"refuse"` (consumed: the focused zone shakes and shows a margin notice), `"noop"` (consumed silently), `"pending"` (the sequence is an unfinished prefix; `expect.pending` is what the legend shows, e.g. `"3g"`), or `null` (not bound: the key passes through to the browser, app or vim engine; in `panel`, and after a prefix outside the editor, it does nothing).
 - `expect.args` must match exactly when present.
-- `clients` limits a case to some clients (absent = all three). `state` sets context state before the keys.
+- `clients` limits a case to some clients (absent = web, Apple, TUI and desktop; never the admin panel). `desktop` is never in `changes_for`, a `change` without `changes_for` does not include it, and it skips `transitional: true` and every `notice`. `state` sets context state before the keys.
 - `change: "Q7"` marks behaviour this package introduces; `change: "parity"` marks a client catching up. On the clients in `changes_for` (all listed clients when absent) runners run `change` cases **report-only** until the WP that implements them lands; that WP makes them gating in the same PR. A pass is not a reason to drop the marker (a no-op case already passes); the marker goes once every client gates on the case.
 - `transitional: true` cases are deleted in the release after the transition.
 - Each client maps its own action names to command ids in one table in its runner (web `ShellAction`, Apple `ShellKeymap` actions, TUI handlers).

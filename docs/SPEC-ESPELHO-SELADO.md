@@ -206,7 +206,9 @@ Rules:
 > adds an optional `trusted_servers` layer on top of everything here: an org
 > admin pins a peer's `(url, public key)` once, book Admins may then link
 > with it without `LUMI_FEDERATION_OPERATORS`, a trust-level capability
-> ceiling clamps every link with that peer on top of the per-link ceiling,
+> ceiling clamps every link with that peer on top of the per-link ceiling
+> (with several organizations on the server, only the links of the books the
+> trust covers, there and when it is revoked: SPEC-ENTERPRISE §22.7),
 > `group@peer` subjects may appear in the control state, frames from a
 > follower carry the acting user so home checks per frame (finishing G3), key
 > rotation needs a signature by the pinned key (7-day overlap), and revoking a

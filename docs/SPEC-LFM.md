@@ -6,7 +6,7 @@
 - **LFM 1.2** (owner request 2026-12-01): note transclusion `![[nota#Título]]` / `![[nota#^id]]` gets a defined rendering, block ids `^id` become live (hidden, carried as `"id"`), and heading / block links navigate (§3.16). Everything else is unchanged; §9 lists what moved.
 - **LFM 1.3** (owner request 2026-12-03): task statuses and compound markers (§3.4, `docs/SPEC-PROJECTS.md` §2): `[/]`, `[-]`, `[>]`, `[x!]`… are task items carrying `status` and `modifier`.
 - **LFM 1.4** (SPEC-QUADRO-VIVO §10.1, QV0, 2026-12-10): the `comment` callout kind (a thread is a flat run of `> [!comment]` callouts, folded `[!comment]-` = resolved) and the block id ending a callout's **title line** (§3.6, §3.16).
-- Conformance data: `lumi-spec` repo, `vectors/lfm/` (413 vectors in 22 suites, plus `render-tree.schema.json` and `vectors.schema.json`), `vectors/transclusion/` (fragment extraction, slugs, the depth / cycle / limit walk) and `vectors/taskstatus/` (the status registry and the checkbox rule).
+- Conformance data: `lumi-spec` repo, `vectors/lfm/` (434 vectors in 22 suites, plus `render-tree.schema.json` and `vectors.schema.json`), `vectors/transclusion/` (fragment extraction, slugs, the depth / cycle / limit walk) and `vectors/taskstatus/` (the status registry and the checkbox rule).
 - Out of scope: Live Preview decorations (they follow this spec's syntax rules but render in the editor), the Kanban and JSON Canvas note views (`SPEC-PARTE2.md` §5–6), and the programmable layer itself (wave 4). Section 4 only reserves its syntax.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -19,7 +19,7 @@ LFM 1.4 = **CommonMark 0.31.2** + the **GFM** extensions (tables, task list item
 
 | Extension | Section | Notes |
 |---|---|---|
-| YAML frontmatter | §2.2 | Split off before rendering. The server's rule wins. |
+| YAML frontmatter | §2.2 | Split off before rendering, by the rule for note files (SPEC.md, "Note files"). |
 | Soft line breaks render as line breaks | §3.1 | Q8. Same as Obsidian, unlike GitHub. |
 | Callouts `> [!kind]±`: 12 kinds (1.4: `comment`) + 16 aliases, foldable | §3.6 | |
 | Task list items, incl. the empty task, task statuses and compound markers | §3.4 | Statuses are Obsidian Tasks custom statuses (1.3); compound markers `[x!]` are a lumi extension. |
@@ -52,10 +52,10 @@ The render tree never contains `\r` or a BOM. Code block text keeps tabs and inn
 
 ### 2.2 Frontmatter split
 
-Renderers receive the note **body**: the server (`internal/storage/fs/frontmatter.go`) splits the file and clients split local files with the same rule. The vectors give the whole file, so each adapter applies its client's split function first.
+Renderers receive the note **body**. The server and the clients split the file by one rule, SPEC.md, "Note files" (NF1–NF6), which is normative; this is its summary. The split comes before §2.1, on the file as it is, past a BOM. The vectors give the whole file, so each adapter applies its client's split function first.
 
-- The file has frontmatter iff its first line (after §2.1) is exactly `---`.
-- The closing fence is the next line that is exactly `---`. `...` does **not** close it (the server rejects such a file as unclosed).
+- The file has frontmatter iff its first line is `---` and a closing fence follows. Spaces and tabs after the dashes are allowed.
+- The closing fence is the next line that is `---`, spaces and tabs after it allowed. `...` does **not** close it. lumi writes a bare `---` only.
 - An empty block (`---` immediately followed by `---`) is valid frontmatter with empty YAML.
 - Unclosed frontmatter is not frontmatter: the whole file is body (it then renders as a thematic break plus text).
 - A blank line before the first `---` means no frontmatter.
@@ -95,11 +95,11 @@ CommonMark lists. The tree records `ordered`, `start` (ordered only), and `tight
 
 ### 3.4 Task list items
 
-- A list item whose content starts with a **marker** followed by a space, a tab or the end of the line is a task. A marker (1.3) is `[` + a status character + an optional modifier + `]`: the status is any one character except a line break, `[` or `]` (` `, `x`, `X`, `/`, `-`, `>`, `!`, `?`, `i`…); the modifier is `!`, `?` or `*` and may follow any status, the space included (`[x!]`, `[ ?]`, `[/*]`).
+- A list item whose content starts with a **marker** followed by a space, a tab or the end of the line is a task. A marker (1.3) is `[` + a status character + an optional modifier + `]`: the status is any one character of the Basic Multilingual Plane (U+0000–U+FFFF, one UTF-16 code unit; SPEC-PROJECTS §2.2) except a line break, `[` or `]` (` `, `x`, `X`, `/`, `-`, `>`, `!`, `?`, `i`…); the modifier is `!`, `?` or `*` and may follow any status, the space included (`[x!]`, `[ ?]`, `[/*]`).
 - The tree is pinned to the **default status registry** (`docs/SPEC-PROJECTS.md` §2.1): `checked` is true for DONE and CANCELLED statuses (`x`, `X`, `-`) and false for the others; NON_TASK markers (`*`, `"`, `i`, `b`, `I`, `p`, `c`, `l`) have **no** `checked`. `status` (the character) is present unless the marker is a plain `[ ]`, `[x]` or `[X]`; `modifier` is present when written. Unknown characters are open tasks (`checked: false`, `status: "z"`). A book with its own registry changes only `checked` (renderers use the book's types); the structure does not depend on it.
 - Renderers draw the status icon in its tone (theme tokens), a small modifier badge, CANCELLED dimmed and struck, and NON_TASK markers as callout-like bullets without a checkbox. The only form control stays a disabled checkbox (or the icon); interactivity is added by the view.
 - **The empty task** `- [ ]` (nothing after the marker) is a task with no content. This matches Obsidian and the positional `taskMarkers()`/`MarkdownTasks` helpers, which already count it. (Today the web renderer shows `[ ]` as text while the toggle helper counts it, so a click toggles the wrong task. See §8.)
-- `- [ ]foo`, `- [  ] a`, `- [abc] a` and `- [x#] a` are **not** tasks. In 1.0–1.2 `- [-] a` and `- [/] a` were not tasks either (custom Obsidian Tasks statuses were not part of the profile); 1.3 made every one-character status a task (§9).
+- `- [ ]foo`, `- [  ] a`, `- [abc] a`, `- [x#] a` and `- [🚀] a` (outside the BMP) are **not** tasks. In 1.0–1.2 `- [-] a` and `- [/] a` were not tasks either (custom Obsidian Tasks statuses were not part of the profile); 1.3 made every one-character status a task (§9).
 - Toggling stays a single-character ranged edit (`CRDT-CLIENT-PROTOCOL.md`). Positional task identity is a view-local detail; ops address tasks by `^id` or line hash (`SPEC-OPS.md`, wave 2).
 
 ### 3.5 Mark
@@ -151,7 +151,7 @@ LFM is not an HTML carrier. The portable subset is:
 - inline `<kbd>…</kbd>` → `{"t":"kbd","v"}`;
 - inline `<br>` → `br`;
 - other inline tags are **unwrapped**: their text stays, the tag does not (the tree has no node for them; the web MAY keep harmless formatting like `<sub>` after DOMPurify);
-- the content of `<script>`, `<style>` and other forbidden elements is dropped, inline and block;
+- the content of `<script>`, `<style>` and other forbidden elements is dropped, inline and block. Inline, this needs the closing tag in the same block: without it only the tag is dropped and the text after it stays (`a <script>b` → `a b`), so that nothing the person typed disappears. A line that **starts** with `<script>` or `<style>` opens a CommonMark HTML block, which without a closing tag runs to the end of its container and renders nothing;
 - HTML blocks render nothing in the tree when they sanitise to nothing (`<script>`, comments). Other HTML blocks are renderer-defined (`{"t":"html"}`, opaque) and are not used by the vectors.
 
 Every renderer MUST keep the security invariant of `markdown.ts`: note content never produces executable or interactive markup. The only form control is a disabled task checkbox; interactivity is added by the view.
@@ -173,9 +173,12 @@ Every renderer MUST keep the security invariant of `markdown.ts`: note content n
 ### 3.12 Footnotes
 
 - A definition is a line starting at column 0 with `[^id]:` followed by at least one space or tab and the text, outside fenced code. The definition is one line. An indented line after it is **not** a continuation (it is whatever CommonMark makes of it once the definition line is removed).
+- **Removed, not blanked:** the lines before and after a definition become neighbours. `x[^1]`, `[^1]: n`, `y` on three lines is one paragraph with a line break, and a definition between two items does not make a list loose.
+- **Only at column 0.** Anywhere else (indented, in a quote, in a list item), or without the space after the colon, `[^id]: text` is text. It is never a CommonMark link reference definition either, which would hide it: a label that starts with `^` does not define a link. Its `[^id]` is a reference like any other when a definition of that id exists.
 - `id` is any run of characters other than `]` and whitespace (non-BMP allowed).
 - A reference `[^id]` with a definition renders as `{"t":"fnref","id","n"}`. A reference without a definition is literal text. A definition without a reference is dropped. The first definition of an id wins.
-- Numbering (`n`) follows the **first reference** in document order. Every reference to the same id gets the same number.
+- Numbering (`n`) follows the **first reference** in document order. Every reference to the same id gets the same number. Only what renders as a reference counts: `[^id]` in a code span, in a fence or escaped does not.
+- **References inside definitions** count too, after those of the body: the used definitions are read in the order of their numbers, and each new id takes the next one. So a definition that only another used definition mentions is used, and a definition nobody reaches from the body is dropped with the references in it.
 - All used definitions render once, at the end, as `{"t":"footnotes","items":[{"id","n","c"}]}`, with the definition text parsed as inline markdown.
 
 ### 3.13 Links and hrefs
@@ -199,7 +202,7 @@ Owner decision 2026-12-01. Images, video, audio, PDF, YouTube/Vimeo and note emb
 ```
 
 **Fields.**
-- `![[inner]]`: `inner` splits at every `|` not preceded by `\`. A `\|` never splits and reads as `|` in the alias (inside a GFM table cell the table's own `\|` unescape runs first, so the Obsidian table idiom `![[a.png\|400]]` is a size). The first field is the target (`target#heading`); the others are candidate fields.
+- `![[inner]]`: `inner` splits at every `|` whose preceding character is not `\`. Backslashes are not counted: `\\|` does not split either. A `\|` never splits and reads as `|` in the alias (inside a GFM table cell the table's own `\|` unescape runs first, so the Obsidian table idiom `![[a.png\|400]]` is a size). The first field is the target (`target#heading`); the others are candidate fields.
 - `![text](dest)`: the **written** description `text` (before CommonMark escapes are decoded) splits the same way. The first field starts the alt; the others are candidate fields. A destination, a title and plain links (`[[…]]` without `!`, `[x](y)`) never take parameters.
 
 **The parameter run.** Walk the candidate fields from the **last** one backwards. Each field, trimmed of spaces and tabs, is a parameter if it is a *size* and no size was taken yet, or an *alignment* and no alignment was taken yet. The walk stops at the first field that is neither (or a second size / second alignment). The fields before the run are the alias (`![[…]]`) or the rest of the alt (`![…](…)`), joined back with `|`, exactly as 1.0 read them. So the order inside the run is free (`|center|400` = `|400|center`), a field that only looks like a size in the middle (`![[a.png|400|praia]]`) stays text, and a note that only used plain aliases renders exactly as in 1.0.
@@ -242,7 +245,7 @@ Rendering does not depend on padding; this section pins what the table **editors
 - **Source kept byte for byte**: cell text (escaped `\|`, code spans, markup) is never rewritten; only padding, pipes and delimiter dashes move.
 - **What formats.** Tab / Shift-Tab / Enter moves, `table.format` and every row/column/sort operation output the canonical table. `table.align` rewrites **only** that column's delimiter cell (same length, at least 3) and re-pads nothing.
 - **Sort.** Stable; header stays; empty cells last in both orders. Two cells that both read as numbers compare numerically, otherwise pt-BR collation (case- and accent-insensitive, digit runs numeric). A cell is a number when its trimmed source matches, in this order: `^[+-]?\d{1,3}(\.\d{3})+(,\d+)?$` (pt-BR thousands: `1.500` = 1500), `^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$` (English thousands), `^[+-]?\d+(,\d+)?$` (`3,14`), `^[+-]?\d*\.\d+$|^[+-]?\d+$` (`3.14`). No currency, `%` or markup stripping.
-- **Rows** end at a blank line or a line without a pipe; such a line is not a table row.
+- **Rows** end at a blank line or a line without a pipe; such a line is not a table row **for the editors**: they neither format nor move it. Rendering follows GFM, where a table ends at a blank line or at the start of another block, so a line without a pipe right after a row still renders as a row, with its text in the first cell.
 - **Edits.** Writing the canonical table is still minimal ranged edits (CRDT protocol §3.2): lines that come out equal are not touched, and inside a changed line only the changed cells or padding runs are.
 
 ### 3.16 Note transclusion, block ids and heading links (1.2)
@@ -270,6 +273,8 @@ Owner request 2026-12-01: *"quero que seja possível de fácil linkar títulos e
 2. else the list `item`, when the paragraph is the item's first block;
 3. else the `quote` / `callout`, when the paragraph is its last block;
 4. else the `para`.
+
+**Embeds.** A marker at the end of the line of a block embed (`![[nota]] ^id`, `![x](a.png) ^id`) is a marker of that paragraph: it is hidden, does not stop the lifting to a block, and the client keeps the id, so that `[[nota#^id]]` reaches the embed. The tree does not show it: `embed` has no field for a block id (decided 2026-12-22; on a YouTube or Vimeo embed, `id` is the video). An embed is not in the list of rule 1, so a marker alone in the paragraph after one stays text; no vector pins that case.
 
 Headings never take an id (`## H ^h` keeps its text; headings are linked by their text). A marker that is not the last token (`a ^x b`), has no space before it (`a^x`) or has other characters (`^x_y`) is text. This retires the `^id` row of §4: rendering hides markers, and they are still never inserted by rendering or indexing (§4 rules); only an explicit user command writes one (SPEC-PARTE2 §14).
 
@@ -406,7 +411,7 @@ Writing rules that keep this true (all clients, AI and CLI included):
 
 - Location: `lumi-spec` repo, `vectors/lfm/<suite>.json`, consumed as the `spec/` submodule (Q1). The umbrella copy at `spec/` is the same repo.
 - File format (`vectors.schema.json`): `{lfm: "1.0"|"1.1"|"1.2", suite, title, div?, cases: [{id, desc, md, tree, div?}]}`. `md` is the whole file text (§2). `tree` is the pinned render tree. `div` is **informative**: how a client renders the case today when it differs. It never changes what passes.
-- Suites (413 cases): `breaks` 22, `callouts` 48, `tasks` 20, `mark` 14, `footnotes` 13, `tables` 10, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 8, `inline` 28, `blocks` 16, `embeds` 10, `embeds-size` 49 (1.1), `refs` 24 (1.2), `task-status` 27 (1.3), `unicode` 12, `normalise` 11, `frontmatter` 8, `edge` 14, `comments` 10 (1.4). A file whose `lfm` is `1.1`, `1.2`, `1.3` or `1.4` holds cases that need that version (`embeds`, `embeds-size`; `refs`; `task-status`; `comments`).
+- Suites (434 cases): `breaks` 22, `callouts` 48, `tasks` 20, `mark` 14, `footnotes` 24, `tables` 12, `wikilinks` 21, `tags` 18, `headings` 10, `code` 20, `reserved` 8, `inline` 29, `blocks` 16, `embeds` 10, `embeds-size` 51 (1.1), `refs` 26 (1.2), `task-status` 28 (1.3), `unicode` 12, `normalise` 11, `frontmatter` 10, `edge` 14, `comments` 10 (1.4). A file whose `lfm` is `1.1`, `1.2`, `1.3` or `1.4` holds cases that need that version (`embeds`, `embeds-size`; `refs`; `task-status`; `comments`).
 - Transclusion (`vectors/transclusion/`): `fragment.cases.json` (43), `slug.cases.json` (14), `expand.cases.json` (6 walks over `fixtures/book/`). Every client implements `fragment(body, subpath)` and `slug(text)` and makes its renderer take the walk's decisions.
 - The trees were bootstrapped from the web renderer's output, reviewed case by case against this spec, and hand-pinned wherever the spec decides differently (29 cases today; see §8).
 
@@ -461,7 +466,7 @@ Found by running the web renderer on every vector, by running glamour 0.10 with 
 | 21 | `$…$` math | none (literal) | yes, but pairs any two `$` on a line: `$5 e $10` → math | none | Obsidian/pandoc rule (`inl-math*`) |
 | 22 | YouTube image line inside a fence | **rewritten to an `<iframe>` string inside the code** (liftMediaEmbeds runs before lexing) | code | code | code (`emb-youtube-in-fence`) |
 | 23 | Leading BOM | kept: `# Title` becomes a paragraph, frontmatter missed | by inspection: cmark strips it for the body, `Frontmatter.split` misses frontmatter | printed (executed) | stripped (`norm-bom-*`) |
-| 24 | Frontmatter closer `...` | accepted (`hover-preview.ts`) | accepted (`HoverPreview.swift`) | — | not a closer, server rule (`fm-dots`) |
+| 24 | Frontmatter closer `...` | accepted (`hover-preview.ts`) | accepted (`HoverPreview.swift`) | — | not a closer (`fm-dots`) |
 | 25 | Empty frontmatter `---\n---` | not recognised | not recognised (`Frontmatter.split`) | — | recognised, server rule (`fm-empty`) |
 | 26 | Inline `<script>x</script>` | dropped | tags dropped, **text `x` shown** | — | dropped (`inl-script-inline`) |
 | 27 | Image alt with markup | raw markdown (`*a* b`) | plain text | — | plain text (`edge-image-alt-formatting`) |
@@ -471,7 +476,7 @@ Found by running the web renderer on every vector, by running glamour 0.10 with 
 ### Follow-ups by client (not in this WP)
 
 - **Web:** render wikilinks/embeds in `markdown.ts` (route through `link-open.ts`); strip the BOM in `renderBlocks`; make the empty task a task (and keep `taskMarkers()` in step); tag boundary, leading digit, no tags in links; `==` closer; run `liftMediaEmbeds` on lexer tokens instead of raw lines; `$` math (lazy, like mermaid); image alt plain text; frontmatter helper = server rule. Each fix deletes its XFAIL entry.
-- **Apple:** soft break → line break in `MarkdownAttributedBuilder` and `InlineRenderer`; wikilink heading kept, escape honoured, image-extension embeds; `$` delimiter rule; tag boundary `(`; inline raw HTML content dropped; lowercase lang; frontmatter split = server rule; then add the LumiKit adapter test.
+- **Apple:** soft break → line break in `MarkdownAttributedBuilder` and `InlineRenderer`; wikilink heading kept, escape honoured, image-extension embeds; `$` delimiter rule; tag boundary `(`; inline raw HTML content dropped; lowercase lang; frontmatter split = §2.2; then add the LumiKit adapter test.
 - **TUI:** move from "segments + glamour" to a goldmark AST pass that produces the tree first and renders it second (mark, tags, wikilinks, nested callouts, footnote numbering, breaks preserved), then add the adapter test; disable goldmark's DefinitionList.
 
 ---
@@ -479,6 +484,7 @@ Found by running the web renderer on every vector, by running glamour 0.10 with 
 ## 9. Versioning
 
 - This is LFM **1.4**. Additive changes (a new reserved form becoming live, a new callout alias) bump the minor version and add vectors; changing a pinned behaviour bumps the major version and needs owner approval.
+- **Clarified in 1.4** (2026-12-22, no pinned vector changes): BMP status characters (§3.4), an unclosed inline `<script>` (§3.9), footnotes away from column 0, removed definition lines and references inside definitions (§3.12), `\\|` in embed fields (§3.14), where a rendered table ends (§3.15), the block id of an embed (§3.16).
 - Notes do not declare a version. If one is ever needed, frontmatter `lfm: <version>` is reserved for it.
 - **1.1** (2026-12-01, owner decision): embed size and alignment (§3.14); `video`, `audio` and `pdf` embed kinds (§3.7, §3.11). Two 1.0 pins moved with the owner's approval, both of which 1.0 had left open on purpose ("renderers MAY specialise by extension"): `![doc](file.pdf)` is now `kind: "pdf"` (vector `emb-pdf`), and `![[x.mp4]]` / `![[x.mp3]]` / `![[x.pdf]]` are media embeds instead of note transclusions. A 1.0 note renders the same in 1.1 unless it ends an embed's alias/alt with a field that is a valid size or alignment, or embeds one of those file types. The suite files that need 1.1 declare `"lfm": "1.1"`.
 - **1.2** (2026-12-01, owner request): note transclusion rendering, block ids and heading / block links (§3.16). One reserved form went live: `^id` at the end of a block is hidden and carried as `"id"` (the three `res-anchor-*` vectors moved from `reserved.json` to `refs.json` with their 1.2 trees). Same-note targets (`[[#h]]`, `![[#h]]`) are wikilinks / note embeds with an empty `target`. A 1.1 note renders the same in 1.2 unless a line ends with ` ^id`.

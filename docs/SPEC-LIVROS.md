@@ -85,10 +85,52 @@ books:
 
 - **Bytes iguais.** Ordem das chaves fixa (a acima), livros ordenados por `sort` e depois por `id`, timestamps em UTC com segundos e `Z`, `null` literal, strings com aspas duplas, LF, uma linha final. Apple e TUI testam contra o mesmo fixture `fixtures/books.v1.yaml`, que fica no monorepo e é copiado para cada submódulo (§6).
 - **Arquivo novo, não `vaults.yaml` v2.** Os leitores atuais de `vaults.yaml` (TUI `parseVaultsYAML` e Apple `readFromDisk`) jogam fora campos que não conhecem e regravam o arquivo. Um cliente antigo apagaria `vault_id`, `kind` e `sort` em silêncio. Com um arquivo novo, cliente antigo e novo convivem sem se estragar.
+- **Chaves desconhecidas ficam.** Quem grava `books.yaml`, `accounts.yaml` (§8.3) ou `settings.yaml` (SPEC-SETTINGS §6) grava de volta toda chave que não conhece, do arquivo e de cada linha (também dentro de `disclosure`). Elas vêm depois das conhecidas do mesmo nível, na ordem em que estavam; comentários não ficam. O que vale é a chave que está no disco na hora de gravar, não a lida antes. Se não der para guardá-las, o arquivo fica só para leitura. Exceção: as de um `accounts.yaml` v1 ou v2, que guardava segredos, não passam para o v3.
+- **Sem lista de livros, o arquivo está danificado.** O lumi sempre grava `books:`, mesmo vazio (`books: []`). Um `books.yaml` em branco ou sem essa chave foi cortado no meio de uma escrita: o cliente avisa, não grava nada nele e o deixa como está, porque ainda pode ser recuperado e os outros programas perderiam os livros. A pessoa o restaura, ou o apaga para começar uma lista nova. Um arquivo **ausente** é uma lista vazia. Um de `version` mais nova é só leitura, não danificado.
+- *Estado destas duas regras (22/12/2026):* terminal, na próxima versão; lumi desktop, no código; app da Apple, falta (`BooksFile.decode` ignora as chaves desconhecidas e lê um arquivo sem `books:` como lista vazia).
 - **No web** o registro tem o mesmo formato em JSON, na store `books` do IndexedDB, sem `path`, e só aceita `kind: bound`. A web não tem livro local nesta versão.
 - **No Apple** os bookmarks de segurança das pastas (`bookmarkData`) ficam num side-store SwiftData `BookBookmark {book_id, bookmark}`. `VaultRecord` deixa de ser a lista canônica. No iOS e no visionOS, `books.yaml` fica no container do app, com o mesmo formato.
 - **Nome:** num livro ligado, `name` é um cache do nome no servidor, atualizado por `vault.updated`. Renomear é `PATCH /api/vaults/:vault` e exige `vault.manage`. Não existe apelido local.
 - **Livro ativo:** Apple em `UserDefaults['lumi.activeBookID']`, web em `localStorage['lumi.activeBook']` (não é segredo), TUI no campo `active` do arquivo. Se faltar ou apontar para um livro removido, abre o livro com o menor `sort` (porvia 0033 §2).
+
+#### 2.3.1 Um programa só cuida de uma pasta espelho
+
+Dois programas que espelham a mesma pasta leem as gravações um do outro como edições da pessoa. Por isso cada pasta espelho tem um só responsável (*keeper*), escrito em dois lugares: uma marca na pasta e um campo em `books.yaml`.
+
+**A marca** é `<livro>/.lumi/mirror.json` (0600, sem segredos):
+
+```json
+{"v":1,"keeper":"desktop","device":"<uuid>","link":"<uuid>","vault":"<vault_id>","since":"2026-12-22T22:40:00Z"}
+```
+
+| Campo | O que é |
+|---|---|
+| `keeper` | O programa responsável, com os nomes do §8.4: `apple`, `tui` ou `desktop`. |
+| `device` | Id aleatório desta instalação do programa. Nunca o nome do computador ou da pessoa. |
+| `link` | Id aleatório, novo a cada vez que uma pasta é ligada. |
+| `vault` | O `vault_id` do livro no servidor. |
+| `since` | Quando a pasta foi ligada, em UTC. Só informa. |
+
+- O responsável guarda `device`, `link` e o caminho da pasta também nos seus próprios dados, fora do livro. **A marca é dele** só quando `keeper`, `device`, `link` e `vault` são os que ele guardou **e** a pasta é aquela, com os links simbólicos resolvidos.
+- **Criar nunca substitui.** A marca é criada inteira e só se ainda não existe nenhuma, numa operação que falha se outra apareceu no meio. A marca vem antes da linha em `books.yaml`.
+- **O responsável a confere** antes de ligar, ao abrir e antes de cada passada. Se ela falta, não é dele ou não pode ser lida, a passada não acontece: nada é enviado, gravado ou apagado, e a pessoa é avisada. Uma marca ilegível ou de `v` mais nova conta como a de outro programa.
+- **Desligar a pasta** tira a linha e depois a marca, se ainda é a dele. Os arquivos ficam.
+
+**O campo.** Uma linha `bound` de `books.yaml` pode ter `keeper`, com os mesmos nomes. É a última chave da linha e só é escrita quando existe.
+
+- **Um cliente pula as linhas de outro responsável**, também de um nome que não conhece: não espelha, não grava na pasta, não muda nem remove a linha. Ele mantém a linha e o campo quando grava o arquivo. A linha continua a contar para o §2.4.
+- **Sem marca e sem `keeper`**, uma linha `bound` com `path` é do terminal ou do app da Apple. O que os dois fazem entre si hoje não muda.
+- **Se a marca e a linha discordam**, vale a marca: um cliente antigo pode ter apagado o campo.
+
+**O lumi desktop recusa** ligar uma pasta que já é de outro responsável, uma que fica **dentro** dela e uma que a **contém**. Ele olha as linhas de `books.yaml` e as marcas, na pasta, nas de cima e nas de dentro, com os links simbólicos resolvidos.
+
+**Pasta copiada.** A marca vai junto na cópia, por exemplo num backup, num pendrive ou pelo Syncthing. Em outro computador, `device` e `link` não são os guardados. No mesmo computador os ids são iguais, mas a pasta é outra. Nos dois casos a marca não vale para a cópia: ninguém a espelha e nada sai dela. Para ligá-la, a pessoa decide, como abaixo. Uma pasta movida é tratada do mesmo jeito.
+
+**Marca abandonada**, de um programa removido ou que perdeu os seus dados: **a pessoa decide, nunca a idade**. Nenhum programa a apaga sozinho, por mais antigo que seja `since`. Ele mostra quem é o responsável e desde quando, avisa que o outro programa pode ainda estar em uso e pergunta. Depois do sim, confere que a marca ainda é a que mostrou, a remove e cria a sua como numa pasta nova.
+
+**`.lumi/` nunca é sincronizada pelo lumi.** O terminal, o app da Apple e o lumi desktop pulam as pastas cujo nome começa com `.`, ao espelhar e ao enviar uma pasta para o servidor, e o servidor recusa um caminho com uma parte assim. Então a marca não chega a outro computador pelo lumi, só por uma cópia ou por outro programa de sincronização.
+
+*Estado (22/12/2026).* **Falta no terminal e no app da Apple:** pular as linhas de outro `keeper`, e conferir a marca antes de ligar uma pasta. O app da Apple ainda precisa manter as chaves que não conhece (§2.3), ou apaga o campo. Até os dois terem isso numa versão publicada, **o lumi desktop não grava nenhuma linha `bound` com `path`**, com ou sem `keeper`.
 
 ### 2.4 Regra de deduplicação (cópias federadas)
 
@@ -130,7 +172,7 @@ Accept: text/event-stream
 
 ```
 event: hello
-data: {"protocol":1,"server_time":"2026-11-22T12:00:00Z","user_id":"…","vaults":[{"vault_id":"…","seq":42,"role":"Editor","can_edit":true}]}
+data: {"protocol":1,"server_time":"2026-11-22T12:00:00Z","user_id":"…","vaults":[{"vault_id":"…","seq":42,"role":"Editor","can_edit":true}],"restore_gen":1767225600000}
 
 event: vault.head
 data: {"vault_id":"…","seq":43}
@@ -155,16 +197,28 @@ data: {"after_ms":0}
 
 | Evento | Quando | O cliente faz |
 |---|---|---|
-| `hello` | Primeiro evento de toda conexão. Lista todos os vaults que a conta pode ler. | Reconcilia: livros novos (§2.4), papéis e `changes` de cada livro com `seq > cursor`. Um livro ligado a esta conta que não aparece = `revoked`. |
+| `hello` | Primeiro evento de toda conexão. Lista todos os vaults que a conta pode ler. | Reconcilia: livros novos (§2.4), papéis e `changes` de cada livro com `seq > cursor`. Um livro ligado a esta conta que não aparece = `revoked`, só quando `restore_gen` é o mesmo de antes (abaixo). |
 | `vault.head` | Qualquer mudança em notas (criar, editar conteúdo, mover, renomear, apagar, copiar para dentro), venha de onde vier: cliente, fs-watcher ou federação. Também o envio ou a remoção de um anexo pela API (`PUT`/`DELETE …/files/*`). | Se `seq > cursor`, chama `GET …/changes?after=cursor`. |
 | `vault.access` | A conta ganhou acesso (convite aceito em outro aparelho, cópia recebida, transferência) ou o papel mudou. | Cria o livro, ou atualiza `can_edit` e o estado "Somente leitura". |
 | `vault.updated` | Mudou nome, dono, lista de federações ou status de federação (`severed`). | Refaz `GET /api/vaults/:vault`. |
 | `comment.added` | Um comentário foi escrito numa nota que a conta pode ler (`{vault_id, note_id, comment_id, re?, author_id, origin, mentions, created_at}`; só ids, nunca o texto). Acrescentado por SPEC-QUADRO-VIVO §10.3. | Atualiza o contador de "Conversas" no Início; lê a nota para ver o texto. Não sobe `seq`. |
-| `notice` | Aviso para a conta, sem mudança de acesso (`{reason, …}`; só ids). Hoje: `reason:"group_self_join"` com `group_id` e `actor`, para os donos de um grupo em que um admin da organização entrou (SPEC-ENTERPRISE §4.3). Acrescentado no E1. | Mostra o aviso. Não sobe `seq`; sem replay, quem está offline não recebe. |
+| `notice` | Aviso para a conta (`{reason, …}`; só ids e o slug do provedor). Ele só explica: a mudança de acesso, se houver, chega por `vault.access` ou `vault.revoked`. Os `reason` que o servidor envia:<br>`group_self_join` (`group_id`, `actor`): para os donos de um grupo em que um admin da organização entrou (SPEC-ENTERPRISE §4.3).<br>`book_group_change` (`vault_id`, `actor`): para quem deixou de administrar um livro porque o tipo ou o grupo dono dele mudou (SPEC-ENTERPRISE §4.3). Quem continua Admin recebe `vault.access` com o mesmo `reason`.<br>`admin_member_add`, `admin_member_role`, `admin_member_remove` (`vault_id`, `actor`): para a pessoa que um admin do servidor pôs num livro, mudou de papel ou tirou dele (SPEC-ADMIN §2.11). Os Admins do livro recebem `vault.access` com o mesmo `reason`.<br>`identity_prelink` (`provider`): para a pessoa cuja conta um admin do servidor ligou a uma identidade de um provedor; a ligação só vale depois que ela confirma (SPEC-ENTERPRISE §7.4). | Mostra o aviso. Um `reason` desconhecido é ignorado em silêncio: sem aviso genérico, sem erro e sem fechar o stream, porque um servidor mais novo pode enviar outros. Não sobe `seq`; sem replay, quem está offline não recebe. |
 | `vault.revoked` | `reason`: `removed` (saiu dos membros), `deleted`, `severed_unreadable` (o seguidor perdeu a réplica). | Fecha o editor, marca o livro e oferece **[Remover da lista]**. Uma pasta espelho, se houver, fica. |
 | `session.ended` | Sessão revogada, expirada ou usuário apagado (LGPD). O stream é fechado logo depois. | Conta → "Precisa entrar". Não reconecta. |
 | `reconnect` | Desligamento do servidor ou fim do tempo máximo de vida (30 min). | Reconecta depois de `after_ms` mais jitter. |
 | `: ping` | A cada 25 s. | Sem bytes por 60 s = conexão morta → reconecta. |
+
+`restore_gen` é opcional: não existe num servidor que nunca foi restaurado.
+
+**Servidor restaurado de um backup** (*ainda não publicado, no servidor nem em nenhum cliente*). Depois de `lumi-server restored --confirm`, o `hello` e as respostas de `/changes` (também a 410) trazem `restore_gen`, um número que muda a cada restauração. O cliente guarda, por conta, o último que terminou de tratar. Quando o número é outro, vale o protocolo CRDT §12.6.1:
+
+- um livro que não aparece no `hello`, ou uma nota que não aparece na lista e que nenhuma entrada explica, **não** é tratado como revogado ou apagado. Fica no aparelho, legível, marcado "Só neste aparelho" / "Only on this device", com **[Enviar de novo]** / **[Send again]** e **[Apagar deste aparelho]** / **[Delete from this device]**;
+- `vault.revoked`, `session.ended` e as entradas de `deleted` mais novas que a última mudança vista da nota continuam valendo como sempre;
+- a conta mostra uma vez: "O servidor voltou a um backup. O que só existe neste aparelho foi guardado." / "The server went back to a backup. What exists only on this device was kept."
+
+**Servidor sem `restore_gen`.** Um `seq` de livro abaixo do cursor do próprio cliente também prova que o servidor voltou no tempo, só para aquele livro. Valem os mesmos passos, mas uma nota que falta só fica legível, e só é oferecida para enviar de novo, quando a última mudança vista dela está acima do `seq` do servidor (CRDT §12.6.1).
+
+**Sem nenhuma dessas provas**, uma nota que falta sem uma entrada que a explique fica no aparelho, mas **retida**: não pode ser lida e só entra numa contagem, sem título, até o servidor listá-la ou dizer o motivo. Só uma entrada mais nova que a última mudança vista daquela nota a explica (também *ainda não publicado*, em nenhum cliente).
 
 Os eventos levam **só ids, `seq` e papel**. Nenhum título, caminho ou id de nota passa pelo feed, para minimizar dados em logs de proxy. O que mudou se busca por REST, com o mesmo controle de acesso de sempre.
 
@@ -204,7 +258,7 @@ CREATE INDEX note_tombstones_vault_seq_idx ON note_tombstones (vault_id, seq);
 |---|---|
 | `GET /api/info` (pública) | `{"name","version","protocol":1,"public_key","registration"}`. Reaproveita a chave de `server_keys` e substitui `/api/federation/identity` para os clientes. Usada para adicionar servidor e para detectar URLs duplicadas. |
 | `GET /api/vaults` | Cada vault ganha `head`, `role`, `can_edit` e `federation: {"role":"home"\|"follower"\|null,"home_url","status"}`. |
-| `GET /api/vaults/:vault/changes?after=N&limit=500` | `{"notes":[NoteSummary + "change_seq"],"deleted":[{"id","seq"}],"files":[{"kind":"file","path","op","sha256","size","seq"}],"head","more"}` em ordem de `seq`. `files` (anexos, SPEC.md "Files") entra no mesmo `limit`; o próximo cursor é o maior `seq` entre as três listas. `limit` máximo 1000, paginação por cursor, nunca `OFFSET`. Exige `note.read`. Se `N < tombstone_floor`, responde `410 {"error":"resync_required","head"}`. O cliente então lê `head` **antes**, lista tudo com `GET …/notes` e grava o cursor = esse `head`. As mudanças que caírem no meio voltam no próximo `changes`, e reaplicar é idempotente. `after=0` = tudo. |
+| `GET /api/vaults/:vault/changes?after=N&limit=500` | `{"notes":[NoteSummary + "change_seq"],"deleted":[{"id","seq"}],"files":[{"kind":"file","path","op","sha256","size","seq"}],"head","more"}` em ordem de `seq`, mais `restore_gen` num servidor restaurado (§3.3; ainda não publicado). `files` (anexos, SPEC.md "Files") entra no mesmo `limit`; o próximo cursor é o maior `seq` entre as três listas. `limit` máximo 1000, paginação por cursor, nunca `OFFSET`. Exige `note.read`. Se `N < tombstone_floor`, responde `410 {"error":"resync_required","head"}` (com `restore_gen`, se houver). O cliente então lê `head` **antes**, lista tudo com `GET …/notes` e grava o cursor = esse `head`. As mudanças que caírem no meio voltam no próximo `changes`, e reaplicar é idempotente. Uma nota que falta nessa lista não é tratada como apagada (§3.3). `after=0` = tudo. |
 | `DELETE /api/auth/sessions/current` | Já existe como logout. Passa a publicar `session.ended` no barramento interno. |
 
 ### 3.6 Lado do servidor: pacote `internal/feed`
@@ -393,7 +447,7 @@ Tudo segue a linguagem visual atual: monoespaçada, rótulos em minúsculas, `li
 
 1. **Um registro de contas só**, `~/.config/lumi/accounts.yaml` `version: 3`, lido e escrito pelo app e pelo TUI. Ele **não guarda segredo**. Entrar, sair, adicionar ou remover uma conta num cliente aparece no outro em menos de 1 s (o app observa o diretório; o TUI confere o arquivo a cada 1 s enquanto está aberto e em todo comando).
 2. **Uma sessão por cliente, não um token compartilhado.** O app guarda o seu token no Keychain (como hoje). O TUI guarda o seu em `~/.config/lumi/tokens.yaml` (0600). Quando um cliente vê no registro uma conta para a qual não tem sessão, ele pede ao outro um **link de aparelho** (§8.4): o cliente que tem sessão pede ao servidor um código de uso único, ligado a um desafio PKCE do cliente que pede, e o cliente que pede troca o código por uma **sessão nova, própria e revogável**. A senha é digitada uma vez só, em qualquer um dos dois.
-3. **Quem confirma.** Se quem tem a sessão é o TUI, ele atende o pedido do app sem perguntar. Se quem tem a sessão é o app, ele **sempre pergunta** ("O lumi no Terminal quer entrar como alice em lumi.work.com. [Permitir] [Não permitir]"). O motivo está em §8.2.
+3. **Quem confirma.** Se quem tem a sessão é o TUI, ele atende o pedido do app sem perguntar. Se quem tem a sessão é o app, ele **sempre pergunta** ("O lumi no Terminal quer entrar como alice em lumi.work.com. [Permitir] [Não permitir]"). O motivo está em §8.2. Pedido do **lumi desktop** é sempre uma pergunta à pessoa, também no TUI (§8.4).
 4. **Sair.** "Sair de @user" encerra só a sessão daquele cliente. "Sair de @user neste Mac" encerra a sessão dele **e todas as sessões ligadas a ela** no servidor (`POST /api/auth/logout` com `{"scope":"device"}`), e marca `signed_out_at` no registro para o outro cliente apagar o próprio token mesmo que as sessões não estejam ligadas. "Remover @user deste Mac" faz o mesmo que "Sair de @user neste Mac" e tira a linha do registro.
 5. **Rótulos de saída** (decisão do dono, 11/12/2026). A regra: sempre "Sair de <conta>", e o escopo só aparece quando vai além do próprio cliente. `<conta>` é `@user`; quando duas contas no aparelho têm o mesmo usuário, o host vem entre parênteses (`@vini (lumi.work.com)`).
 
@@ -442,6 +496,11 @@ accounts:
 - A chave YAML continua `server` (é o `server_url` do §2.2). Um TUI antigo que regravar o arquivo mantém a URL de cada conta. No máximo ele põe de volta um `token:`, que o próximo load v3 tira dali.
 - `username` em minúsculas, sem espaços. `server` normalizado (§2.1). Linhas duplicadas: fica a de `added_at` mais recente; empate, a última do arquivo.
 - `expires_at` é a última validade conhecida de qualquer cliente, só para a UI. `signed_out_at` diz "toda sessão deste Mac anterior a este instante está encerrada". Entrar de novo não apaga o campo: a sessão nova é mais recente que ele.
+- **Instantes e relógios adiantados.** O arquivo guarda segundos inteiros, e um relógio que esteve adiantado deixa carimbos no futuro. Por isso (app: feito; TUI: na próxima versão):
+  - Ao sair neste Mac, `signed_out_at` é o **mais tardio** de: agora, o `signed_out_at` anterior + 1 s, e o `signed_in_at` da sessão que sai.
+  - Ao entrar, `signed_in_at` é o mais tardio de: agora e o `signed_out_at` da linha + 1 s.
+- **Uma cópia antiga conta como remoção.** Um `accounts.yaml` v3 válido vale como está, mesmo que tenha voltado de um backup: a conta que falta nele foi removida, e cada cliente apaga a sua sessão (§8.5). Um arquivo ausente ou ilegível não encerra nenhuma sessão.
+- Chaves desconhecidas, do arquivo e de cada conta, são gravadas de volta (§2.3). Um `token:` nunca é: é uma chave conhecida que o v3 não grava.
 - O leitor é tolerante (comentários, CRLF, BOM, aspas simples, escalares sem aspas, `~`, frações de segundo, fuso). Um arquivo com `version` maior que 3 é só leitura.
 
 **Escrita concorrente.** Toda escrita é ler, mudar e gravar sob `flock(LOCK_EX)` no arquivo irmão `accounts.yaml.lock` (0600): trava, relê do disco, aplica a mudança, grava num temporário 0600 no mesmo diretório, faz `fsync`, `rename` e destrava. A leitura não trava, porque o `rename` é atômico. Nenhum dos dois usa `NSFileCoordinator` neste arquivo. No Windows, onde não há `flock`, o TUI usa um lockfile com `O_EXCL` e expiração de 10 s.
@@ -485,7 +544,7 @@ POST /api/auth/logout                  (autenticado)
 - O resgate cria a sessão nova e põe a emissora e a nova no mesmo `link_group`. `scope=device` apaga a sessão atual e todas as do grupo, sempre do mesmo usuário.
 - Limites: 10 emissões por minuto por usuário e 30 resgates por minuto por IP. Auditoria: `auth.device_link_issue`, `auth.device_link_redeem`, `auth.device_link_failed` e `auth.logout_device`, com o `label` e sem código ou token.
 
-**Canal local:** `~/.config/lumi/link/` (0700; arquivos 0600, escrita atômica). Os nomes de cliente são `apple` e `tui`.
+**Canal local:** `~/.config/lumi/link/` (0700; arquivos 0600, escrita atômica). Os nomes de cliente são `apple`, `tui` e `desktop` (lumi desktop, Linux e Windows). Um pedido com outro nome em `from` ou `to` fica sem resposta.
 
 | Arquivo | Quem escreve | Conteúdo |
 |---|---|---|
@@ -496,8 +555,17 @@ POST /api/auth/logout                  (autenticado)
 Fluxo:
 
 1. Quem pede gera um `verifier` com 32 bytes aleatórios, que **fica só na memória**, e grava o `req`.
-2. Quem tem a sessão vê o `req` (o app observa o diretório; o TUI confere ao abrir, a cada 1 s na tela interativa e depois de todo `lumi login`). Ele confere `v`, `to`, se a conta está no registro, o formato do `challenge` e a idade do pedido: até 5 min, ou mais se o `pid` de quem pediu ainda está vivo. Depois atende (TUI) ou pergunta (app), chama `POST /device-links` e grava o `resp`.
+2. Quem tem a sessão vê o `req` (o app observa o diretório; o TUI confere ao abrir, a cada 1 s na tela interativa e depois de todo `lumi login`). Ele confere `v`, `to`, se a conta está no registro, o formato do `challenge` e a idade do pedido: até 5 min, ou mais se o `pid` de quem pediu ainda está vivo. Depois atende (o TUI, a um pedido de `apple`) ou pergunta (todos os outros casos), chama `POST /device-links` e grava o `resp`.
 3. Quem pede lê o `resp`, resgata o código com o `verifier`, guarda o token no próprio armazenamento e apaga `req` e `resp`.
+
+**Pedido de `desktop`.** Nenhum programa o atende sozinho. Quem tem a sessão pergunta à pessoa e só chama `POST /device-links` depois do sim:
+
+- **O nome é só o que o programa diz de si.** Qualquer programa do usuário pode escrever o pedido e o `label`. A pergunta diz isso ("Outro programa neste computador, que se apresenta como “…”, pede para entrar como alice em lumi.work.com") e pede para permitir só se foi a própria pessoa quem pediu. O nome aparece numa linha, sem caracteres de controle ou de formatação, com no máximo 64 caracteres; vazio, vira `lumi desktop`.
+- **No TUI**, um aviso anuncia o pedido e a pergunta espera na tela de contas (`ga`), em teclas que ali não fazem outra coisa: o que a pessoa está digitando quando o pedido chega nunca o responde. Uma pergunta por vez. Ela some quando o pedido é retirado.
+- **O sim vale para o pedido mostrado.** Se ele mudou ou sumiu nesse meio-tempo, nada é emitido.
+- Sem sessão da conta, a resposta é `no_session`, sem pergunta. O não é `denied`.
+- **O lumi desktop** pergunta do mesmo jeito quando é ele quem tem a sessão, porque guarda o token no chaveiro do sistema (§8.2).
+- *Estado (22/12/2026):* o TUI responde a `desktop` a partir da próxima versão; até lá ignora o pedido, e o lumi desktop não o faz. O app da Apple só atende `tui`.
 
 Um código lido do disco por outro processo não serve para nada sem o verificador. Pedido negado vira `opt_out` de quem pediu e não se repete sozinho.
 
@@ -513,7 +581,7 @@ Um código lido do disco por outro processo não serve para nada sem o verificad
 | Entrar com senha | upsert da linha | sessão nova | vê a conta; se não tem sessão, pede link |
 | Ligar por link | upsert da linha | sessão nova no mesmo `link_group` | — |
 | Sair de @user | nada | revoga a própria sessão | continua conectado |
-| Sair de @user neste Mac | `signed_out_at = agora` | `logout {scope: device}` | apaga o próprio token se o seu `signed_in_at`, truncado ao segundo, não for posterior a `signed_out_at` (uma entrada no mesmo segundo perde), e chama `logout` por garantia |
+| Sair de @user neste Mac | `signed_out_at` = agora, ou mais tarde (§8.3) | `logout {scope: device}` | apaga o próprio token se o seu `signed_in_at`, truncado ao segundo, não for posterior a `signed_out_at` (uma entrada no mesmo segundo perde), e chama `logout` por garantia |
 | Remover @user deste Mac | linha removida | `logout {scope: device}` | linha sumiu → apaga o token e chama `logout` |
 | 401 / `session.ended` | nada | — | não muda |
 

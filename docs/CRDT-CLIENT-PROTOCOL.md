@@ -52,7 +52,7 @@ Keywords MUST / MUST NOT / SHOULD follow RFC 2119.
 |---|---|
 | Live endpoint | `GET /api/vaults/:vault/notes/:id/sync` upgraded to WebSocket. Auth is `?token=` (WS) and the server checks capability `note.edit` before the upgrade. Optional `?client_id=<uuid>` sets presence identity. |
 | Framing | y-protocols v1, binary frames only (text frames ignored). Max frame 1 MiB. Idle read deadline 60 s, reset by any frame or pong. Every 15 s the server pings, and on a socket with no other traffic it also sends an empty awareness update `[1,1,0]` (keeps y-websocket's 30 s silence rule satisfied; clients ignore it). Per-user socket cap 32 (`LUMI_WS_MAX_USER_CONNECTIONS`); past it the server closes with 1008 and clients retry after 30–60 s with a notice, never treating 1008 as final. |
-| Message types | `0` Sync (`0` Step1 sv, `1` Step2 update, `2` Update), `1` Awareness (opaque relay, no server register). The server's `3`=Auth and `4`=QueryAwareness differ from y-websocket's (`2`=Auth, `3`=QueryAwareness), see §10 S8. |
+| Message types | `0` Sync (`0` Step1 sv, `1` Step2 update, `2` Update), `1` Awareness (the state is relayed unread; the server keeps each client's last one and sends on only new ones, §4.5). The server's `3`=Auth and `4`=QueryAwareness differ from y-websocket's (`2`=Auth, `3`=QueryAwareness), see §10 S8. |
 | Server handshake | On join the server sends **SyncStep1(server sv)** first. On a client Step1 it replies **Step2(diff since client sv)**. The server treats client Step2 and Update the same way: apply, persist, fan out to the other subscribers (never echoed to the sender), schedule the disk mirror. |
 | Doc layout | One root `Y.Text` named **`content`** holds the whole markdown body. Frontmatter is NOT in the CRDT. Updates are lib0 **v1** encoding. |
 | Offsets | Y.Text indices are **UTF-16 code units** (JS string semantics). Native clients (Swift `String`, Go `string`) MUST convert. |
@@ -244,7 +244,8 @@ The server relays it opaquely (§1) and never persists it (§6).
   "user":   { "name": "Ana", "color": "#7aa2f7", "colorLight": "#7aa2f733",
               "self": "3f9a0c51d2e87b46", "client": "apple" },
   "cursor": { "anchor": <RelativePosition>, "head": <RelativePosition> },
-  "mode":   "normal"
+  "mode":   "normal",
+  "at":     { "v": "canvas", "x": 120.5, "y": -40 }
 }
 ```
 
@@ -299,6 +300,158 @@ The server relays it opaquely (§1) and never persists it (§6).
   offset on a low surrogate moves back one. Vim command-line mode publishes
   `"normal"`. Vectors: `spec/vectors/crdt/presence.cases.json`.
 
+- **`at`** (optional): where the person is in a view that is not text: a canvas,
+  a kanban or a project. A client that does not know it ignores it. It is
+  display only: it never writes to the `Y.Doc`, marks a note as edited, locks
+  anything or decides a permission.
+
+  ```json
+  {"v": "canvas", "x": 120.5, "y": -40, "sel": ["<node id>"],
+   "drag": {"ids": ["<node id>"], "dx": 30, "dy": 12, "dw": 40, "dh": 0},
+   "link": {"from": "<node id>", "side": "right"}, "edit": "<node id>"}
+  {"v": "board", "card": "<card ref>",
+   "drag": {"card": "<card ref>", "col": "<column ref>", "before": "<card ref>"}, "edit": true}
+  {"v": "project", "view": "sprint", "issue": "<issue ref>",
+   "drag": {"issue": "<issue ref>", "col": "<status>", "before": "<issue ref>"}, "edit": true}
+  ```
+
+  Every field but `v` may be missing. A client has one awareness state per
+  socket: with two panes on one note, the one used last publishes `at`.
+
+  - **Canvas.** All numbers are canvas units, never screen ones, and go out
+    with at most one decimal. `x` and `y` are removed 1.5 s after the pointer
+    leaves the canvas; `sel` stays.
+    - `drag` needs `dx` and `dy`. They count from where the nodes were when the
+      drag began: a receiver keeps the positions and sizes it had when it first
+      saw that `drag` and draws from them, so an edit that arrives while `drag`
+      is still set does not shift a node twice.
+    - `dw` and `dh` make it a resize, and count only together. They are added to
+      the width and height from when the drag began; the result is drawn at
+      least 1 wide and 1 high. A resize from the bottom right corner has `dx`
+      and `dy` 0.
+    - `sel` is left out while it equals `drag.ids`. A receiver that gets a `drag`
+      and no `sel` takes `drag.ids` as the selection.
+    - `link` is a connection being drawn from one side of the node `from` (`top`,
+      `right`, `bottom` or `left`) to `x`, `y`. Without `x` and `y`, or for a node
+      the receiver does not have, nothing is drawn.
+  - **Kanban.** A card ref is the card hash of `docs/SPEC-OPS.md` §5.1 (`h`), a
+    `:` and its place among the cards of the board with the same hash, in board
+    order from 0: `db67cdb2:0` for the one card `- [ ] Escrever o texto`. A
+    column ref is the same hash over the UTF-8 bytes of the column's title, a `:`
+    and its place among the columns with the same hash: `544c7954:0` for
+    `Fazendo`. Typing in a card changes its hash: the sender publishes the new
+    ref, and a receiver that finds no match keeps the last one for up to 1 s.
+  - **Project.** The room is the live room of the **project note**, on every view
+    of the project. `view` is `home`, `backlog`, `sprint`, `roadmap`, `issues`,
+    `reports` or `board`; anything else is no view. The name of a saved view is
+    never published. `col` is a status name, and only one that the project note
+    itself has.
+  - **`before`** is the item that the dragged one would stand in front of;
+    without it, or without a match, it is the end of the column. It is never a
+    number: people see different lists (filters, order, hidden issues), and a
+    position would tell how many items the other one does not see.
+  - **An issue ref is a hash.** Not everybody in the project's room can read
+    every issue (restricted folders, `docs/SPEC-ENTERPRISE.md` §8), and a note id
+    is often made of the title. The ref is the first 16 lowercase hex digits of
+    SHA-256 over the UTF-8 text `lumi-presence/1`, `at`, the vault id (lowercase
+    UUID text) and the issue's note id (as the server sends it, with no Unicode
+    normalisation), joined by one NUL each. For `v1`, `n1` it is
+    `c0a37cf8ad807ed4`; for `0b7e1c52-9d1f-4c7a-8a55-2f1d3c9e6b10`,
+    `projetos-visão-geral` it is `31e2b2ebd7fa10e8`. A receiver compares it with
+    the refs of the issues **it** can see. With no match it names nothing and
+    hints at nothing: the person stands in the project's row of people, and no
+    card, column or "hidden issue" is shown.
+  - **The hash is not enough by itself**: a guessed title can be tested against
+    it, it can be followed over time, and the column tells what happens to the
+    issue. So a client publishes `issue`, `drag`, `edit` and `before` only when
+    every restricted folder that covers the issue also covers the project note:
+    whoever is in the room can then read the issue too. For another issue it
+    publishes `v` and `view` only, and a `before` that would name one is left
+    out.
+    - The folders come from `GET /api/vaults/:vault/folders` (SPEC-ENTERPRISE
+      §8.9). It gives every member the rules they can see, and so every rule over
+      a note they can read. A rule covers a note when the note's folded path
+      starts with its folded `prefix`, `/` included, at any depth (§8.3).
+    - List not read yet, or the last read failed: `v` and `view` only. "No
+      folders" and "not known" MUST be two different states. A server without
+      the route (`404`, `405`, `501`) has no restricted folders.
+    - When the rules change (`vault.updated` with `folders`), when the event
+      stream comes back after a gap, and when the issue or the project note
+      moves, the client judges again. Until the new list is there it withdraws
+      the four fields. An answer asked for before the change does not count.
+
+  **Sending.** Latest value wins, and nothing is sent when nothing changed. At
+  most one update per 100 ms; the pointer and a drag may go every 50 ms with up
+  to 4 other people in the room and every 100 ms with up to 10, and wait 250 ms
+  above that: the server closes the socket of a receiver whose queue of 256
+  frames is full. When the tab or window is hidden, `x`, `y`, `drag`, `link` and
+  `edit` are removed. While it is hidden, what is no longer true is still
+  withdrawn, but nothing new is said; the y-protocols renewal of the state goes
+  on, or the others would see the person leave. Closing the view removes `at`. A
+  socket without the right to edit publishes `null` as above, and still draws
+  the others.
+
+  **A drag** is only a drawing on the other screens; the move is the edit that
+  arrives by sync, or from the server for an issue.
+
+  - Cancelled (Esc, the view closed): the sender removes `drag` or `link` at
+    once, and the ghost goes.
+  - Dropped: the sender makes the edit first, then publishes the same `drag` with
+    `"done": true`, and removes it once the move is confirmed or after 2 s. A
+    receiver keeps that ghost where it is until the item arrives there, or for
+    2 s, so nothing jumps back.
+  - A person who leaves, or whose state times out, leaves no ghost.
+
+  **Reading.** `at` is as untrusted as the rest. A number must be finite and
+  within ±1e7, and `true` or `false` is not a number. `x` and `y` count only
+  together. A string has at most 128 UTF-16 units; a longer one is dropped, never
+  cut, since a cut id can be another item's. Of `sel` and `ids` the first 50
+  count. A field of the wrong type or with an unknown value is as if missing
+  (without `dx` or `dy` there is no `drag`), and an unknown `v` is no
+  `at` at all. Everything is drawn as text, never as HTML. The limits of 50
+  pointers and 20 tags are those of the carets.
+
+**No echo.** A client MUST NOT send back an awareness update that came from its
+socket, except when the changed ids include its own client id: somebody said it
+had left, and it answers with its own state only. The `y-websocket` provider does
+send everything back, so with N people in a room each of the N - 1 receivers
+returns every move, and one update becomes N - 1 frames on every socket. The
+answer to a `QueryAwareness` is not an echo.
+
+**Ids, clocks and connecting.**
+
+- A client id is at most 2^53 - 1, a clock is below 2^53 - 1 (so the next one is
+  still a number that JavaScript has), and a state is valid JSON. The server
+  drops an entry that breaks one of these and keeps the rest of the frame. A
+  client MUST drop it in the same way, before it calculates with the clock: the
+  answer to "you left" is that clock + 1, and a peer chooses the clock. An
+  unchecked sum can overflow, which ends the program in some languages.
+- The first awareness frame that a client sends on a socket has one entry, its
+  own.
+- When it reconnects, a client first raises its clock by 2. The server told the
+  others that it left with its last clock + 1, and they take only a higher one.
+  It also forgets the clocks of the others, or it would ignore the states that
+  they still have.
+
+The server sends on only the entries of a frame that are new, and no frame when
+there are none. So an echo from an older client goes no further.
+
+- A state is new when its clock is higher than the last one the server knows for
+  that client, also for a client that left lately (it remembers at least the last
+  512 per note), or when the server knows nothing of the client and its register
+  (1024 clients per note) has room.
+- A `null` is new only when it comes from the socket that owns the client's
+  entry, with the clock of its last state or a higher one. Nobody else can report
+  a client as gone.
+- Exception, for clients that do not raise their clock when they reconnect: they
+  may repeat the last one, but the others see them only after two more updates.
+  It holds for the first awareness frame of a new socket, when the frame names
+  only that client and the socket is of the same user. If the entry is still
+  there, it moves to the new socket and nothing is sent on; if the client had
+  left, its state is new.
+- When the register is full, a new client (the 1025th) is not shown to the others
+  until somebody leaves and it sends its state again.
+
 Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
 - Carets and the name tag are in the peer's colour, with dark ink text.
 - The tag shows while the peer moves, types or changes mode, and hides
@@ -337,6 +490,11 @@ Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
     `4403` with reason `read_only` on a read socket means the client sent a
     doc-changing update. It is **terminal**: no reconnect loop; show the
     note read-only and let the user reload it.
+    `4403` with reason `update_refused`: the update holds something no lumi
+    client writes, or that could damage the document. Final for this
+    connection: do not reconnect with the same update; keep the local
+    document and tell the person that this edit was not saved to the server.
+    REST answers `422 {"error":"update_refused"}`.
     `4403` with reason `client_id_alias` means the client re-sent the
     server's items under aliased 32-bit client IDs (§15). Also terminal.
   - `4404`: note deleted.
@@ -346,6 +504,10 @@ Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
     offline replica, do **not** create a "conflito offline" copy, do not
     offer the text for export, do not reconnect; show "Você não tem mais
     acesso a esta nota." Losing the whole book closes `4403` as before.
+    The feed event `notice` `{reason:"book_group_change", vault_id, actor}`
+    (`docs/SPEC-ENTERPRISE.md` §4.3) only explains why the user no longer
+    administers a book: it changes no access and MUST NOT close a socket or
+    drop a replica. The close code and `vault.revoked` do that.
     Clients that predate `4410` do **not** stop (the web's fatal set is
     4401/4403/4404): they reconnect, get `404` and may turn unsent edits
     into a conflict copy. Wave E5 (restricted folders on the server) MUST
@@ -353,11 +515,13 @@ Rendering rules shared by the clients (DESIGN-LANGUAGE §6.6):
     `/changes` `reason` (wave E8 part, SPEC-ENTERPRISE §19).
   - A `404` on a ticket mint or lineage probe, or a `4404`, for a note with
     unsent local edits: before making a "conflito offline" copy the client
-    MUST call `GET …/changes` from its cursor; when the note's id is in
-    `deleted` with `reason: "hidden"` it drops the replica without a copy,
+    MUST call `GET …/changes` from its cursor. Only an entry newer than the
+    last change it saw of that note counts (§12.6.1). With
+    `reason: "hidden"` it drops the replica without a copy,
     with `reason: "rekeyed"` it renames the replica to `new_id` (same
-    epoch, same history) and reopens it. Only `reason: "deleted"` (or a
-    `410 resync_required`, residual R9 of SPEC-ENTERPRISE) leads to a copy.
+    epoch, same history) and reopens it. Only `reason: "deleted"` leads to a
+    copy. No such entry, or a `410 resync_required`, never does: the note is
+    withheld, or kept as "only on this device" after a restore (§12.6.1).
   - `4404` with reason `rekeyed`: the note got an opaque id because its
     folder became restricted (SPEC-ENTERPRISE §8.7); handle as above.
   - `1008`: policy, the per-user concurrent-socket cap (`LUMI_WS_MAX_USER_CONNECTIONS`, default 32; §1).
@@ -453,6 +617,22 @@ base_clock, origin: "tui"}`. The server MUST then do steps 4 to 6 itself
 `base_clock` equals the current state vector, because then nothing
 concurrent happened and the two are identical.
 
+**Repeating a request.** This covers requests with `base_state` only. A client
+that got no answer, or a `5xx`, does not know whether the edit is in. It MUST
+repeat that request unchanged (the same note id, the same `text` and the same
+`base_state` bytes, by the same user) before it sends anything newer, and it
+takes the next base from the answer. If the note got another id in between (a
+re-key), the old request MUST NOT go to the new id, where it would add the
+text twice: the client reads the note there and compares. The server
+recognises the repeat and adds nothing, also when others edited in between;
+what they deleted meanwhile stays deleted. Newer text on the old base is
+another edit: what both texts add is then in the note twice. A server update
+between the request and its repeat changes nothing, except one that changes
+how the server derives an edit; such an update says so in its release notes.
+The server gives the inserted items a 32-bit client id made of the note, the
+user, `base_state` and `text`. An implementation MUST change the derivation
+whenever the same input can give other items.
+
 ### 7.3 Direct filesystem writes
 
 The TUI also edits `.md` files directly. The server's fs-watcher picks those
@@ -516,7 +696,7 @@ V11, V16 and the legacy-empty case in `src/lib/editor-session.test.ts` and
 
 ## 10. Required server changes
 
-**Status (2026-11-22): all implemented.**
+**Status (2026-11-22): all implemented, except the rows that say otherwise.**
 
 | Item | State | Where |
 |---|---|---|
@@ -537,9 +717,16 @@ V11, V16 and the legacy-empty case in `src/lib/editor-session.test.ts` and
 | L4 note delete drops the live room: sockets close `4404`, pending mirror discarded, a recreate never reuses the old doc | done | `feat/crdt-epoch` |
 | L5 federation propagates the epoch on note creation (optional trailing frame data) | done | `feat/crdt-epoch` |
 | L6 clients: epoch-first lineage check, client close `4409`, deferred-Step1 / probe acks (§12.5–12.6) | done (web `feat/web-epoch`, Apple `feat/apple-epoch`) | clients |
+| L7 server: `restore_gen` in `hello`, `/changes` and its `410`, a new number after each `lumi-server restored --confirm` (§12.6.1) | not shipped | server |
+| L8 clients: a missing note that no newer entry explains is withheld; "only on this device" after a new `restore_gen`, or a head below the cursor on a server without it (§12.6.1) | not shipped: web, Apple, TUI, desktop | clients |
 | R1 read tickets (`ws-ticket {"mode":"read"}`, `note.read`), read sockets closed `4403 read_only` on a doc-changing update; mirror divergence rebuild closes readers `1012 mirror_rebuild` (§2.3, §2.4, §5) | done | server `feat/mirror-m2-m3-lockout` |
 | C1 empty canvases created as the multi-line `{\n\t"nodes":[],\n\t"edges":[]\n}` (§13.1) | done | server `feat/mirror-m2-m3-lockout` |
+| C2 canvas ids without a `/` (§13): opaque for a canvas created in any folder, by import too, the file name only at the root; older ids with a `/` replaced at the server's start | done | server |
 | O1 server executor (§14.5): ops of one note planned in sequence and applied in one yrs transaction (`Hub.ApplyPlannedSeq`), broadcast and mirrored like a WS update; origins `op:<session client>` / `…:revert` and the changeset id recorded in `note_yjs_updates`; changesets + revert; `/outline`, `/structure` | done | server `p3/ops-server` (migration 0013) |
+| P1 clients: presence in canvas, kanban and projects, the awareness field `at` (§4.5). The server relays it unread | web: from the next version. Apple, desktop: later; until then they ignore it, and their people show no pointer, outline or ghost | clients |
+| P2 presence frames never cost a receiver its socket: today one whose queue of 256 frames is full is closed, whatever the frame; an awareness frame could be dropped instead (§4.5) | open | server |
+| P3 no echo of awareness (§4.5): clients do not send back what came from the socket; the server sends on only new entries | server: from the next version. Web: from the next version in canvases, boards and projects; plain notes still echo, which the server drops. Apple: sends only its own state already | server + clients |
+| P4 awareness limits and reconnecting (§4.5): ids up to 2^53 - 1, clocks below it, valid JSON; clock + 2 after a reconnect | server: the limits from the next version. Web: raises the clock already. Apple: open, it repeats its last clock and adds 1 to a peer's clock unchecked. Desktop (not released): open, it raises the clock by 1 only and refuses a frame with a clock from 2^32 up | server + clients |
 | E1 enterprise access (`docs/SPEC-ENTERPRISE.md` §6.7): group, grant, org and ceiling changes re-authorise affected live sockets within 5 s (`4403`), the 2-minute revalidation stays | not started | E1 |
 | E5 restricted folders (`docs/SPEC-ENTERPRISE.md` §8): hidden notes `404` at ws-ticket and every REST read; `/changes` and the federation manifest filtered per caller/peer; a note that left the caller's view appears in `deleted`; close `4410 access_lost`; opaque ids inside restricted folders; `crdt_epoch` untouched | not started | E5 |
 
@@ -690,6 +877,7 @@ adopts the server's value.
 |---|---|
 | `GET /api/vaults/:vault/notes` (items), `GET …/notes/:id`, `POST …/notes`, `PATCH …/notes/:id` | `crdt_epoch` |
 | `GET /api/vaults/:vault/changes` → `notes[]` | `crdt_epoch`. Rows untouched since 0008 keep their old `change_seq`, so an incremental pull does not re-deliver them. Use the other sources. |
+| `GET /api/vaults/:vault/changes` → `deleted[]` (not in the server yet) | `crdt_epoch` of the history that ended, on entries that carry a `reason`. Absent when the tombstone has none. |
 | `GET …/notes/:id/snapshot` | `crdt_epoch` (describes `state` / `vector_clock`) |
 | `POST …/notes/:id/diff` (success) | `crdt_epoch` |
 | `POST …/notes/:id/ws-ticket` → 201 | `{ticket, expires_at, crdt_epoch, mode}` (§2.4) |
@@ -743,7 +931,7 @@ response for the connection being opened, then `GET …/notes/:id`, then
 | Replica epoch | Server epoch | Verdict |
 |---|---|---|
 | `E` | `E` | Same lineage. Merge. No other check is needed, and equality wins over any created_at mismatch. |
-| `E1` | `E2` | **Lineage changed.** Never merge. Save the replica's text as a conflict copy, drop the replica and start empty (§2). If the socket is already open, close it with client code `4409`. |
+| `E1` | `E2` | **Lineage changed.** Never merge. Find out what became of the replica's note (below), then drop the replica and start empty (§2). Its text becomes a conflict copy only when that allows it. If the socket is already open, close it with client code `4409`. |
 | absent on either side | — | Fall back to the pre-epoch heuristic: `notes.created_at` (1 s resolution) **and** state-vector coverage (the server's sv must cover every clock the replica already had acknowledged). If it passes, **adopt** the server's epoch and persist it. If it fails, treat it as lineage changed. |
 
 The check runs on **every** (re)connect, not only on cold start. A
@@ -752,6 +940,61 @@ offline is caught by the ticket's epoch.
 
 A snapshot or REST refetch whose `crdt_epoch` differs from the session's
 MUST NOT be merged into the session's doc (§5, "refetch merges").
+
+**What became of the replica's note** (not shipped). An id can be given to
+another note, so a listed id does not prove that the person may still read the
+replica's text: the old note may have moved into a restricted folder first.
+When the epochs differ, the client MUST read the entries of `/changes`
+`deleted` for that id, to the end, before it shows, copies or sends any of the
+text. Then:
+
+1. the newest entry whose `crdt_epoch` is the replica's decides, whatever its
+   `seq`;
+2. without one, the **first** entry whose `seq` is higher than the last
+   `change_seq` the client saw of the replica's note decides. When it kept no
+   such number, all entries of the id count. **One exception:** when the first
+   is `deleted` and a later one is `hidden`, `rekeyed` or of an unknown
+   `reason`, the text is withheld. Without epochs, both can be about the same
+   note: a server takes back a deletion that home refused, with the same
+   history, and home may then take the note out of reach; and a peer with an
+   older protocol is told a hide as a delete.
+
+| It says | The replica's text |
+|---|---|
+| `hidden`, or an unknown `reason` | Dropped, unsent edits included. No copy, no offer to export (SPEC-ENTERPRISE §8.8). |
+| `rekeyed` | The replica moves to `new_id`, where this check runs again. |
+| `deleted` | A conflict copy of unsent edits. |
+| `deleted`, then something else, without epochs (the exception of 2) | Withheld (§12.6.1): no copy, nothing sent. It is counted, and the person may discard it. |
+| No entry, and nothing in the list below holds | The note is the same and only its history is new: a conflict copy. |
+| No entry, and something in the list below holds | Withheld (§12.6.1), apart from the note that has the id now, which opens empty. |
+
+No entry proves nothing, and the text is withheld, when one of these holds:
+
+- `/changes` was not read whole from that number: a network error, no number
+  kept, or entries that were pruned. After a `410`, or a page with a `floor`,
+  it is whole only when that number is not below the `floor` and the rest was
+  read from there. A `410` **without** a `floor` never counts as whole: the
+  client cannot know what was pruned;
+- the note was missing or withheld at any time since that number, also when it
+  was listed again later. The client keeps that mark with the replica until
+  the server lists the note with the replica's own `crdt_epoch`;
+- the id is opaque or a canvas id. The entry of such an id goes only to callers
+  who can see its `old_path` (SPEC-ENTERPRISE §8.8), so the server may have
+  left it out, and a client that was offline never saw the note missing.
+
+A text kept apart from the replica, such as a draft or an earlier copy, that has
+no `crdt_epoch` of its own never becomes a visible copy while the id is listed:
+nothing says which of the notes with that id it came from. When rule 2 gives
+`hidden` it is dropped; in every other case it is withheld.
+
+A catch-up that gives both an entry and a listing of one id applies the entry
+to the replica first, also when both are on one page and the listing has the
+higher number. Only a listing with the replica's own `crdt_epoch` cancels an
+older entry: the note was given back.
+
+The last `change_seq` seen belongs to the replica's history, not to the id. A
+listing with another `crdt_epoch` MUST NOT raise it: the entry would then look
+older than what the client saw.
 
 ### 12.6 Acknowledging offline edits
 
@@ -781,7 +1024,93 @@ The two shipped clients prove it in different ways. Both are valid.
   replica's clocks.
 
 Either way, a replica is deleted from local storage only after an
-acknowledgement, never on send.
+acknowledgement, never on send. After a restore of the server an earlier
+acknowledgement no longer counts (§12.6.1).
+
+### 12.6.1 A server restored from a backup (`restore_gen`), and notes that are missing
+
+Status: not shipped, in the server or in any client (§10, L7 and L8).
+
+A restore takes the server back in time: notes, edits and deletions made
+after the backup are gone from it, while devices still have them. `hello`,
+`GET …/changes` and its `410 resync_required` then carry `restore_gen`, an
+opaque integer that is different after each restore. The field is absent on
+a server that was never restored.
+
+**What explains a missing note.** A replica's note is *missing* when the
+server does not list it, or answers `404` or `4404` for it. An entry of
+`/changes` `deleted` explains that only when its `seq` is higher than the
+last `change_seq` the client saw of that note; when the client did not keep
+one, higher than its cursor for the book. An older entry speaks of an
+earlier note with the same id. A note that is listed is not missing,
+whatever `deleted` says, unless it is listed with another `crdt_epoch` than the
+replica's: then another note has the id, and §12.5 decides. Close code `4410` and `4404` with reason `rekeyed`,
+`vault.revoked` and `session.ended` need no entry and act as always.
+
+**What proves that the server went back.** One of two things:
+
+- a new `restore_gen`, for all books of the account;
+- on a server that sends no `restore_gen`, a book `head` (in `hello` or
+  `/changes`) **below the client's own cursor** for that book, for that book
+  only. A head never goes down otherwise. The proof is lost once the head has
+  passed the cursor again.
+
+**Without either proof**, a missing note that nothing explains is
+**withheld**: its replica stays on the device, unsent edits included, but
+the client MUST NOT show, open, search, copy, export or send it. It counts
+withheld notes, without titles. The note is given back when the server lists
+it again (the lineage check of §12.5 comes first), and an entry that
+explains it is applied when it comes. The client never erases it by itself;
+the person MAY, after a question that names the account and the number of
+notes. A `404` alone, a `410` or a network error explains nothing.
+
+**With a proof, and only then**, a missing note that nothing explains can
+stay readable. A client keeps, per account, the last `restore_gen`
+it finished handling (absent counts as a value). When the server's differs
+from it, in either direction, or when the client has replicas from before it
+knew this field and the server sends one, that is a new `restore_gen`. On a
+proof the client MUST, before it applies any other result of that connection:
+
+1. Treat every replica of the account as **pending**: an earlier
+   acknowledgement (§12.6) proves nothing any more. On the next join with an
+   equal `crdt_epoch` the normal handshake gives the server back what it
+   lost. The lineage check (§12.5) is unchanged.
+2. List each book again from zero, in a mode where **absence is not
+   deletion**. A replica whose note is missing and not explained stays,
+   readable, marked "only on this device" ("Só neste aparelho"). The same
+   holds for a whole book that is missing from `hello`. A note that was
+   already withheld stays withheld.
+3. Offer to send such a note again, as a **new** note through the normal
+   create route. It MUST NOT do so by itself: the note may have been erased
+   on purpose, and the operator repeats those erasures.
+4. Store the new `restore_gen` only when all books are done; an interrupted
+   run starts again.
+
+When the proof is a lower head, the same four steps apply to that book alone,
+with three differences:
+
+- A missing note stays readable, and is offered, only when the last
+  `change_seq` the client saw of it is **above the server's head**: the server
+  cannot know that change. Any other missing note, also one with no change
+  kept, is withheld: the server was already past it, so it may be hidden.
+- In step 4 the client stores the head that gave the proof as its cursor, in
+  place of the higher one.
+- From then on it counts that head as the last change seen of every note
+  whose own was higher. Otherwise a later `hidden` or `deleted` entry, with a
+  number from the lower count, would explain nothing.
+
+The mark stays with the note after step 4: a later list without it does not
+withhold it. An explanation still wins at any time, and a note that goes
+missing after step 4 is withheld as above. Clients MUST NOT tell the user
+that a kept note exists on the server or was hidden: they cannot know.
+
+Accepted: a book the person was removed from after the backup looks the same
+as a lost one, and so does a note hidden after it. The device keeps them
+readable until the server says `vault.revoked` or explains the note.
+
+Files in a folder on disk (a TUI working tree, a mirrored folder) are the
+person's and stay readable in every case. While their note is missing and
+not explained, the client does not sync them, send them as new or make a copy.
 
 ### 12.7 Federation
 
@@ -802,6 +1131,11 @@ can still be CRDT-merged with the other side's old history on reconnect
 clients of either side refuse to merge their old replicas into it. That is
 the conservative outcome.
 
+**Open limit: two notes under one id.** Today, when two servers link a book
+and each holds a different note, with its own history, under the same id, the
+two are joined and each text ends up in the other. A stored verdict per link
+and note is planned with migration `0035` (`docs/SPEC-ENTERPRISE.md` §17).
+
 Tombstones record the epoch they ended. On reconnect, home refuses to recreate a note it deleted in the same history and sends a delete back instead. A follower sends the deletes it made offline instead of recreating the notes.
 
 **Filtered manifests (`docs/SPEC-ENTERPRISE.md` §8.5, §14.5).** Home's
@@ -819,7 +1153,15 @@ a new note to them and the old id is a deletion.
 Books may hold JSON Canvas 1.0 files (`.canvas`) next to markdown (SPEC-PARTE2 §6).
 
 - **Kind.** A note's kind is derived from its path: `.canvas` → `"canvas"`, otherwise `"markdown"`. Every note DTO (list, get, create, PATCH), every `/changes` entry and `/content` carry `"kind"`. Create a canvas with `POST /api/vaults/:vault/notes {"title","kind":"canvas","body"?}`; an empty body becomes the multi-line empty canvas of §13.1.
-- **Id rule.** Markdown: id = slug of the title (`[a-z0-9-]`, `-2`, `-3`… on collision), path `<id>.md`. Canvas: id = `<slug>.canvas`, path the same. Slugs never contain a dot, so the id spaces are disjoint: `a.md` and `a.canvas` are the notes `a` and `a.canvas`. Ids never change; a move changes only the path. A create also skips a slug whose path is already taken.
+- **Id rule.** Markdown: id = slug of the title (`[a-z0-9-]`, `-2`, `-3`… on collision), path `<id>.md`. Canvas: id = `<slug>.canvas`, path the same. Slugs never contain a dot, so the id spaces are disjoint: `a.md` and `a.canvas` are the notes `a` and `a.canvas`. A move changes only the path, except into a restricted folder, where the note gets a new id (**Opaque ids** below). A create also skips a slug whose path is already taken.
+- **Id and path are independent.** The op `note.create` (SPEC.md, "Creating a note in a folder") writes the note at the path it is given and takes the id from the slug of the **file name**, with its own `-2`, `-3`… (a canvas: **Canvas ids** below): `Docs/A b/Plano.md` may be the note `plano` or `plano-2`. Even at creation the path is not always `<id>.md`: a client MUST NOT derive one from the other.
+- **Opaque ids** (`docs/SPEC-ENTERPRISE.md` §8.7). A note in a restricted folder has the id `n` + 26 characters. For a canvas the opaque id has its extension, `n….canvas`. A canvas created in or imported into **any** folder, restricted or not, has one, and one moved into a restricted folder gets one: its id **changes on such a move**, as a note's does. A move into an open folder keeps the id. The old id ends in `/changes` (`rekeyed` with `new_id`, or `hidden`), the CRDT history and `crdt_epoch` stay, and clients follow `new_id`. A canvas that a new rule covers keeps its id.
+- **Canvas ids** never have a `/`: no route accepts a note id with one.
+  - Only a canvas created at the root may have its file name as id, and only its exact file name: `mapa.canvas` is the note `mapa.canvas` when that id is free and not retired. `POST …/notes` picks a file name of that form itself.
+  - Every other new canvas, by `/ops` or import, has an opaque id: in any folder (`sub/mapa.canvas`), with a name that is not in the form of an id (`Meu quadro.canvas`, `Mapa.canvas`), or whose name is taken.
+  - Why: a canvas file names no id, so a client that keeps local files takes the path for it. If `sub/mapa.canvas` had the id `mapa.canvas`, a new `mapa.canvas` at the root of a local copy would be sent as an edit of it.
+  - Earlier servers gave a canvas imported into a folder its path as id, which could be listed but not opened. Each one gets a new, opaque id when that server starts, in an open folder too (a name could be the id another server of the book gives to a canvas of its own); its text, history and `crdt_epoch` stay, and `/changes` tells who can read it (`rekeyed` with `new_id`).
+  - A client MUST NOT derive the path or the folder rules from the id: the path is the DTO's `path`. The server judges folder rules (`docs/SPEC-ENTERPRISE.md` §8) on the stored path, never on the id.
 - **No frontmatter.** The file is the raw JSON, and the CRDT `Y.Text` `content` holds that same JSON. `/content` returns `frontmatter: {}` and the JSON as `body`. The debounced mirror writes the text verbatim; the FS watcher diff-merges external edits of the file the same way as markdown.
 - **Validation.** JSON validity is checked only on create. Live edits, `/diff`, `/update` and PATCH body are not checked, because a client may be mid-edit; renderers MUST tolerate invalid JSON (keep the last good parse). Every note body must be valid UTF-8 and at most 4 MiB; the FS watcher skips files that are not.
 - **Title and moves.** A canvas title is its file name without `.canvas`. PATCH `title`/`tags` on a canvas is 400; rename by moving (`PATCH {"path":"dir/New name.canvas"}`). A move may not change the kind (`.md` ↔ `.canvas` is 400), including federation moves.
