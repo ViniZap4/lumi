@@ -85,13 +85,44 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
+        # Pasta dos livros vazia com notas no banco = disco errado ou não montado.
+        # Um backup agora empurraria os bons para fora da fila: para aqui.
+        sql() { psql -h postgres -U lumi -d lumi -v ON_ERROR_STOP=1 -Atqc "$$1"; }
+        tabela=$$(sql "SELECT to_regclass('public.notes')")
+        notas=0
+        if [ -n "$$tabela" ]; then notas=$$(sql 'SELECT count(*) FROM notes'); fi
+        arquivos=$$(find /vaults -type f ! -path '*/.*' | wc -l)
+        echo "backup: $$notas notas no banco, $$arquivos arquivos nos livros"
+        if [ "$$notas" -gt 0 ] && [ "$$arquivos" -eq 0 ]; then
+          echo "ERRO: a pasta dos livros está vazia, mas o banco tem notas. Backup não feito, nada apagado." >&2
+          exit 1
+        fi
         ts=$$(date +%Y%m%d-%H%M%S)
-        pg_dump -h postgres -U lumi -d lumi -Fc -f "/backups/db-$$ts.dump"
-        tar -C /vaults -czf "/backups/vaults-$$ts.tar.gz" .
+        # Só um backup inteiro e legível ganha o nome final: um pela metade (disco
+        # cheio, queda) não pode ocupar o lugar de um bom na fila dos 7.
+        rm -f /backups/db-*.dump.parcial /backups/vaults-*.tar.gz.parcial
+        db="/backups/db-$$ts.dump"; livros="/backups/vaults-$$ts.tar.gz"
+        trap 'rm -f "$$db.parcial" "$$livros.parcial"' EXIT
+        pg_dump -h postgres -U lumi -d lumi -Fc -f "$$db.parcial"
+        pg_restore -l "$$db.parcial" > /dev/null
+        tar -C /vaults -czf "$$livros.parcial" .
+        gzip -t "$$livros.parcial"
+        mv "$$db.parcial" "$$db"
+        mv "$$livros.parcial" "$$livros"
         ls -1t /backups/db-*.dump | tail -n +8 | xargs -r rm -f
         ls -1t /backups/vaults-*.tar.gz | tail -n +8 | xargs -r rm -f
         ls -lt /backups
-        echo "arquivos nos livros: $$(find /vaults -type f ! -path '*/.*' | wc -l)"
+        echo "arquivos nos livros: $$(find /vaults -type f ! -path '*/.*' 2>/dev/null | wc -l)"
+        # Só contagens, sem nomes; nunca param o backup.
+        sql "SELECT v.slug || '/' || n.path FROM notes n JOIN vaults v ON v.id = n.vault_id" | {
+          total=0; faltam=0
+          while IFS= read -r nota; do
+            total=$$((total + 1)); [ -f "/vaults/$$nota" ] || faltam=$$((faltam + 1))
+          done
+          if [ "$$total" -eq "$$notas" ]; then echo "notas do banco sem arquivo: $$faltam de $$total"
+          else echo "notas do banco sem arquivo: contagem incompleta ($$faltam de $$total lidas, $$notas no banco)"; fi
+        } || true
+        echo "itens nos livros com outro dono: $$(find /vaults ! -user 65532 2>/dev/null | wc -l)" || true
     environment:
       PGPASSWORD: ${LUMI_DB_PASSWORD:?defina LUMI_DB_PASSWORD}
     volumes:

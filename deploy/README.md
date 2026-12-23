@@ -270,6 +270,27 @@ docker run --rm -v lumi-prod_vaults:/vaults -v lumi-prod_backups:/backups:ro alp
 ```
 Depois rode o deploy da versão desejada.
 
+**Voltar para `67133b5` depois da versão dos quadros com id novo (sem migração).** O servidor
+antigo lista em `/changes`, para quem não tem acesso, o título de quadros que estão em pasta
+restrita. Por isso são dois roteiros, provados de ida e volta em 23/12/2026:
+
+1. Com o servidor novo parado e antes de o antigo subir:
+
+```sh
+docker compose -f deploy/compose.prod.yaml stop vigia server
+docker compose -f deploy/compose.prod.yaml exec -T postgres sh -c \
+  'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < deploy/quadros-voltar.sql
+```
+
+2. Rode o deploy da versão antiga. Quem estava desatualizado vê o quadro sumir e voltar como novo.
+3. Antes de subir de novo a versão nova: pare `vigia` e `server` (o antigo), rode do mesmo
+   jeito `deploy/quadros-restaurar.sql` e só então faça o deploy. Sem ele, um arquivo antigo de
+   quadro restrito poderia ser importado aberto. Se as contagens não fecharem, nada muda e a
+   tabela `volta_quadros` fica. Se `ids_antigos_em_uso` não for 0, veja essas notas.
+
+A tabela `volta_quadros` guarda títulos restritos. Se a versão nova não for voltar, apague-a:
+`DROP TABLE volta_quadros;`.
+
 **Voltar para antes dos pedidos de acesso (migração 0031, 22/12/2026).** O serviço `migrate`
 da versão antiga não conhece a 0031 e para com erro; o servidor antigo então não sobe. Se o
 problema for só da web, publique um commit novo com o ponteiro antigo de `web-client` e deixe
@@ -595,16 +616,20 @@ seções 3 a 8 e 15).
 ### 7. SSO (OIDC e GitHub)
 
 SSO não precisa de organização, mas precisa de `LUMI_SECRET_KEY` (sem ela, salvar um
-provedor responde `409 secret_key_missing`). Os provedores são configurados **só pela API
-de administração**, por um administrador com step-up; não há variável por provedor, e o
-painel ainda não tem a tela de criação.
+provedor responde `409 secret_key_missing`). Os provedores são configurados no **painel de
+administração** (ou pela API de administração), por um administrador que confirma a senha;
+não há variável por provedor.
 
-1. No IdP (Entra, Google, Keycloak, Authentik ou outro OIDC), cadastre um cliente
-   confidencial com o endereço de retorno
-   `<LUMI_PUBLIC_BASE_URL>/api/auth/sso/<id do provedor>/callback`. O `<id>` só existe
-   depois de criar o provedor: crie com um valor provisório e corrija no IdP depois.
-2. Entre como administrador, dê o step-up e crie o provedor (de uma máquina que alcance a
-   rede do compose; a API de administração não tem porta publicada):
+1. No IdP (Entra, Google, Keycloak, Authentik, GitHub ou outro OIDC), crie um cliente
+   confidencial e copie o id e o segredo.
+2. No painel, crie o provedor com esses dados. Ele nasce **desligado**. O painel mostra
+   então o endereço de retorno,
+   `<LUMI_PUBLIC_BASE_URL>/api/auth/sso/<id do provedor>/callback`: cadastre-o no IdP. O
+   `<id>` só existe depois de salvar. Teste a conexão, ligue o provedor e entre com uma
+   conta de teste: só a primeira entrada prova que o id e o segredo estão certos.
+
+   Pela API, o mesmo passo (de uma máquina que alcance a rede do compose; a API de
+   administração não tem porta publicada):
    ```sh
    # função auxiliar: roda o curl numa rede do compose (o nome é <projeto>_lumi)
    c() { docker run --rm -i --network lumi-org_lumi curlimages/curl -fsS \
@@ -617,11 +642,12 @@ painel ainda não tem a tela de criação.
    c -H "Authorization: Bearer $LPS" http://server:8081/admin/v1/providers -d '{
        "slug":"empresa-sso","display_name":"Entrar com a Empresa","kind":"oidc",
        "issuer":"https://idp.empresa.example/realms/empresa",
-       "client_id":"…","client_secret":"…","enabled":true,
+       "client_id":"…","client_secret":"…","enabled":false,
        "config":{"vendor":"keycloak","allowed_email_domains":["empresa.example"],
                  "jit":true,"default_org_role":"member"}}'
    ```
-   Os campos de `config` e as regras (por exemplo, `jit: true` exige uma restrição como
+   Depois de cadastrar o endereço de retorno no IdP, ligue com `PATCH
+   /admin/v1/providers/<id>` e `{"enabled":true}`. Os campos de `config` e as regras (por exemplo, `jit: true` exige uma restrição como
    `hosted_domain`, `allowed_tenants`, `allowed_orgs` ou `allowed_email_domains`, senão
    `422 jit_needs_restriction`) estão em `docs/SPEC-ENTERPRISE.md` seção 9.1, e as
    particularidades de Entra, Google e Keycloak na 9.6.

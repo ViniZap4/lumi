@@ -54,4 +54,12 @@ SELECT count(*) AS q8_notas_so_no_arquivo FROM notes n
 SELECT count(*) AS github_grupos_sem_organizacao FROM identity_providers p
  WHERE p.kind = 'github' AND EXISTS (SELECT 1 FROM group_mappings m WHERE m.provider_id = p.id)
    AND coalesce(jsonb_array_length(p.config->'allowed_orgs'), 0) = 0;
+-- Q9: livros feitos por cópia, e comentários de nomes já apagados. Só importam para
+-- o reparo das cópias, numa versão futura do servidor.
+SELECT count(*) AS q9_livros_copiados FROM vaults WHERE copied_from IS NOT NULL;
+SELECT count(*) AS q9_comentarios_sem_conta FROM note_comments WHERE user_id IS NULL;
+-- Q10: notas novas com o mesmo identificador de uma nota que foi para uma pasta restrita.
+SELECT count(DISTINCT (t.vault_id, t.note_id)) AS q10_ids_reusados FROM note_tombstones t
+  JOIN notes n ON n.vault_id = t.vault_id AND n.id = t.note_id
+ WHERE t.reason = 'hidden';
 ROLLBACK;
