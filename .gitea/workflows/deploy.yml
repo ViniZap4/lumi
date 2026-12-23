@@ -179,6 +179,10 @@ jobs:
             # Counts only, read only: what the next version will find. Never stops a deploy.
             docker compose exec -T postgres sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
               < deploy/contagens.sql || echo "::warning::as contagens não rodaram"
+            # The new image reads the stored notes and must refuse none (read only).
+            # A rollback may go back to a version without this check.
+            if [ -f deploy/crdt-porta.sh ]; then sh deploy/crdt-porta.sh
+            else echo "::warning::esta versão não tem a checagem das notas"; fi
           fi
           # The watcher comes last and by itself: its failure never stops the others.
           if ! docker compose up -d --remove-orphans $(docker compose config --services | grep -vx vigia); then
