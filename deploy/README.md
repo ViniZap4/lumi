@@ -53,6 +53,8 @@ Quer rodar o lumi para uma empresa, na infraestrutura dela? Veja [Servidor de um
 5. Backup, `docker compose up -d --remove-orphans`, espera `/readyz` da API,
    `/admin/healthz` do listener de administração, a página da web e o `/healthz` do painel
    responderem por dentro dos acompanhantes, mostra `tailscale serve status` dos três nós.
+   Por último, o `vigia` confere se cada serviço está na rede do seu acompanhante; se não, o
+   job falha com a versão já no ar.
 6. Limpeza da chave SSH e do cabeçalho de autenticação.
 
 ## Segredos e variáveis (organização `lumi` no Gitea)
@@ -107,6 +109,25 @@ O Gitea recusa nomes começando com `GITEA_`.
 7. Disparo: push na `main` ou Ações → deploy → *Run workflow* (deixe `ref` vazio).
 
 O primeiro pedido HTTPS a cada nó demora (~20–30 s) pela emissão do certificado.
+
+## Quando a máquina reinicia
+
+`server`, `web` e `admin` usam a rede do acompanhante do Tailscale. Depois que o Docker ou a
+máquina reinicia, um deles pode ficar preso à rede antiga (502, com o healthcheck verde) ou
+nem subir. O serviço `vigia` ([`deploy/vigia/vigia.sh`](vigia/vigia.sh)) olha isso a cada 10 s
+e religa quem ficou preso; em geral, em menos de um minuto. Um serviço parado de propósito
+continua parado. Para restaurar um backup, pare também o `vigia`: assim nada religa o
+servidor no meio da restauração. O próximo deploy o traz de volta.
+
+- Ver o que ele fez: `docker compose -p lumi-prod logs vigia`.
+- Ele usa o socket do Docker (`/var/run/docker.sock`), que equivale a root no servidor. Por
+  isso não tem rede, não escuta nada e só roda o script da imagem.
+
+**Testes na mesma máquina.** Os jobs de CI rodam no servidor de produção. Todo workflow novo
+precisa de poucos processadores, um teto de memória e prioridade baixa em `container.options`
+(`--cpuset-cpus 0-3 --cpu-shares 128 --memory … --memory-swap … --pids-limit 4096`), como os
+atuais: em 22/12/2026 a máquina reiniciou sozinha com a carga dos testes. O passo
+`machine` mostra no log a memória, o disco e há quanto tempo a máquina está ligada.
 
 ## Portão de CI
 
@@ -233,7 +254,7 @@ uma migração incompatível com a antiga, restaure o dump anterior:
 ```sh
 cd <checkout do guarda-chuva no servidor>
 export TAILNET_DOMAIN=... LUMI_DB_PASSWORD=... TS_OAUTH_SECRET=...
-docker compose -f deploy/compose.prod.yaml stop server
+docker compose -f deploy/compose.prod.yaml stop vigia server
 docker compose -f deploy/compose.prod.yaml --profile ops run --rm --entrypoint sh backup -c \
   'ls -1t /backups; pg_restore -h postgres -U lumi -d lumi --clean --if-exists /backups/db-AAAAMMDD-HHMMSS.dump'
 # vaults, se necessário (o volume de vaults está read-only no serviço backup; use um contêiner próprio):

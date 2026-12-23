@@ -332,6 +332,38 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  # ---------------------------------------------------------------- vigia ---
+  # Religa server, web e admin quando ficam presos à rede antiga do
+  # acompanhante, depois que o Docker ou a máquina reinicia (LUMI-401).
+  # O socket do Docker equivale a root no host: por isso não tem rede, não
+  # escuta nada, não recebe entrada e só roda o vigia.sh da imagem.
+  vigia:
+    build:
+      context: ./vigia
+    image: lumi-vigia:local
+    network_mode: none
+    environment:
+      VIGIA_PROJETO: lumi-prod
+      VIGIA_PARES: ts-api:server ts-web:web ts-admin:admin
+      VIGIA_INTERVALO: "10"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 32
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD-SHELL", "[ -n \"$$(find /tmp/ok -mmin -2)\" ]"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+    restart: unless-stopped
+
 volumes:
   pgdata:
   vaults:

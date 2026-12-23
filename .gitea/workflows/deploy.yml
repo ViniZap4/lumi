@@ -185,6 +185,7 @@ jobs:
           # (network_mode: service:ts-*). After a host or Docker restart they can
           # come back attached to a dead namespace (no DNS, no inbound), and an
           # unchanged image means `up -d` leaves them alone. Always recreate them.
+          # Between deploys, the `vigia` service does this (deploy/vigia/vigia.sh).
           docker compose up -d --no-deps --force-recreate server web admin
           wait_for ts-api http://127.0.0.1:8080/readyz
           # Listener de administração (LUMI_ADMIN_ADDR), sem token.
@@ -194,8 +195,25 @@ jobs:
           for node in ts-api ts-web ts-admin; do
             docker compose exec -T "$node" tailscale --socket=/tmp/tailscaled.sock serve status
           done
+          # The watcher, which only looks here, reaches the host's Docker and finds
+          # every pair on the right network.
+          vigia=falhou
+          # A rollback may go back to a version from before the watcher.
+          if ! docker compose config --services | grep -qx vigia; then
+            echo "::warning::esta versão não tem o vigia"; vigia=ok
+          fi
+          for _ in 1 2 3 4 5; do
+            [ "$vigia" != ok ] || break
+            if docker compose exec -T vigia /bin/sh /vigia.sh confere; then vigia=ok; break; fi
+            sleep 3
+          done
           docker compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
           echo "web: https://lumi.$TAILNET_DOMAIN  api: https://lumi-api.$TAILNET_DOMAIN  admin: https://lumi-admin.$TAILNET_DOMAIN"
+          if [ "$vigia" != ok ]; then
+            echo "::error::a versão está no ar, mas o vigia não confirmou a rede dos serviços (ver a linha acima e deploy/README.md)"
+            docker compose logs --tail 20 vigia || true
+            exit 1
+          fi
 
       - name: limpeza
         if: always()
