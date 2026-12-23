@@ -202,7 +202,9 @@ jobs:
           if ! docker compose config --services | grep -qx vigia; then
             echo "::warning::esta versão não tem o vigia"; vigia=ok
           fi
-          for _ in 1 2 3 4 5; do
+          # Up to a minute: a watcher with a dead Docker socket leaves and comes
+          # back by itself after three rounds.
+          for _ in $(seq 1 20); do
             [ "$vigia" != ok ] || break
             if docker compose exec -T vigia /bin/sh /vigia.sh confere; then vigia=ok; break; fi
             sleep 3

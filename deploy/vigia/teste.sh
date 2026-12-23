@@ -23,7 +23,7 @@ services:
     network_mode: none
     restart: unless-stopped
     environment: {VIGIA_PROJETO: tvigia, VIGIA_PARES: "ts-app:app", VIGIA_INTERVALO: "2"}
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    volumes: ["/run/meio.sock:/var/run/docker.sock"]
     tmpfs: [/tmp]
     read_only: true
     cap_drop: [ALL]
@@ -38,6 +38,10 @@ quieto() { a=$(partiu); sleep "$1"; [ "$a" = "$(partiu)" ]; }
 ok() { echo "ok    $1"; }
 nok() { echo "FALHA $1"; dc logs --tail 20 vigia; dc down -t 1 >/dev/null 2>&1; exit 1; }
 
+# O vigia fala com o Docker por um socket no meio, que o teste pode trocar.
+apk add -q socat
+meio() { rm -f /run/meio.sock; socat UNIX-LISTEN:/run/meio.sock,fork,mode=660 UNIX-CONNECT:/var/run/docker.sock & MEIO=$!; sleep 1; }
+meio
 dc up -d --build --quiet-pull >/dev/null 2>&1; volta || nok "subida"
 confere || nok "confere aceita um par saudável"; ok "confere aceita um par saudável"
 quieto 40 || nok "serviço saudável não é tocado (20 rondas)"; ok "serviço saudável não é tocado (20 rondas)"
@@ -51,4 +55,7 @@ sleep 6; docker start tvigia-ts-app-1 >/dev/null; volta || nok "não subiu sem o
 docker stop -t 1 tvigia-app-1 >/dev/null; docker restart -t 1 tvigia-ts-app-1 >/dev/null; sleep 12
 [ "$(docker inspect -f '{{.State.Status}}' tvigia-app-1)" = exited ] || nok "parado de propósito fica parado"; ok "parado de propósito fica parado"
 confere | grep -q "não está rodando" || nok "confere recusa serviço parado"; ok "confere recusa serviço parado"
+dc start app >/dev/null 2>&1; volta || nok "app de volta"
+kill $MEIO; sleep 1; meio; docker restart -t 1 tvigia-ts-app-1 >/dev/null
+sleep 25; volta || nok "socket trocado: o vigia volta e religa"; confere || nok "socket trocado: confere"; ok "socket trocado (Docker reiniciado com live-restore): o vigia volta e religa"
 dc down -t 1 >/dev/null 2>&1; echo "tudo certo"

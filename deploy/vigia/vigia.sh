@@ -74,7 +74,7 @@ confere() {
 }
 
 ronda() {
-  docker version >/dev/null 2>&1 || return 1
+  timeout 10 docker version >/dev/null 2>&1 || return 1
   for par in $PARES; do
     ts=$(id_de "${par%%:*}"); app=$(id_de "${par##*:}")
     # No meio de um deploy um dos dois pode faltar por um momento.
@@ -93,7 +93,16 @@ if [ "${1:-}" = confere ]; then confere; exit; fi
 [ $# -eq 0 ] || { echo "uso: vigia.sh [confere]" >&2; exit 2; }
 trap 'exit 0' TERM INT
 echo "$(date -u +%FT%TZ) vigiando $PARES a cada ${INTERVALO}s"
+falhas=0
 while :; do
-  if ronda; then : > /tmp/ok; else echo "$(date -u +%FT%TZ) o Docker não respondeu"; fi
+  if ronda; then
+    falhas=0; : > /tmp/ok
+  else
+    # Quando o Docker reinicia sem parar os contêineres (live-restore), o socket
+    # é outro arquivo e o daqui morreu. Ao sair, o Docker religa este contêiner
+    # com o socket novo.
+    falhas=$((falhas + 1)); echo "$(date -u +%FT%TZ) o Docker não respondeu ($falhas)"
+    [ "$falhas" -lt 3 ] || { echo "$(date -u +%FT%TZ) saindo, para voltar com o socket atual"; exit 1; }
+  fi
   sleep "$INTERVALO" & wait $!
 done
