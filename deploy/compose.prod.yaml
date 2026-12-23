@@ -347,8 +347,12 @@ services:
       VIGIA_PROJETO: lumi-prod
       VIGIA_PARES: ts-api:server ts-web:web ts-admin:admin
       VIGIA_INTERVALO: "10"
+      DOCKER_HOST: unix:///host-run/docker.sock
+    # A pasta /run da máquina, e não o arquivo do socket: o runner do Gitea troca
+    # /var/run/docker.sock pelo socket temporário do job, que depois some e
+    # impede o vigia de voltar. Pela pasta, um socket novo também aparece aqui.
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      - /run:/host-run:ro
     tmpfs:
       - /tmp
     read_only: true

@@ -173,12 +173,15 @@ jobs:
           }
           # Backup antes da migração, se já existe um banco rodando.
           if [ -n "$(docker compose ps -q --status running postgres)" ]; then
+            # What was running since the last deploy; a dead watcher shows here.
+            docker compose ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
             docker compose --profile ops run --rm -T backup
             # Counts only, read only: what the next version will find. Never stops a deploy.
             docker compose exec -T postgres sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
               < deploy/contagens.sql || echo "::warning::as contagens não rodaram"
           fi
-          if ! docker compose up -d --remove-orphans; then
+          # The watcher comes last and by itself: its failure never stops the others.
+          if ! docker compose up -d --remove-orphans $(docker compose config --services | grep -vx vigia); then
             echo "::error::docker compose up falhou"
             docker compose ps -a
             docker compose logs --tail 80 migrate vaults-init server || true
@@ -198,6 +201,12 @@ jobs:
           for node in ts-api ts-web ts-admin; do
             docker compose exec -T "$node" tailscale --socket=/tmp/tailscaled.sock serve status
           done
+          # Always a new one, so that it never keeps a mount from an earlier job.
+          if docker compose config --services | grep -qx vigia; then
+            docker compose up -d --no-deps --force-recreate vigia || true
+            # The source must be /run, never a path of the runner.
+            docker inspect -f '{{range .Mounts}}vigia: {{.Source}} -> {{.Destination}}{{"\n"}}{{end}}' "$(docker compose ps -aq vigia)" || true
+          fi
           # The watcher, which only looks here, reaches the host's Docker and finds
           # every pair on the right network.
           vigia=falhou

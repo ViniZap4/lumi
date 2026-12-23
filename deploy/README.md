@@ -120,11 +120,15 @@ continua parado. Para restaurar um backup, pare também o `vigia`: assim nada re
 servidor no meio da restauração. O próximo deploy o traz de volta.
 
 - Ver o que ele fez: `docker compose -p lumi-prod logs vigia`.
-- Se o Docker reinicia sem parar os contêineres, o vigia perde o contato, sai ("saindo, para
-  voltar com o socket atual") e volta em uns 30 s. Se essa linha se repete sem parar, ele não
-  está alcançando o Docker.
-- Ele usa o socket do Docker (`/var/run/docker.sock`), que equivale a root no servidor. Por
-  isso não tem rede, não escuta nada e só roda o script da imagem.
+- Se o Docker reinicia sem parar os contêineres, o vigia perde o contato por um momento e
+  volta sozinho. Se "o Docker não respondeu" se repete sem parar, ele não está alcançando o
+  Docker.
+- Ele usa o socket do Docker, que equivale a root no servidor. Por isso não tem rede, não
+  escuta nada e só roda o script da imagem. O socket vem da pasta `/run` da máquina, montada
+  só para leitura: o runner do Gitea troca `/var/run/docker.sock` pelo socket temporário do
+  job, que some depois do deploy (em 22/12/2026 isso deixou o vigia parado sem aviso).
+- Cada deploy mostra no log, antes do backup, o que estava rodando desde o anterior: `vigia`
+  fora de `running` ali quer dizer que ninguém estava religando os serviços.
 
 **Testes na mesma máquina.** Os jobs de CI rodam no servidor de produção. Todo workflow novo
 precisa de poucos processadores, um teto de memória e prioridade baixa em `container.options`
