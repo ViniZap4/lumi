@@ -323,11 +323,28 @@ Ported from `web-client/src/lib/kanban/kanban-edits.ts` (`planKanban`), with add
 
 ### 7.6 Canvas
 
-A canvas commit is the exact port of `web-client/src/lib/canvas/canvas.ts` `commitCanvas` (CRDT protocol §13.1):
+A canvas op is planned by the exact port of `web-client/src/lib/canvas/canvas.ts` `commitCanvas` (CRDT protocol §13.1):
 1. Parse the current text as JSON, tolerating exactly one kind of corruption: `}` whitespace `{` between two elements of an array, outside strings. Anything else is `unparseable`.
 2. Apply the op to the raw objects, keeping every unknown key and the key order (`JSON.parse` semantics: a duplicate key keeps its first position and its last value).
 3. Re-serialise in the file's own style (`compact`: Obsidian's one object per line with the detected indent; `pretty`: `JSON.stringify(top, null, indent)`; the trailing newline kept), with numbers and strings formatted exactly like JavaScript's `JSON.stringify`. An empty text uses the compact style with a tab.
 4. Emit the multi-hunk line diff (`diffEdits`, Myers with the same tie-breaks, `maxD = 400`, each hunk trimmed). A heal of the tolerated missing comma is written by the next ordinary commit, never by a read.
+
+These four steps are the **planner**, and what the vectors pin. For a file that is in neither style of step 3 (on one line, with other spacing, `1.0` for `1`), step 4 gives an edit that writes the whole file again. That edit is unsafe on a text other people are editing: two first edits at once leave the document twice, and undoing it after somebody else's edit leaves invalid JSON.
+
+**An edit keeps the file's own layout.** A client that writes to a live canvas MUST NOT reformat it:
+- The *plain text* of a file is its JSON written again by step 3, with no op applied. When it equals the file, the planner's edits are applied as they are.
+- Otherwise the op is planned on the plain text, and its edits are moved to the file token by token (strings, numbers, literals and punctuation, in order). White space and spellings that the op does not touch stay. A file without a line break gets none.
+- The result MUST be the same JSON, token for token, as the planner's result on the plain text. A client checks this before it writes. When the edits cannot be placed (a key twice, for example), it applies the planner's edits to the file, which reformats it.
+- Opening or reading a canvas writes nothing, whatever its layout.
+- An undo or redo that would turn a canvas that can be read into one that cannot is not kept, and the client says so.
+
+New canvases are in lumi's layout: the compact style with a tab (`EMPTY_CANVAS`).
+
+The same op may therefore give different bytes in two clients on such a file, but always the same JSON. On a file in lumi's layout the bytes are the same everywhere.
+
+Status: the web keeps the layout from its next version (B-100). **The server's `/ops`, the TUI (`lumi op`) and the Apple client still reformat such a file on their first edit.** Until they follow:
+- the file is in lumi's layout after that edit, and every client goes on from there;
+- an edit by somebody else at the same moment can leave it invalid, as described above. Files made by lumi and by Obsidian (one object per line, tabs) are not affected.
 
 Op rules:
 - `canvas.node.add {type, text|file|url|label…, x?, y?, width?, height?, color?, id?, near?}`: key order `id, type, text | file, subpath | url | label, background, backgroundStyle, x, y, width, height, color`; geometry rounded with `round(v) = floor(v + 0.5)`; defaults 250×60 (text, group) or 400×400 (file, link). Without `x`/`y`: to the right of `near` (`near.x + near.width + 40`, `near.y`), else below the lowest non-group node (`min x`, `max(y + height) + 40`), else `(0, 0)`. Groups are inserted first (bottom of the z order), other nodes last.
